@@ -236,6 +236,32 @@ static Value wCursorVisible(VM&, const Value* a, int) { lt_cursor_visible(a[0].b
 static Value wQuit(VM&, const Value*, int) { lt_quit(); return Value::nil(); }
 static Value wEscQuits(VM&, const Value* a, int) { lt_escape_quits(a[0].b ? 1 : 0); return Value::nil(); }
 static Value wTime(VM&, const Value*, int) { return Value::num(lt_time()); }
+static Value wSky(VM&, const Value* a, int) {
+    lt_sky((float)a[0].d, (float)a[1].d, (float)a[2].d, (float)a[3].d, (float)a[4].d, (float)a[5].d);
+    return Value::nil();
+}
+static Value wTerrain(VM&, const Value* a, int) {
+    return Value::num(lt_mesh_terrain((int)a[0].d, (float)a[1].d, (float)a[2].d, (int)a[3].d));
+}
+static Value wTerrainHeight(VM&, const Value* a, int) {
+    return Value::num(lt_terrain_height((float)a[0].d, (float)a[1].d, (float)a[2].d, (float)a[3].d, (int)a[4].d));
+}
+static Value wArc3D(VM&, const Value* a, int) {
+    lt_arc3d((float)a[0].d, (float)a[1].d, (float)a[2].d, (float)a[3].d, (float)a[4].d,
+             (float)a[5].d, (float)a[6].d, (float)a[7].d, (float)a[8].d, (float)a[9].d, (float)a[10].d);
+    return Value::nil();
+}
+static Value wGenTexture(VM&, const Value* a, int) {
+    return Value::num(lt_texture_gen((int)a[0].d, (int)a[1].d, (float)a[2].d, (float)a[3].d, (float)a[4].d));
+}
+static Value wSynthTone(VM&, const Value* a, int) {
+    lt_synth_tone((float)a[0].d, (float)a[1].d, (int)a[2].d, (float)a[3].d, (float)a[4].d);
+    return Value::nil();
+}
+static Value wSynthSfx(VM&, const Value* a, int) {
+    lt_synth_sfx((int)a[0].d, (float)a[1].d);
+    return Value::nil();
+}
 static Value wScreenshot(VM& vm, const Value* a, int) {
     std::string out, err;
     if (!lt::pathResolveScreenshot(g_dir, wick::getStr(a[0]), out, err)) {
@@ -255,6 +281,7 @@ static bool registerLT(VM* vm, std::string& err) {
         {"render_painted(): bool", wRenderPainted},
         {"render_workers(): num", wRenderWorkers},
         {"clear(num, num, num)", wClear},
+        {"sky(num, num, num, num, num, num)", wSky},
         {"camera(num, num, num, num, num, num, num=55)", wCamera},
         {"light(num, num, num, num=0.35)", wLight},
         {"point_light(num, num, num, num, num, num=1, num=1, num=1)", wPointLight},
@@ -264,6 +291,12 @@ static bool registerLT(VM* vm, std::string& err) {
         {"sphere(num=12): num", wSphere},
         {"cylinder(num=16): num", wCylinder},
         {"cone(num=16): num", wCone},
+        {"terrain(num=20, num=0.4, num=6, num=1): num", wTerrain},
+        {"terrain_height(num, num, num=0.4, num=6, num=1): num", wTerrainHeight},
+        {"arc3d(num, num, num, num, num, num, num, num=1, num=1, num=1, num=0.85)", wArc3D},
+        {"gen_texture(num, num=1, num=1, num=1, num=1): num", wGenTexture},
+        {"tone(num, num, num=0, num=0.25, num=0)", wSynthTone},
+        {"sfx(num, num=0.35)", wSynthSfx},
         {"mesh(list): num", wMesh},
         {"load_mesh(str): num", wLoadMesh},
         {"draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1)", wDraw},

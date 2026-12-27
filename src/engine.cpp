@@ -211,6 +211,9 @@ int lt_render_painted(void) { return E.booted && E.gfx.painted2DEnabled() ? 1 : 
 int lt_render_workers(void) { return E.booted ? E.gfx.painted2DWorkers() : 0; }
 
 void lt_clear(float r, float g, float b) { E.gfx.clear(r, g, b); }
+void lt_sky(float r0, float g0, float b0, float r1, float g1, float b1) {
+    E.gfx.clearSky(r0, g0, b0, r1, g1, b1);
+}
 
 void lt_screenshot(const char* bmp_path) { E.gfx.screenshot(bmp_path); }
 
@@ -237,6 +240,25 @@ int lt_mesh_plane(int segs) { return E.gfx.makePlane(segs); }
 int lt_mesh_sphere(int seg) { return E.gfx.makeSphere(seg); }
 int lt_mesh_cylinder(int seg) { return E.gfx.makeCylinder(seg); }
 int lt_mesh_cone(int seg) { return E.gfx.makeCone(seg); }
+int lt_mesh_terrain(int segs, float amp, float freq, int seed) {
+    return E.gfx.makeTerrain(segs, amp, freq, seed);
+}
+float lt_terrain_height(float x, float z, float amp, float freq, int seed) {
+    return lt::Gfx::sampleTerrainHeight(x, z, amp, freq, seed);
+}
+void lt_arc3d(float x, float y, float z, float r_in, float r_out,
+              float a0, float a1, float r, float g, float b, float a) {
+    E.gfx.drawArc3D({x, y, z}, r_in, r_out, a0, a1, r, g, b, a);
+}
+int lt_texture_gen(int style, int seed, float r, float g, float b) {
+    return E.gfx.genTexture(style, seed, r, g, b);
+}
+void lt_synth_tone(float freq, float dur, int wave, float vol, float slide) {
+    lt::audioSynthTone(freq, dur, wave, vol, slide);
+}
+void lt_synth_sfx(int preset, float vol) {
+    lt::audioSynthSfx(preset, vol);
+}
 
 int lt_mesh_create(const float* verts, int vert_count) {
     return E.gfx.makeMesh(verts, vert_count);

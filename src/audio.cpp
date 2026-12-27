@@ -70,10 +70,24 @@ struct Channel {
     Ramp gain;
     bool loop = false, active = false, paused = false, stopping = false;
 };
+struct SynthVoice {
+    bool active = false;
+    int wave = 0;         // 0=square, 1=triangle, 2=saw, 3=noise, 4=sine
+    double phase = 0;
+    double freq = 440;
+    double slide = 0;     // Hz/sec
+    float vol = 0.25f;
+    uint32_t total = 0;
+    uint32_t remaining = 0;
+    uint32_t delay = 0;
+    uint32_t lfsr = 0xACE1u;
+};
+constexpr int SYNTH_VOICES = 10;
 struct Mixer {
     bool device = false;
     std::array<Sound, ASSETS> sounds;
     std::array<Channel, CHANNELS> channels;
+    std::array<SynthVoice, SYNTH_VOICES> synth;
     std::array<Ramp, 3> buses;
     Ramp duck;
     float duckLevel = 1, master = 1;
@@ -263,8 +277,102 @@ void mixerRender(float* out, int frames) {
                 else c.active = false;
             }
         }
-        out[size_t(i) * 2] = std::clamp(out[size_t(i) * 2], -1.0f, 1.0f);
-        out[size_t(i) * 2 + 1] = std::clamp(out[size_t(i) * 2 + 1], -1.0f, 1.0f);
+        // Mix procedural 48 kHz synth voices (zero allocations)
+        float synthSample = 0.0f;
+        for (int sv = 0; sv < SYNTH_VOICES; ++sv) {
+            SynthVoice& v = M.synth[sv];
+            if (!v.active) continue;
+            if (v.delay > 0) { --v.delay; continue; }
+            if (v.remaining == 0) { v.active = false; continue; }
+            const float env = v.total > 0 ? float(v.remaining) / float(v.total) : 0.0f;
+            const float att = (v.total - v.remaining) < 240 ? float(v.total - v.remaining) / 240.0f : 1.0f;
+            v.freq = std::clamp(v.freq + v.slide / double(FREQ), 35.0, 12000.0);
+            v.phase += v.freq / double(FREQ);
+            if (v.phase >= 1.0) v.phase -= std::floor(v.phase);
+            float raw = 0.0f;
+            if (v.wave == 0) raw = v.phase < 0.5 ? 0.8f : -0.8f;
+            else if (v.wave == 1) raw = float(1.0 - 4.0 * std::abs(v.phase - 0.5));
+            else if (v.wave == 2) raw = float(2.0 * v.phase - 1.0) * 0.75f;
+            else if (v.wave == 3) {
+                v.lfsr = (v.lfsr >> 1) ^ (-(v.lfsr & 1u) & 0xB400u);
+                raw = (float(v.lfsr & 0xFFFFu) / 32767.5f - 1.0f) * 0.7f;
+            } else {
+                raw = float(std::sin(v.phase * 6.28318530717958647692));
+            }
+            synthSample += raw * v.vol * env * att * M.master;
+            --v.remaining;
+            if (v.remaining == 0) v.active = false;
+        }
+        out[size_t(i) * 2] = std::clamp(out[size_t(i) * 2] + synthSample, -1.0f, 1.0f);
+        out[size_t(i) * 2 + 1] = std::clamp(out[size_t(i) * 2 + 1] + synthSample, -1.0f, 1.0f);
+    }
+}
+
+static void pushSynthLocked(float freq, float dur, int wave, float vol, float slide, float delaySec = 0.0f) {
+    if (!std::isfinite(freq) || !std::isfinite(dur) || dur <= 0.002f || dur > 4.0f) return;
+    int slot = 0;
+    uint32_t minRem = UINT32_MAX;
+    for (int i = 0; i < SYNTH_VOICES; ++i) {
+        if (!M.synth[i].active) { slot = i; break; }
+        if (M.synth[i].remaining < minRem) { minRem = M.synth[i].remaining; slot = i; }
+    }
+    SynthVoice& v = M.synth[slot];
+    v.active = true;
+    v.wave = std::clamp(wave, 0, 4);
+    v.phase = 0;
+    v.freq = std::clamp(double(freq), 40.0, 10000.0);
+    v.slide = std::isfinite(slide) ? double(slide) : 0.0;
+    v.vol = std::clamp(vol, 0.0f, 0.6f);
+    v.total = std::max<uint32_t>(1, uint32_t(dur * FREQ));
+    v.remaining = v.total;
+    v.delay = delaySec > 0.0f ? uint32_t(delaySec * FREQ) : 0;
+    v.lfsr = 0xACE1u + uint32_t(slot * 977);
+}
+
+void audioSynthTone(float freq, float dur, int wave, float vol, float slide) {
+    std::lock_guard<std::mutex> lock(mixMutex);
+    pushSynthLocked(freq, dur, wave, vol, slide, 0.0f);
+}
+
+void audioSynthSfx(int preset, float vol) {
+    std::lock_guard<std::mutex> lock(mixMutex);
+    const float v = std::clamp(vol, 0.05f, 0.55f);
+    switch (preset) {
+        case 0: // Sword slash
+            pushSynthLocked(900, 0.09f, 3, v * 0.75f, -3200.0f, 0.0f);
+            pushSynthLocked(620, 0.07f, 1, v * 0.45f, -2400.0f, 0.01f);
+            break;
+        case 1: // Rupee / Gem chime
+            pushSynthLocked(988, 0.08f, 4, v * 0.75f, 0.0f, 0.0f);
+            pushSynthLocked(1319, 0.14f, 4, v * 0.8f, 0.0f, 0.06f);
+            break;
+        case 2: // Enemy hit crunch
+            pushSynthLocked(240, 0.11f, 0, v * 0.8f, -1100.0f, 0.0f);
+            pushSynthLocked(520, 0.08f, 3, v * 0.6f, -1800.0f, 0.0f);
+            break;
+        case 3: // Hero hurt
+            pushSynthLocked(220, 0.18f, 2, v * 0.8f, -520.0f, 0.0f);
+            pushSynthLocked(140, 0.22f, 0, v * 0.6f, -280.0f, 0.05f);
+            break;
+        case 4: // Secret / Puzzle solved arpeggio
+            pushSynthLocked(587, 0.12f, 4, v * 0.75f, 0, 0.00f);
+            pushSynthLocked(659, 0.12f, 4, v * 0.75f, 0, 0.10f);
+            pushSynthLocked(784, 0.12f, 4, v * 0.75f, 0, 0.20f);
+            pushSynthLocked(1175, 0.30f, 4, v * 0.85f, 0, 0.30f);
+            break;
+        case 5: // Chest / Relic fanfare
+            pushSynthLocked(523, 0.14f, 1, v * 0.8f, 0, 0.00f);
+            pushSynthLocked(659, 0.14f, 1, v * 0.8f, 0, 0.13f);
+            pushSynthLocked(784, 0.14f, 1, v * 0.8f, 0, 0.26f);
+            pushSynthLocked(1047, 0.42f, 0, v * 0.85f, 0, 0.39f);
+            break;
+        case 6: // Dash / Roll whoosh
+            pushSynthLocked(420, 0.12f, 3, v * 0.55f, 800.0f, 0.0f);
+            break;
+        default: // Boss shockwave / Gate rumble
+            pushSynthLocked(110, 0.38f, 2, v * 0.85f, -140.0f, 0.0f);
+            pushSynthLocked(280, 0.32f, 3, v * 0.65f, -400.0f, 0.0f);
+            break;
     }
 }
 

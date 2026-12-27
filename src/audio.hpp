@@ -20,5 +20,7 @@ int audioMusic(int sound, float volume, bool loop, float crossfade);
 bool audioBusVolume(int bus, float volume, float ramp);
 bool audioDucking(float level, float attack, float release);
 void audioReset(); // stops/frees assets; resets buses/duck, retains master
+void audioSynthTone(float freq, float dur, int wave, float vol, float slide);
+void audioSynthSfx(int preset, float vol);
 void mixerRender(float* out, int frames);
 } // namespace lt

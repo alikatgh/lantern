@@ -500,6 +500,29 @@ static Value nSqrt(VM&, const Value* a, int) { return Value::num(std::sqrt(a[0].
 static Value nSin(VM&, const Value* a, int) { return Value::num(std::sin(a[0].d)); }
 static Value nCos(VM&, const Value* a, int) { return Value::num(std::cos(a[0].d)); }
 static Value nAtan(VM&, const Value* a, int) { return Value::num(std::atan2(a[0].d, a[1].d)); }
+static Value nSign(VM&, const Value* a, int) { return Value::num(a[0].d > 0 ? 1.0 : (a[0].d < 0 ? -1.0 : 0.0)); }
+static Value nRound(VM&, const Value* a, int) { return Value::num(std::round(a[0].d)); }
+static Value nDist(VM&, const Value* a, int) {
+    double dx = a[2].d - a[0].d, dy = a[3].d - a[1].d;
+    return Value::num(std::sqrt(dx * dx + dy * dy));
+}
+static Value nDist3(VM&, const Value* a, int) {
+    double dx = a[3].d - a[0].d, dy = a[4].d - a[1].d, dz = a[5].d - a[2].d;
+    return Value::num(std::sqrt(dx * dx + dy * dy + dz * dz));
+}
+static Value nWrapAngle(VM&, const Value* a, int) {
+    constexpr double kPi = 3.14159265358979323846;
+    constexpr double kTau = 6.28318530717958647692;
+    double x = std::fmod(a[0].d + kPi, kTau);
+    if (x < 0) x += kTau;
+    return Value::num(x - kPi);
+}
+static Value nSmoothstep(VM&, const Value* a, int) {
+    double e0 = a[0].d, e1 = a[1].d;
+    if (e1 == e0) return Value::num(a[2].d < e0 ? 0.0 : 1.0);
+    double t = std::clamp((a[2].d - e0) / (e1 - e0), 0.0, 1.0);
+    return Value::num(t * t * (3.0 - 2.0 * t));
+}
 static Value nRand(VM&, const Value*, int) {
     // deterministic xorshift64* — same sequence on every machine
     g_rng ^= g_rng >> 12; g_rng ^= g_rng << 25; g_rng ^= g_rng >> 27;
@@ -604,6 +627,13 @@ static void installBuiltins(VM* vm) {
     addNative(vm, nullptr, "sin(num): num", nSin, e);
     addNative(vm, nullptr, "cos(num): num", nCos, e);
     addNative(vm, nullptr, "atan(num, num): num", nAtan, e);
+    addNative(vm, nullptr, "atan2(num, num): num", nAtan, e);
+    addNative(vm, nullptr, "sign(num): num", nSign, e);
+    addNative(vm, nullptr, "round(num): num", nRound, e);
+    addNative(vm, nullptr, "dist(num, num, num, num): num", nDist, e);
+    addNative(vm, nullptr, "dist3(num, num, num, num, num, num): num", nDist3, e);
+    addNative(vm, nullptr, "wrap_angle(num): num", nWrapAngle, e);
+    addNative(vm, nullptr, "smoothstep(num, num, num): num", nSmoothstep, e);
     addNative(vm, nullptr, "rand(): num", nRand, e);
     addNative(vm, nullptr, "srand(num)", nSrand, e);
     addNative(vm, nullptr, "check(bool, str)", nCheck, e);
@@ -618,6 +648,7 @@ static void installBuiltins(VM* vm) {
     addNative(vm, nullptr, "hex(num, num=1): str", nHex, e);
     addNative(vm, nullptr, "bin(num, num=1): str", nBin, e);
     addConst(vm, nullptr, "pi", 3.14159265358979323846);
+    addConst(vm, nullptr, "tau", 6.28318530717958647692);
 }
 
 bool check(VM* environment, const std::string& source,

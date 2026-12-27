@@ -332,6 +332,27 @@ void Gfx::clear(float r, float g, float b) {
     else { std::fill(depth_.begin(), depth_.end(), 1.0f); depthNeedsClear_ = false; }
 }
 
+void Gfx::clearSky(float r0, float g0, float b0, float r1, float g1, float b1) {
+    if (fb_.empty() || frameH_ <= 0) return;
+    auto clamp01 = [](float v) { return std::min(std::max(v, 0.0f), 1.0f); };
+    r0 = clamp01(r0); g0 = clamp01(g0); b0 = clamp01(b0);
+    r1 = clamp01(r1); g1 = clamp01(g1); b1 = clamp01(b1);
+    for (int y = 0; y < frameH_; ++y) {
+        const float t = frameH_ > 1 ? float(y) / float(frameH_ - 1) : 0.0f;
+        const float s = t * t * (3.0f - 2.0f * t);
+        const uint8_t px[4] = {
+            uint8_t((r0 + (r1 - r0) * s) * 255.0f),
+            uint8_t((g0 + (g1 - g0) * s) * 255.0f),
+            uint8_t((b0 + (b1 - b0) * s) * 255.0f),
+            255
+        };
+        uint8_t* row = fb_.data() + size_t(y) * frameW_ * 4;
+        for (int x = 0; x < frameW_; ++x) std::memcpy(row + size_t(x) * 4, px, 4);
+    }
+    if (painted2D_) depthNeedsClear_ = true;
+    else { std::fill(depth_.begin(), depth_.end(), 1.0f); depthNeedsClear_ = false; }
+}
+
 void Gfx::setCamera(Vec3 eye, Vec3 target, float fovDeg) {
     view_ = lookAt(eye, target, {0, 1, 0});
     proj_ = perspective(fovDeg, (float)SCREEN_W / SCREEN_H, 0.1f, 200.0f);
@@ -779,6 +800,163 @@ void Gfx::shadowBlob(Vec3 pos, float radius, float alpha) {
                      scale(radius * 2, 1, radius * 2));
     emitTriangles(qv, 6, nullptr, 0, shadowTex_, model, 1, 1, 1, true,
                   M_DECAL, nullptr);
+}
+
+float Gfx::sampleTerrainHeight(float x, float z, float amp, float freq, int seed) {
+    const float sx = float(seed) * 0.731f;
+    const float sz = float(seed) * 1.193f;
+    const float h1 = std::sin(x * freq + sx) * std::cos(z * freq + sz);
+    const float h2 = 0.45f * std::sin((x * 1.9f - z * 1.3f) * freq + sx * 1.7f);
+    const float h3 = 0.22f * std::cos((x * 0.6f + z * 2.4f) * freq - sz);
+    return (h1 + h2 + h3) * (amp / 1.67f);
+}
+
+int Gfx::makeTerrain(int segs, float amp, float freq, int seed) {
+    segs = std::clamp(segs, 4, 48);
+    std::vector<float> v;
+    v.reserve(size_t(segs) * segs * 6 * VERT_FLOATS);
+    const float eps = 0.015f;
+    auto pushPt = [&](float gx, float gz) {
+        const float y = sampleTerrainHeight(gx, gz, amp, freq, seed);
+        const float hx = sampleTerrainHeight(gx + eps, gz, amp, freq, seed) -
+                         sampleTerrainHeight(gx - eps, gz, amp, freq, seed);
+        const float hz = sampleTerrainHeight(gx, gz + eps, amp, freq, seed) -
+                         sampleTerrainHeight(gx, gz - eps, amp, freq, seed);
+        Vec3 n = norm({-hx, 2.0f * eps, -hz});
+        const float tile = std::max(1.0f, float(segs) * 0.35f);
+        const float u = (gx + 0.5f) * tile;
+        const float tv = (gz + 0.5f) * tile;
+        const float ao = std::clamp(0.84f + (amp > 0.001f ? (y / amp) * 0.16f : 0.0f), 0.65f, 1.05f);
+        v.insert(v.end(), {gx, y, gz, n.x, n.y, n.z, u, tv, ao, ao, ao, 1.0f});
+    };
+    for (int i = 0; i < segs; ++i) {
+        for (int j = 0; j < segs; ++j) {
+            const float x0 = -0.5f + float(i) / segs;
+            const float x1 = -0.5f + float(i + 1) / segs;
+            const float z0 = -0.5f + float(j) / segs;
+            const float z1 = -0.5f + float(j + 1) / segs;
+            pushPt(x0, z0); pushPt(x0, z1); pushPt(x1, z1);
+            pushPt(x0, z0); pushPt(x1, z1); pushPt(x1, z0);
+        }
+    }
+    return makeMesh(v.data(), int(v.size()) / VERT_FLOATS);
+}
+
+void Gfx::drawArc3D(Vec3 pos, float rIn, float rOut, float a0, float a1,
+                    float r, float g, float b, float a) {
+    if (rOut <= rIn || a <= 0.001f) return;
+    constexpr int kSegs = 16;
+    std::vector<float> qv;
+    qv.reserve(size_t(kSegs) * 6 * VERT_FLOATS);
+    auto pushV = [&](float vx, float vz, float alpha) {
+        qv.insert(qv.end(), {vx, 0.0f, vz, 0, 1, 0, 0.5f, 0.5f, r, g, b, alpha});
+    };
+    for (int i = 0; i < kSegs; ++i) {
+        const float t0 = float(i) / kSegs;
+        const float t1 = float(i + 1) / kSegs;
+        const float ang0 = a0 + (a1 - a0) * t0;
+        const float ang1 = a0 + (a1 - a0) * t1;
+        // Soft taper at trailing end for crisp sword-slash motion feel
+        const float w0 = std::abs(a1 - a0) < 6.0f ? (0.25f + 0.75f * t0) : 1.0f;
+        const float w1 = std::abs(a1 - a0) < 6.0f ? (0.25f + 0.75f * t1) : 1.0f;
+        const float c0 = std::cos(ang0), s0 = std::sin(ang0);
+        const float c1 = std::cos(ang1), s1 = std::sin(ang1);
+        pushV(c0 * rIn,  s0 * rIn,  a * w0 * 0.5f);
+        pushV(c0 * rOut, s0 * rOut, a * w0);
+        pushV(c1 * rOut, s1 * rOut, a * w1);
+        pushV(c0 * rIn,  s0 * rIn,  a * w0 * 0.5f);
+        pushV(c1 * rOut, s1 * rOut, a * w1);
+        pushV(c1 * rIn,  s1 * rIn,  a * w1 * 0.5f);
+    }
+    Mat4 model = translate(pos.x, pos.y, pos.z);
+    emitTriangles(qv.data(), int(qv.size()) / VERT_FLOATS, nullptr, 0,
+                  whiteTex_, model, 1, 1, 1, true, M_DECAL, nullptr);
+}
+
+int Gfx::genTexture(int style, int seed, float r, float g, float b) {
+    Tex t;
+    t.w = 32; t.h = 32;
+    t.nearest = false;
+    t.opaque = true;
+    t.px.resize(size_t(t.w) * t.h * 4);
+    auto hash2 = [seed](int x, int y) -> float {
+        uint32_t h = uint32_t(x * 374761393 + y * 668265263 + seed * 1442695041);
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return float((h ^ (h >> 16)) & 0xFFFFu) / 65535.0f;
+    };
+    auto clampU8 = [](float v) { return uint8_t(std::clamp(v, 0.0f, 1.0f) * 255.0f); };
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            float n = hash2(x, y);
+            float shade = 1.0f;
+            float cr = r, cg = g, cb = b;
+            switch (style) {
+                case 0: { // Emerald grass meadow with blades & sunlit clover
+                    float blade = ((x + y * 3) % 7 == 0 && n > 0.45f) ? 1.15f : 0.90f + n * 0.22f;
+                    shade = blade;
+                    if (n > 0.94f) { cr = std::min(1.0f, r * 1.3f); cg = std::min(1.0f, g * 1.18f); }
+                    break;
+                }
+                case 1: { // Hylian carved stone brick masonry
+                    int row = y / 8;
+                    int bx = (x + (row & 1) * 8) % 16;
+                    int by = y % 8;
+                    bool mortar = (by == 0 || bx == 0);
+                    bool bevel = (by == 1 || bx == 1);
+                    shade = mortar ? 0.52f : (bevel ? 1.14f : (0.86f + n * 0.18f));
+                    break;
+                }
+                case 2: { // Ancient courtyard flagstones
+                    int gx = x % 16, gy = y % 16;
+                    bool seam = (gx == 0 || gy == 0 || (gx == 8 && y >= 16) || (gy == 8 && x < 16));
+                    shade = seam ? 0.58f : (0.88f + hash2(x / 8, y / 8) * 0.14f + n * 0.08f);
+                    break;
+                }
+                case 3: { // Timber wood planks & grain
+                    bool seam = (y % 8 == 0);
+                    float grain = 0.88f + 0.16f * std::sin(float(x) * 0.5f + float(y / 8) * 2.1f) + n * 0.08f;
+                    shade = seam ? 0.54f : grain;
+                    break;
+                }
+                case 4: { // Shimmering water caustics
+                    float w1 = std::sin(float(x) * 0.39f + std::sin(float(y) * 0.39f) * 1.6f);
+                    float foam = w1 > 0.65f ? 0.28f : 0.0f;
+                    cr = std::min(1.0f, r + foam * 0.8f);
+                    cg = std::min(1.0f, g + foam * 0.9f);
+                    cb = std::min(1.0f, b + foam);
+                    shade = 0.85f + 0.15f * w1;
+                    break;
+                }
+                case 5: { // Temple marble tile with gold inlay border
+                    bool border = (x == 1 || y == 1 || x == 30 || y == 30);
+                    bool chk = ((x / 16 + y / 16) & 1) == 0;
+                    if (border) { cr = 0.92f; cg = 0.76f; cb = 0.36f; shade = 1.0f; }
+                    else shade = (chk ? 1.02f : 0.84f) + (n - 0.5f) * 0.08f;
+                    break;
+                }
+                case 6: { // Layered sunlit tree/bush foliage
+                    float dx = float((x % 8) - 4), dy = float((y % 8) - 4);
+                    float leaf = (dx * dx + dy * dy < 11.0f) ? 1.12f : 0.74f;
+                    shade = leaf * (0.88f + n * 0.20f);
+                    break;
+                }
+                default: { // Style 7: Obsidian sanctum rune stone
+                    bool rune = ((x == 16 && y >= 6 && y <= 25) || (y == 16 && x >= 6 && x <= 25) ||
+                                 (std::abs(x - 16) + std::abs(y - 16) == 9));
+                    if (rune) { cr = 0.96f; cg = 0.42f; cb = 0.18f; shade = 1.15f; }
+                    else shade = 0.78f + n * 0.22f;
+                    break;
+                }
+            }
+            size_t idx = size_t(y * 32 + x) * 4;
+            t.px[idx + 0] = clampU8(cr * shade);
+            t.px[idx + 1] = clampU8(cg * shade);
+            t.px[idx + 2] = clampU8(cb * shade);
+            t.px[idx + 3] = 255;
+        }
+    }
+    textures_.push_back(std::move(t));
+    return int(textures_.size()) - 1;
 }
 
 // -------------------------------------------------------------------- 2D

@@ -32,7 +32,8 @@ enum TokKind {
     T_RECORD,
     T_LP, T_RP, T_LB, T_RB, T_LBRACE, T_RBRACE,
     T_COMMA, T_COLON, T_DOT, T_DOTDOT, T_QQ, T_QMARK,
-    T_ASSIGN, T_EQ, T_NE, T_LT, T_LE, T_GT, T_GE,
+    T_ASSIGN, T_PLUS_EQ, T_MINUS_EQ, T_STAR_EQ, T_SLASH_EQ,
+    T_EQ, T_NE, T_LT, T_LE, T_GT, T_GE,
     T_PLUS, T_MINUS, T_STAR, T_SLASH, T_PERCENT,
 };
 
@@ -240,10 +241,22 @@ struct Compiler {
         case '}': t.kind = T_RBRACE; return t;
         case ',': t.kind = T_COMMA; return t;
         case ':': t.kind = T_COLON; return t;
-        case '+': t.kind = T_PLUS; return t;
-        case '-': t.kind = T_MINUS; return t;
-        case '*': t.kind = T_STAR; return t;
-        case '/': t.kind = T_SLASH; return t;
+        case '+':
+            if (pos < src.size() && src[pos] == '=') { pos++; t.kind = T_PLUS_EQ; }
+            else t.kind = T_PLUS;
+            return t;
+        case '-':
+            if (pos < src.size() && src[pos] == '=') { pos++; t.kind = T_MINUS_EQ; }
+            else t.kind = T_MINUS;
+            return t;
+        case '*':
+            if (pos < src.size() && src[pos] == '=') { pos++; t.kind = T_STAR_EQ; }
+            else t.kind = T_STAR;
+            return t;
+        case '/':
+            if (pos < src.size() && src[pos] == '=') { pos++; t.kind = T_SLASH_EQ; }
+            else t.kind = T_SLASH;
+            return t;
         case '%': t.kind = T_PERCENT; return t;
         case '.':
             if (pos < src.size() && src[pos] == '.') { pos++; t.kind = T_DOTDOT; }
@@ -915,6 +928,11 @@ struct Compiler {
             emit2(OP_LOADG, (uint16_t)gi->second);
             return vm.gtypes[gi->second];
         }
+        auto ci = vm.numConsts.find(name);
+        if (ci != vm.numConsts.end()) {
+            emit2(OP_CONST, addConstVal(Value::num(ci->second), nameLine));
+            return {Type::NUM, false, Type::NUM};
+        }
         fail("unknown variable '" + name + "' (declare it with let)", nameLine);
         return {Type::VOID};
     }
@@ -987,6 +1005,39 @@ struct Compiler {
         std::string name = cur.text;
         // lvalue forms need lookahead
         TokKind nk = peek().kind;
+        if (nk == T_PLUS_EQ || nk == T_MINUS_EQ || nk == T_STAR_EQ || nk == T_SLASH_EQ) {
+            advance(); advance();
+            uint8_t op = nk == T_PLUS_EQ ? OP_ADD : nk == T_MINUS_EQ ? OP_SUB :
+                         nk == T_STAR_EQ ? OP_MUL : OP_DIV;
+            if (Local* l = findLocal(name)) {
+                if (l->type.k != Type::NUM || l->type.opt) {
+                    fail("compound assignment requires non-optional num");
+                    return;
+                }
+                emit(OP_LOADL); emit((uint8_t)l->slot);
+                Type rt = expression();
+                if (rt.k != Type::NUM || rt.opt) fail("compound assignment rhs must be num");
+                emit(op);
+                emit(OP_STOREL); emit((uint8_t)l->slot);
+            } else {
+                auto gi = vm.gByName.find(name);
+                if (gi == vm.gByName.end()) {
+                    fail("unknown variable '" + name + "' — use let");
+                    return;
+                }
+                Type gt = vm.gtypes[gi->second];
+                if (gt.k != Type::NUM || gt.opt) {
+                    fail("compound assignment requires non-optional num");
+                    return;
+                }
+                emit2(OP_LOADG, (uint16_t)gi->second);
+                Type rt = expression();
+                if (rt.k != Type::NUM || rt.opt) fail("compound assignment rhs must be num");
+                emit(op);
+                emit2(OP_STOREG, (uint16_t)gi->second);
+            }
+            return;
+        }
         if (nk == T_ASSIGN) { // x = expr
             advance(); advance();
             Type rt = expression();

@@ -79,6 +79,7 @@ int    lt_render_native(void);    /* 1 native-output mode;0 explicit/default */
 int    lt_render_painted(void);   /* 1 direct painted compositor;0 legacy/unbooted */
 int    lt_render_workers(void);   /* actual count incl caller;0 before boot */
 void   lt_clear(float r, float g, float b);
+void   lt_sky(float r0, float g0, float b0, float r1, float g1, float b1);
 /* Save the physical frame: 400*s by 240*s (call after lt_frame_end). */
 void   lt_screenshot(const char* bmp_path);
 
@@ -105,6 +106,13 @@ int    lt_mesh_plane(int segs);   /* unit XZ plane, y=0, segs x segs quads */
 int    lt_mesh_sphere(int seg);   /* unit-diameter UV sphere               */
 int    lt_mesh_cylinder(int seg); /* unit diameter/height, capped, y axis  */
 int    lt_mesh_cone(int seg);     /* unit base diameter/height, y axis     */
+int    lt_mesh_terrain(int segs, float amp, float freq, int seed);
+float  lt_terrain_height(float x, float z, float amp, float freq, int seed);
+void   lt_arc3d(float x, float y, float z, float r_in, float r_out,
+                float a0, float a1, float r, float g, float b, float a);
+int    lt_texture_gen(int style, int seed, float r, float g, float b);
+void   lt_synth_tone(float freq, float dur, int wave, float vol, float slide);
+void   lt_synth_sfx(int preset, float vol);
 /* Wavefront OBJ (v/vt/vn/f, fan-triangulated). Missing normals get flat
  * face normals. Materials are ignored — texture via lt_draw_mesh.        */
 int    lt_mesh_load_obj(const char* path);

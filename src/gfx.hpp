@@ -48,6 +48,7 @@ struct Gfx {
 
     // ---- state ----
     void clear(float r, float g, float b);
+    void clearSky(float r0, float g0, float b0, float r1, float g1, float b1);
     void setCamera(Vec3 eye, Vec3 target, float fovDeg);
     void setLight(Vec3 dir, float ambient);
     void setPointLight(int i, Vec3 pos, float radius, Vec3 color);
@@ -60,6 +61,11 @@ struct Gfx {
     int  makeSphere(int seg);
     int  makeCylinder(int seg);
     int  makeCone(int seg);
+    int  makeTerrain(int segs, float amp, float freq, int seed);
+    static float sampleTerrainHeight(float x, float z, float amp, float freq, int seed);
+    void drawArc3D(Vec3 pos, float rIn, float rOut, float a0, float a1,
+                   float r, float g, float b, float a);
+    int  genTexture(int style, int seed, float r, float g, float b);
     void drawMesh(int mesh, int tex, const Mat4& model, float r, float g,
                   float b);           // tex -1 = untextured (white)
     // Keyframe animation, the retro way: draw vertices lerped between two
