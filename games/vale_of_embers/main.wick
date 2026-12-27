@@ -1,9 +1,7 @@
-// VALE OF EMBERS — A 3DS-era 3D Action-Adventure written in Wick 0.4 for Lantern 0.9
-// Controls:
-//   D-Pad / Arrows / WASD : Move hero across 3D overworld, dungeon & boss sanctum
-//   A / Z / Space         : Sword Slash (cuts bushes, hits switches, slays foes)
-//   B / X                 : Heroic Dash Roll (invulnerable dodge!)
-//   START / Enter         : Start / Pause Map / Retry
+// VALE OF EMBERS 2.0 — 3DS-Era (ALBW-Class) 3D Action-Adventure in Wick 0.5 + Lantern 1.0
+// Showcases: ALBW 36° oblique camera, PICA200 hemisphere + toon LUT + Fresnel rim lighting,
+// 4-channel terrain splatting, 256x256 painterly textures, beveled AO architectural props,
+// animated cerulean caustic river, glowing 3D slash arcs, glossy 3DS HUD, & 48kHz synth audio.
 
 record Enemy {
   zone: num, kind: num, x: num, z: num, hx: num, hz: num,
@@ -13,39 +11,51 @@ record Bush { zone: num, x: num, z: num, cut: bool }
 record Pickup { zone: num, kind: num, x: num, z: num, age: num, alive: bool }
 record Spark { x: num, y: num, z: num, vx: num, vy: num, vz: num, life: num, r: num, g: num, b: num }
 
-// ---- 3D Geometry & Procedural Material Textures ----
-let m_cube   = lt.cube()
-let m_sphere = lt.sphere(10)
-let m_cyl    = lt.cylinder(12)
-let m_cone   = lt.cone(10)
-let m_plane  = lt.plane(10)
-let m_terr   = lt.terrain(20, 0.55, 5.2, 11)
+// ---- Primitives & Lantern 1.0 Beveled 3DS Architectural / Organic Props ----
+let m_cube     = lt.cube()
+let m_sphere   = lt.sphere(12)
+let m_cyl      = lt.cylinder(12)
+let m_cone     = lt.cone(12)
+let m_plane    = lt.plane(10)
+let m_terr     = lt.terrain(24, 0.36, 4.4, 11)
 
-let t_grass  = lt.gen_texture(0, 1, 0.24, 0.66, 0.28)
-let t_brick  = lt.gen_texture(1, 2, 0.64, 0.61, 0.54)
-let t_cobble = lt.gen_texture(2, 3, 0.68, 0.65, 0.56)
-let t_wood   = lt.gen_texture(3, 4, 0.54, 0.34, 0.20)
-let t_water  = lt.gen_texture(4, 5, 0.14, 0.54, 0.78)
-let t_marble = lt.gen_texture(5, 6, 0.42, 0.47, 0.56)
-let t_leaves = lt.gen_texture(6, 7, 0.18, 0.56, 0.24)
-let t_rune   = lt.gen_texture(7, 8, 0.28, 0.22, 0.34)
+let p_cottage  = lt.prop(0) // Beveled stone cottage with arched door & red-shingle eaves
+let p_pedestal = lt.prop(1) // Carved stone switch pedestal with recessed rune plate
+let p_fence    = lt.prop(2) // Low mossy stone wall fence segment
+let p_oak      = lt.prop(3) // Lush rounded layered Zelda oak tree
+let p_bridge   = lt.prop(4) // Wooden plank bridge with side railings
+let p_hero     = lt.prop(5) // Stylized ALBW hero (boots, tunic skirt, belt, hair, pointed cap)
+let p_arch     = lt.prop(6) // Stepped ancient temple archway with gold keystone
+let p_chest    = lt.prop(7) // Ornate timber & gold treasure chest
+let p_bush     = lt.prop(9) // Sculpted multi-lobed cuttable Zelda bush
+
+// ---- 256x256 Painterly Material Textures (WebGL2 Trilinear Mipmaps) ----
+let t_grass  = lt.gen_texture(0, 1, 0.22, 0.72, 0.24)
+let t_brick  = lt.gen_texture(1, 2, 0.78, 0.68, 0.52)
+let t_dirt   = lt.gen_texture(2, 3, 0.80, 0.66, 0.44)
+let t_wood   = lt.gen_texture(3, 4, 0.62, 0.40, 0.22)
+let t_water  = lt.gen_texture(4, 5, 0.12, 0.52, 0.88)
+let t_marble = lt.gen_texture(5, 6, 0.52, 0.58, 0.66)
+let t_leaves = lt.gen_texture(6, 7, 0.20, 0.66, 0.24)
+let t_rune   = lt.gen_texture(7, 8, 0.32, 0.24, 0.40)
+let t_cliff  = lt.gen_texture(8, 9, 0.78, 0.42, 0.26)
 
 // ---- Game State ----
 let mode = "title"     // title | play | pause | victory | gameover
 let zone = 0           // 0=Emerald Vale, 1=Sunken Shrine, 2=Obsidian Sanctum
 let t = 0.0
 let run_time = 0.0
-let zone_banner = 3.0
 let notice_text = ""
 let notice_timer = 0.0
 
 // Hero state
 let px = 0.0
-let pz = 7.5
+let pz = 5.4
 let py = 0.0
-let yaw = pi           // facing north (-z)
-let hp = 10            // 5 full hearts (2 HP per heart)
+let yaw = pi
+let hp = 10            // 5 full glossy hearts (2 HP each)
 let max_hp = 10
+let stamina = 1.0      // ALBW purple energy gauge (0..1)
 let gems = 0
 let has_sunblade = false
 let invuln = 0.0
@@ -53,12 +63,11 @@ let slash_t = 0.0
 let slash_cd = 0.0
 let slash_dir = 0.0
 let dash_t = 0.0
-let dash_cd = 0.0
 let dash_dx = 0.0
 let dash_dz = 0.0
 let cam_x = 0.0
-let cam_y = 6.5
-let cam_z = 14.0
+let cam_y = 8.4
+let cam_z = 12.2
 let shake = 0.0
 
 // Shrine puzzle state
@@ -75,22 +84,22 @@ let boss_hp = 24
 let boss_max = 24
 let boss_alive = true
 let boss_hurt = 0.0
-let boss_state = 0     // 0=hover, 1=charge_windup, 2=shockwave, 3=stunned
+let boss_state = 0
 let boss_timer = 2.0
 let wave_r = 0.0
 let wave_active = false
 let wave_hit = false
 
-// Persistent records via Wick optionals
+// Persistent records
 let best_gems = num(lt.load_save("vale_best_gems") ?? "") ?? 0
 let best_time = num(lt.load_save("vale_best_time") ?? "") ?? 999
 
-// Procedural soundtrack sequencer
+// Procedural 48kHz soundtrack sequencer
 let bgm_timer = 0.0
 let bgm_step = 0
-let mel_vale = [523, 659, 784, 659, 880, 784, 659, 587, 523, 587, 659, 784, 659, 587, 523, 0]
+let mel_vale   = [523, 659, 784, 659, 880, 784, 659, 587, 523, 587, 659, 784, 659, 587, 523, 0]
 let mel_shrine = [392, 466, 523, 466, 392, 349, 392, 0, 440, 523, 587, 523, 440, 392, 349, 0]
-let mel_boss = [220, 262, 294, 330, 220, 330, 311, 294, 220, 262, 349, 330, 294, 262, 247, 220]
+let mel_boss   = [220, 262, 294, 330, 220, 330, 311, 294, 220, 262, 349, 330, 294, 262, 247, 220]
 
 // World collections
 let enemies: list<Enemy> = []
@@ -98,16 +107,14 @@ let bushes: list<Bush> = []
 let pickups: list<Pickup> = []
 let sparks: list<Spark> = []
 
-// Static Overworld tree positions
-let tree_x = [-9.2, -7.8, -10.0, 9.2, 8.2, 9.8, -6.5, 6.8]
-let tree_z = [-6.5,  1.2,   7.0, -6.2, 1.5, 6.8, -9.2, -9.0]
+// Lush Oak Trees framing Emerald Vale (like ALBW!)
+let tree_x = [-8.6, -7.8, -8.8, -5.8, 5.2, -6.2, 4.8]
+let tree_z = [-5.8,  0.4,  6.2, -9.2, -8.8, 7.6, 7.2]
 
 fn ground_y(wx: num, wz: num): num {
   if zone == 0 {
-    // Flatten central stone path and shrine entry
-    let flat = smoothstep(2.0, 5.2, abs(wx))
-    let raw = lt.terrain_height(wx / 26.0, wz / 26.0, 0.55, 5.2, 11)
-    return raw * flat
+    let flat = smoothstep(2.2, 5.4, abs(wx))
+    return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.4, 11) * flat
   }
   return 0.0
 }
@@ -120,11 +127,11 @@ fn show_notice(msg: str, dur: num) {
 fn spawn_sparks(x: num, y: num, z: num, r: num, g: num, b: num, count: num) {
   for i in 0..count {
     let ang = rand() * tau
-    let spd = 1.6 + rand() * 3.2
+    let spd = 1.6 + rand() * 3.0
     push(sparks, Spark {
       x: x, y: y, z: z,
-      vx: cos(ang) * spd, vy: 2.2 + rand() * 2.8, vz: sin(ang) * spd,
-      life: 0.45 + rand() * 0.35, r: r, g: g, b: b
+      vx: cos(ang) * spd, vy: 2.4 + rand() * 2.6, vz: sin(ang) * spd,
+      life: 0.42 + rand() * 0.32, r: r, g: g, b: b
     })
   }
 }
@@ -133,22 +140,21 @@ fn reset_world() {
   srand(42)
   zone = 0
   run_time = 0.0
-  zone_banner = 3.2
-  notice_text = "SLASH BUSHES AND GO NORTH TO SHRINE"
-  notice_timer = 4.5
+  notice_text = "SLASH BUSHES AND ENTER THE NORTH SHRINE"
+  notice_timer = 4.2
 
   px = 0.0
-  pz = 7.6
+  pz = 5.2
   py = ground_y(px, pz)
   yaw = pi
   hp = max_hp
+  stamina = 1.0
   gems = 0
   has_sunblade = false
   invuln = 0.0
   slash_t = 0.0
   slash_cd = 0.0
   dash_t = 0.0
-  dash_cd = 0.0
   shake = 0.0
 
   sw0_lit = false
@@ -170,24 +176,21 @@ fn reset_world() {
 
   let e_empty: list<Enemy> = []
   enemies = e_empty
-  // Overworld Emerald Slimes
-  push(enemies, Enemy { zone: 0, kind: 0, x: -4.2, z: 2.2, hx: -4.2, hz: 2.2, hp: 3, maxhp: 3, hurt: 0, vx: 0, vz: 0, phase: 0.5, alive: true })
-  push(enemies, Enemy { zone: 0, kind: 0, x:  4.5, z: -1.5, hx:  4.5, hz: -1.5, hp: 3, maxhp: 3, hurt: 0, vx: 0, vz: 0, phase: 2.0, alive: true })
-  push(enemies, Enemy { zone: 0, kind: 0, x: -3.0, z: -5.2, hx: -3.0, hz: -5.2, hp: 3, maxhp: 3, hurt: 0, vx: 0, vz: 0, phase: 3.4, alive: true })
-  // Shrine Skeleton Sentinels
+  push(enemies, Enemy { zone: 0, kind: 0, x: -4.2, z:  2.4, hx: -4.2, hz:  2.4, hp: 3, maxhp: 3, hurt: 0, vx: 0, vz: 0, phase: 0.5, alive: true })
+  push(enemies, Enemy { zone: 0, kind: 0, x:  3.8, z: -0.6, hx:  3.8, hz: -0.6, hp: 3, maxhp: 3, hurt: 0, vx: 0, vz: 0, phase: 2.0, alive: true })
+  push(enemies, Enemy { zone: 0, kind: 0, x: -3.2, z: -4.8, hx: -3.2, hz: -4.8, hp: 3, maxhp: 3, hurt: 0, vx: 0, vz: 0, phase: 3.4, alive: true })
   push(enemies, Enemy { zone: 1, kind: 1, x: -4.8, z: -1.2, hx: -4.8, hz: -1.2, hp: 5, maxhp: 5, hurt: 0, vx: 0, vz: 0, phase: 1.0, alive: true })
   push(enemies, Enemy { zone: 1, kind: 1, x:  4.8, z: -1.2, hx:  4.8, hz: -1.2, hp: 5, maxhp: 5, hurt: 0, vx: 0, vz: 0, phase: 2.7, alive: true })
   push(enemies, Enemy { zone: 1, kind: 1, x:  0.0, z: -4.8, hx:  0.0, hz: -4.8, hp: 6, maxhp: 6, hurt: 0, vx: 0, vz: 0, phase: 4.1, alive: true })
 
   let b_empty: list<Bush> = []
   bushes = b_empty
-  push(bushes, Bush { zone: 0, x: -2.8, z:  5.4, cut: false })
-  push(bushes, Bush { zone: 0, x:  2.8, z:  5.4, cut: false })
-  push(bushes, Bush { zone: 0, x: -5.2, z: -1.4, cut: false })
-  push(bushes, Bush { zone: 0, x:  5.2, z:  3.2, cut: false })
-  push(bushes, Bush { zone: 0, x: -2.6, z: -7.0, cut: false })
-  push(bushes, Bush { zone: 0, x:  2.6, z: -7.0, cut: false })
-  // Shrine urns (same cuttable system)
+  push(bushes, Bush { zone: 0, x: -2.6, z:  4.2, cut: false })
+  push(bushes, Bush { zone: 0, x:  2.6, z:  4.2, cut: false })
+  push(bushes, Bush { zone: 0, x: -4.6, z: -1.2, cut: false })
+  push(bushes, Bush { zone: 0, x:  4.2, z:  2.8, cut: false })
+  push(bushes, Bush { zone: 0, x: -2.4, z: -6.2, cut: false })
+  push(bushes, Bush { zone: 0, x:  2.4, z: -6.2, cut: false })
   push(bushes, Bush { zone: 1, x: -6.8, z:  4.5, cut: false })
   push(bushes, Bush { zone: 1, x:  6.8, z:  4.5, cut: false })
 
@@ -197,8 +200,8 @@ fn reset_world() {
   sparks = s_empty
 
   cam_x = px
-  cam_y = py + 7.2
-  cam_z = pz + 8.5
+  cam_y = py + 8.6
+  cam_z = pz + 8.2
 }
 
 fn hurt_hero(dmg: num, kx: num, kz: num) {
@@ -209,8 +212,8 @@ fn hurt_hero(dmg: num, kx: num, kz: num) {
   lt.sfx(3, 0.4)
   lt.rumble(0.7, 0.4, 180)
   spawn_sparks(px, py + 0.8, pz, 1.0, 0.28, 0.22, 8)
-  px = clamp(px + kx * 1.1, -9.8, 9.8)
-  pz = clamp(pz + kz * 1.1, -9.8, 9.8)
+  px = clamp(px + kx * 1.1, -9.2, 5.5)
+  pz = clamp(pz + kz * 1.1, -9.5, 9.2)
   if hp <= 0 {
     mode = "gameover"
     if gems > best_gems {
@@ -245,20 +248,18 @@ fn step_bgm(dt: num) {
 fn do_sword_hit() {
   let dmg = 1
   if has_sunblade { dmg = 2 }
-  let reach = 2.45
-  if has_sunblade { reach = 2.95 }
+  let reach = 2.5
+  if has_sunblade { reach = 3.0 }
   let fx = sin(yaw)
   let fz = cos(yaw)
 
-  // Cut bushes & shrine urns
   for i in 0..len(bushes) {
     let b = bushes[i]
     if b.zone == zone and not b.cut {
-      let d = dist(px + fx * 1.0, pz + fz * 1.0, b.x, b.z)
-      if d < reach * 0.82 {
+      if dist(px + fx * 1.0, pz + fz * 1.0, b.x, b.z) < reach * 0.84 {
         b.cut = true
         lt.sfx(2, 0.28)
-        spawn_sparks(b.x, ground_y(b.x, b.z) + 0.5, b.z, 0.35, 0.85, 0.38, 8)
+        spawn_sparks(b.x, ground_y(b.x, b.z) + 0.5, b.z, 0.35, 0.90, 0.36, 9)
         let drop_kind = 0
         if hp < max_hp and rand() < 0.42 { drop_kind = 1 }
         push(pickups, Pickup { zone: zone, kind: drop_kind, x: b.x, z: b.z, age: 0, alive: true })
@@ -266,28 +267,26 @@ fn do_sword_hit() {
     }
   }
 
-  // Shrine crystal switches (Zone 1)
   if zone == 1 {
-    if not sw0_lit and dist(px + fx * 1.1, pz + fz * 1.1, -6.2, -5.8) < 2.3 {
+    if not sw0_lit and dist(px + fx * 1.1, pz + fz * 1.1, -6.0, -5.6) < 2.4 {
       sw0_lit = true
       lt.sfx(4, 0.42)
-      spawn_sparks(-6.2, 1.1, -5.8, 0.98, 0.82, 0.30, 12)
+      spawn_sparks(-6.0, 1.4, -5.6, 0.98, 0.84, 0.28, 12)
       show_notice("WEST CRYSTAL LIT!", 2.2)
     }
-    if not sw1_lit and dist(px + fx * 1.1, pz + fz * 1.1, 6.2, -5.8) < 2.3 {
+    if not sw1_lit and dist(px + fx * 1.1, pz + fz * 1.1, 6.0, -5.6) < 2.4 {
       sw1_lit = true
       lt.sfx(4, 0.42)
-      spawn_sparks(6.2, 1.1, -5.8, 0.98, 0.82, 0.30, 12)
+      spawn_sparks(6.0, 1.4, -5.6, 0.98, 0.84, 0.28, 12)
       show_notice("EAST CRYSTAL LIT!", 2.2)
     }
     if sw0_lit and sw1_lit and not sanctum_open {
       sanctum_open = true
       shake = 0.32
       lt.sfx(5, 0.45)
-      show_notice("SANCTUM GATE UNLOCKED! OPEN CHEST FOR SUNBLADE!", 3.8)
+      show_notice("SANCTUM UNLOCKED! OPEN CHEST FOR SUNBLADE!", 3.8)
     }
-    // Treasure chest (center north)
-    if sanctum_open and not chest_open and dist(px, pz, 0.0, -1.8) < 2.3 {
+    if sanctum_open and not chest_open and dist(px, pz, 0.0, -1.8) < 2.4 {
       chest_open = true
       has_sunblade = true
       hp = max_hp
@@ -297,13 +296,12 @@ fn do_sword_hit() {
     }
   }
 
-  // Strike enemies
+  // Wick 0.5 record-field compound assignment in action!
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone == zone and e.alive {
-      let d = dist(px + fx * 1.1, pz + fz * 1.1, e.x, e.z)
-      if d < reach {
-        e.hp = e.hp - dmg
+      if dist(px + fx * 1.1, pz + fz * 1.1, e.x, e.z) < reach {
+        e.hp -= dmg
         e.hurt = 0.25
         let dx = e.x - px
         let dz = e.z - pz
@@ -322,10 +320,8 @@ fn do_sword_hit() {
     }
   }
 
-  // Strike Boss (Zone 2)
   if zone == 2 and boss_alive and boss_hurt <= 0 {
-    let d = dist(px + fx * 1.2, pz + fz * 1.2, boss_x, boss_z)
-    if d < reach + 1.15 {
+    if dist(px + fx * 1.2, pz + fz * 1.2, boss_x, boss_z) < reach + 1.2 {
       let bdmg = dmg
       if boss_state == 3 { bdmg = dmg * 2 }
       boss_hp = max(0, boss_hp - bdmg)
@@ -360,14 +356,13 @@ fn enter_zone(next_z: num, nx: num, nz: num) {
   px = nx
   pz = nz
   py = ground_y(px, pz)
-  zone_banner = 3.0
   cam_x = px
-  cam_z = pz + 8.5
+  cam_z = pz + 8.2
   lt.sfx(6, 0.30)
   if zone == 1 and not sanctum_open {
-    show_notice("STRIKE BOTH GLOWING CRYSTALS TO UNLOCK THE CHEST", 4.0)
+    show_notice("STRIKE BOTH CRYSTAL PEDESTALS TO UNLOCK CHEST", 4.0)
   } elif zone == 2 {
-    show_notice("THE OBSIDIAN GUARDIAN AWAKENS! DASH OVER SHOCKWAVES!", 4.2)
+    show_notice("OBSIDIAN GUARDIAN AWAKENS! DASH OVER SHOCKWAVES!", 4.2)
   }
 }
 
@@ -376,7 +371,6 @@ fn update_boss(dt: num) {
   if boss_hurt > 0 { boss_hurt -= dt }
   boss_timer -= dt
 
-  // Shockwave expansion
   if wave_active {
     wave_r += dt * 7.8
     let hd = dist(px, pz, boss_x, boss_z)
@@ -395,7 +389,6 @@ fn update_boss(dt: num) {
   let d = max(0.01, sqrt(dx * dx + dz * dz))
 
   if boss_state == 0 {
-    // Hover and orbit toward hero
     let spd = 2.1
     if boss_hp < 12 { spd = 3.0 }
     boss_x += (dx / d) * spd * dt
@@ -408,7 +401,6 @@ fn update_boss(dt: num) {
       lt.tone(320, 0.35, 2, 0.22, 420)
     }
   } elif boss_state == 1 {
-    // Telegraph rise before shockwave slam
     boss_y = lerp(boss_y, 2.8, min(1, dt * 6))
     if boss_timer <= 0 {
       boss_state = 2
@@ -429,7 +421,6 @@ fn update_boss(dt: num) {
       show_notice("GUARDIAN EXPOSED! STRIKE NOW!", 1.7)
     }
   } else {
-    // Stunned vulnerable window
     boss_y = 0.55 + sin(t * 14) * 0.05
     if boss_timer <= 0 {
       boss_state = 0
@@ -464,20 +455,17 @@ fn update(dt: num) {
     return
   }
 
-  // Active gameplay
   run_time += dt
   step_bgm(dt)
   if lt.pressed("return") { mode = "pause"  return }
-  if zone_banner > 0 { zone_banner -= dt }
   if notice_timer > 0 { notice_timer -= dt }
   if invuln > 0 { invuln -= dt }
   if slash_t > 0 { slash_t -= dt }
   if slash_cd > 0 { slash_cd -= dt }
   if dash_t > 0 { dash_t -= dt }
-  if dash_cd > 0 { dash_cd -= dt }
   if shake > 0 { shake = max(0, shake - dt * 1.4) }
+  stamina = min(1.0, stamina + dt * 0.42)
 
-  // Movement input (D-Pad / Arrows / WASD)
   let ix = 0.0
   let iz = 0.0
   if lt.key("left")  { ix -= 1 }
@@ -488,70 +476,62 @@ fn update(dt: num) {
   if ilen > 0.01 {
     ix /= ilen
     iz /= ilen
-    let target_yaw = atan2(ix, iz)
-    yaw += wrap_angle(target_yaw - yaw) * min(1, dt * 15)
+    yaw += wrap_angle(atan2(ix, iz) - yaw) * min(1, dt * 15)
   }
 
-  // Heroic Dash Roll (B / X)
-  if (lt.pressed("x") or lt.pressed("c")) and dash_cd <= 0 {
+  // Heroic Dash Roll (B / X) using ALBW purple stamina bar
+  if (lt.pressed("x") or lt.pressed("c")) and stamina >= 0.35 and dash_t <= 0 {
     dash_t = 0.20
-    dash_cd = 0.58
+    stamina -= 0.35
     if ilen > 0.01 { dash_dx = ix  dash_dz = iz }
     else { dash_dx = sin(yaw)  dash_dz = cos(yaw) }
     lt.sfx(6, 0.36)
-    spawn_sparks(px, py + 0.4, pz, 0.85, 0.92, 1.0, 5)
+    spawn_sparks(px, py + 0.4, pz, 0.82, 0.55, 1.0, 6)
   }
 
   // Sword Slash (A / Z / Space)
   if (lt.pressed("z") or lt.pressed("space")) and slash_cd <= 0 {
     slash_t = 0.22
-    slash_cd = 0.30
+    slash_cd = 0.28
     slash_dir = yaw
     lt.sfx(0, 0.40)
     do_sword_hit()
   }
 
-  // Apply velocity
   if dash_t > 0 {
     px += dash_dx * 11.5 * dt
     pz += dash_dz * 11.5 * dt
   } elif ilen > 0.01 {
-    let spd = 5.4
-    if slash_t > 0.06 { spd = 2.4 }
+    let spd = 5.5
+    if slash_t > 0.06 { spd = 2.5 }
     px += ix * spd * dt
     pz += iz * spd * dt
   }
 
-  // Overworld pond gentle boundary (Zone 0 east side)
-  if zone == 0 {
-    let pd = dist(px, pz, 6.2, -3.5)
-    if pd < 2.4 {
-      let dx = px - 6.2
-      let dz = pz + 3.5
-      let dl = max(0.01, sqrt(dx * dx + dz * dz))
-      px = 6.2 + (dx / dl) * 2.4
-      pz = -3.5 + (dz / dl) * 2.4
-    }
-  }
-
-  // Zone portals (North / South arches)
-  if zone == 0 and pz < -9.3 and abs(px) < 2.2 {
+  // Zone portals
+  if zone == 0 and pz < -8.6 and abs(px) < 2.2 {
     enter_zone(1, 0.0, 8.2)
   } elif zone == 1 and pz > 9.3 and abs(px) < 2.2 {
-    enter_zone(0, 0.0, -8.0)
+    enter_zone(0, 0.0, -7.2)
   } elif zone == 1 and pz < -9.3 and abs(px) < 2.2 {
     if sanctum_open { enter_zone(2, 0.0, 8.2) }
-    else { pz = -9.1  show_notice("GATE SEALED - LIGHT BOTH SHRINE CRYSTALS!", 2.2) }
+    else { pz = -9.1  show_notice("GATE SEALED - LIGHT BOTH CRYSTAL PEDESTALS!", 2.2) }
   } elif zone == 2 and pz > 9.3 and abs(px) < 2.2 and not boss_alive {
     enter_zone(1, 0.0, -8.0)
   }
 
-  px = clamp(px, -9.8, 9.8)
-  pz = clamp(pz, -9.8, 9.8)
+  // Keep hero off the east caustic riverbank cliff in Zone 0
+  if zone == 0 {
+    px = clamp(px, -8.8, 5.4)
+    pz = clamp(pz, -9.2, 8.8)
+  } else {
+    px = clamp(px, -9.4, 9.4)
+    pz = clamp(pz, -9.4, 9.4)
+  }
   py = ground_y(px, pz)
 
-  // Open chest by walking close too
-  if zone == 1 and sanctum_open and not chest_open and dist(px, pz, 0.0, -1.8) < 1.65 {
+  // Walk-up chest open
+  if zone == 1 and sanctum_open and not chest_open and dist(px, pz, 0.0, -1.8) < 1.75 {
     chest_open = true
     has_sunblade = true
     hp = max_hp
@@ -560,16 +540,16 @@ fn update(dt: num) {
     show_notice("OBTAINED SUNBLADE! 2X POWER + FULL HEARTS!", 3.8)
   }
 
-  // Update Enemies
+  // Update Enemies (Wick 0.5 field compound ops!)
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone != zone or not e.alive { continue }
-    if e.hurt > 0 { e.hurt = e.hurt - dt }
-    e.phase = e.phase + dt * 3.0
-    e.x = e.x + e.vx * dt
-    e.z = e.z + e.vz * dt
-    e.vx = e.vx * max(0, 1 - dt * 8)
-    e.vz = e.vz * max(0, 1 - dt * 8)
+    if e.hurt > 0 { e.hurt -= dt }
+    e.phase += dt * 3.0
+    e.x += e.vx * dt
+    e.z += e.vz * dt
+    e.vx *= max(0, 1 - dt * 8)
+    e.vz *= max(0, 1 - dt * 8)
 
     let d = dist(px, pz, e.x, e.z)
     if d < 7.2 and e.hurt <= 0 {
@@ -578,15 +558,15 @@ fn update(dt: num) {
       let dx = px - e.x
       let dz = pz - e.z
       let dl = max(0.01, sqrt(dx * dx + dz * dz))
-      e.x = e.x + (dx / dl) * spd * dt
-      e.z = e.z + (dz / dl) * spd * dt
+      e.x += (dx / dl) * spd * dt
+      e.z += (dz / dl) * spd * dt
     } else {
-      // Gentle patrol around home
-      e.x = e.x + cos(e.phase * 0.5) * 0.6 * dt
-      e.z = e.z + sin(e.phase * 0.5) * 0.6 * dt
+      e.x += cos(e.phase * 0.5) * 0.6 * dt
+      e.z += sin(e.phase * 0.5) * 0.6 * dt
     }
-    e.x = clamp(e.x, -9.2, 9.2)
-    e.z = clamp(e.z, -9.2, 9.2)
+    if zone == 0 { e.x = clamp(e.x, -8.2, 5.0) }
+    else { e.x = clamp(e.x, -8.8, 8.8) }
+    e.z = clamp(e.z, -8.4, 8.4)
     if d < 1.05 {
       let dx = px - e.x
       let dz = pz - e.z
@@ -597,384 +577,364 @@ fn update(dt: num) {
 
   update_boss(dt)
 
-  // Collect Pickups
   for i in 0..len(pickups) {
     let p = pickups[i]
     if not p.alive or p.zone != zone { continue }
-    p.age = p.age + dt
+    p.age += dt
     if dist(px, pz, p.x, p.z) < 1.25 {
       p.alive = false
       if p.kind == 0 {
         gems += 1
         lt.sfx(1, 0.35)
-        spawn_sparks(p.x, ground_y(p.x, p.z) + 0.5, p.z, 0.25, 0.95, 0.55, 6)
+        spawn_sparks(p.x, ground_y(p.x, p.z) + 0.5, p.z, 0.22, 0.96, 0.55, 6)
       } else {
         hp = min(max_hp, hp + 2)
         lt.sfx(1, 0.38)
-        spawn_sparks(p.x, ground_y(p.x, p.z) + 0.5, p.z, 1.0, 0.32, 0.42, 6)
+        spawn_sparks(p.x, ground_y(p.x, p.z) + 0.5, p.z, 1.0, 0.28, 0.42, 6)
       }
     }
   }
 
-  // Update 3D Sparks
   let next_sparks: list<Spark> = []
   for i in 0..len(sparks) {
     let sp = sparks[i]
-    sp.life = sp.life - dt
+    sp.life -= dt
     if sp.life > 0 {
-      sp.x = sp.x + sp.vx * dt
-      sp.y = sp.y + sp.vy * dt
-      sp.z = sp.z + sp.vz * dt
-      sp.vy = sp.vy - 9.8 * dt
+      sp.x += sp.vx * dt
+      sp.y += sp.vy * dt
+      sp.z += sp.vz * dt
+      sp.vy -= 9.8 * dt
       push(next_sparks, sp)
     }
   }
   sparks = next_sparks
 
-  // Smooth Zelda follow camera
   let sx = (rand() - 0.5) * shake * 0.8
   let sy = (rand() - 0.5) * shake * 0.8
-  cam_x = lerp(cam_x, px * 0.85, min(1, dt * 6)) + sx
-  cam_y = lerp(cam_y, py + 7.2, min(1, dt * 6)) + sy
-  cam_z = lerp(cam_z, pz + 8.6, min(1, dt * 6))
+  cam_x = lerp(cam_x, px * 0.82, min(1, dt * 6)) + sx
+  cam_y = lerp(cam_y, py + 8.6, min(1, dt * 6)) + sy
+  cam_z = lerp(cam_z, pz + 8.2, min(1, dt * 6))
 }
 
 fn draw_hero() {
   let bob = 0.0
-  if dash_t > 0 { bob = 0.25 }
-  elif lt.key("left") or lt.key("right") or lt.key("up") or lt.key("down") { bob = abs(sin(t * 14)) * 0.14 }
+  if dash_t > 0 { bob = 0.24 }
+  elif lt.key("left") or lt.key("right") or lt.key("up") or lt.key("down") { bob = abs(sin(t * 14)) * 0.12 }
 
-  let blink = invuln > 0 and floor(t * 18) % 2 == 0
-  if blink { return }
+  if invuln > 0 and floor(t * 18) % 2 == 0 { return }
 
   let hy = py + bob
-  lt.shadow(px, py + 0.03, pz, 0.72, 0.42)
+  lt.shadow(px, py + 0.03, pz, 0.78, 0.46)
 
-  // Emerald tunic body + belt
-  lt.draw(m_cyl, px, hy + 0.48, pz, 0, yaw, 0, 0.56, 0.72, 0.56, 0.16, 0.64, 0.30)
-  lt.draw(m_cyl, px, hy + 0.38, pz, 0, yaw, 0, 0.60, 0.14, 0.60, 0.45, 0.28, 0.14)
-  // Head + pointed adventurer cap
-  lt.draw(m_sphere, px, hy + 1.06, pz, 0, yaw, 0, 0.52, 0.52, 0.52, 0.96, 0.82, 0.66)
-  lt.draw(m_cone, px - sin(yaw) * 0.15, hy + 1.38, pz - cos(yaw) * 0.15, -0.35, yaw, 0, 0.56, 0.62, 0.56, 0.14, 0.58, 0.26)
+  // Stylized multi-part ALBW Hero prop (boots, flared tunic, belt, golden hair, cap!)
+  lt.draw_fx(p_hero, px, hy, pz, 0, yaw, 0, 1.05, 1.05, 1.05, 1, 1, 1, -1, 0.15, 0, 0)
 
-  // Shield on left side
+  // Royal Blue & Gold Shield on left arm
   let rx = cos(yaw)
   let rz = -sin(yaw)
-  lt.draw(m_cube, px - rx * 0.42 + sin(yaw) * 0.16, hy + 0.62, pz - rz * 0.42 + cos(yaw) * 0.16, 0, yaw, 0, 0.14, 0.52, 0.44, 0.16, 0.40, 0.82)
+  lt.draw_fx(m_cube, px - rx * 0.46 + sin(yaw) * 0.16, hy + 0.66, pz - rz * 0.46 + cos(yaw) * 0.16, 0, yaw, 0, 0.14, 0.56, 0.46, 0.18, 0.44, 0.92, -1, 0.1, 0, 0)
 
-  // Articulated Sword + Glowing 3D Slash Arc!
+  // Articulated Sword + Luminous 3D Slash Arc!
   let sw_ang = yaw + 0.35
   if slash_t > 0 {
     let prog = 1.0 - (slash_t / 0.22)
     sw_ang = slash_dir - 1.35 + prog * 2.7
-    let sr = 0.45  let sg = 0.92  let sb = 1.0
-    if has_sunblade { sr = 1.0  sg = 0.84  sb = 0.24 }
+    let sr = 0.38  let sg = 0.94  let sb = 1.0
+    if has_sunblade { sr = 1.0  sg = 0.86  sb = 0.22 }
     let arc_a = atan2(cos(slash_dir), sin(slash_dir))
-    lt.arc3d(px, hy + 0.62, pz, 0.65, 2.25, arc_a - 1.25, arc_a - 1.25 + prog * 2.5, sr, sg, sb, 0.82 * (1.0 - prog * 0.5))
+    lt.arc3d(px, hy + 0.68, pz, 0.65, 2.35, arc_a - 1.25, arc_a - 1.25 + prog * 2.5, sr, sg, sb, 0.88 * (1.0 - prog * 0.45))
   }
-  let bx = px + sin(sw_ang) * 0.88
-  let bz = pz + cos(sw_ang) * 0.88
-  let br = 0.84  let bg = 0.90  let bb = 0.96
-  if has_sunblade { br = 1.0  bg = 0.86  bb = 0.26 }
-  lt.draw(m_cube, bx, hy + 0.64, bz, 0, sw_ang, 0, 0.11, 0.12, 1.32, br, bg, bb)
+  let bx = px + sin(sw_ang) * 0.90
+  let bz = pz + cos(sw_ang) * 0.90
+  let br = 0.88  let bg = 0.94  let bb = 1.0
+  let bglow = 0.12
+  if has_sunblade { br = 1.0  bg = 0.88  bb = 0.24  bglow = 0.45 }
+  lt.draw_fx(m_cube, bx, hy + 0.68, bz, 0, sw_ang, 0, 0.11, 0.12, 1.38, br, bg, bb, -1, 0, 0, bglow)
 }
 
 fn draw_world() {
   if zone == 0 {
-    // Zone 0: Emerald Vale (warm sky, rolling grass terrain, stone road, pond, trees, archway)
-    lt.sky(0.14, 0.40, 0.78, 0.88, 0.78, 0.56)
-    lt.fog(16, 36, 0.72, 0.76, 0.68)
-    lt.light(0.45, -1.0, 0.35, 0.38)
-    lt.point_light(0, 0, 2.2, -9.2, 7.5, 0.98, 0.72, 0.32)
+    // Zone 0: Emerald Vale (Warm Golden Sun + Cool Emerald Bounce + 4-Tex Splatting + Caustic River!)
+    lt.sky(0.18, 0.52, 0.92, 0.92, 0.88, 0.68)
+    lt.fog(24, 52, 0.72, 0.84, 0.78)
+    lt.hemi_light(0.42, -1.0, 0.32, 1.06, 0.99, 0.84, 0.26, 0.46, 0.54)
+    lt.toon(3.5, 0.36, 0.32)
+    lt.point_light(0, 0, 2.4, -8.5, 7.5, 1.0, 0.82, 0.38)
     lt.point_light(1, 0, 0, 0, 0, 0, 0, 0)
 
-    lt.draw(m_terr, 0, 0, 0, 0, 0, 0, 26, 1, 26, 1, 1, 1, t_grass)
-    // Ancient stone stepping path following the terrain contour
-    for st in 0..10 {
-      let sz = 8.2 - st * 1.85
-      let sy = ground_y(0, sz) + 0.08
-      lt.draw(m_cube, 0, sy, sz, 0, 0, 0, 2.9, 0.14, 1.45, 0.86, 0.84, 0.78, t_cobble)
-    }
-    // Shimmering pond with shoreline stones
-    let pond_y = ground_y(6.2, -3.5) + 0.14
-    lt.draw(m_cyl, 6.2, pond_y - 0.06, -3.5, 0, 0, 0, 4.9, 0.14, 4.9, 0.72, 0.70, 0.62, t_cobble)
-    lt.draw(m_cyl, 6.2, pond_y + sin(t * 2) * 0.02, -3.5, 0, t * 0.1, 0, 4.4, 0.16, 4.4, 1, 1, 1, t_water)
-    // Distant valley mountain peaks framing the horizon
-    lt.draw(m_cone, -12.5, 2.2, -14.5, 0, 0.4, 0, 12.0, 7.5, 10.0, 0.24, 0.44, 0.34)
-    lt.draw(m_cone,  12.5, 2.4, -14.5, 0, 1.1, 0, 13.0, 8.2, 10.0, 0.22, 0.42, 0.36)
-    lt.draw(m_cone,   0.0, 1.8, -16.8, 0, 0.8, 0, 14.0, 6.4, 9.0, 0.28, 0.48, 0.42)
+    // 4-Channel Splatted ALBW Meadow Terrain (Grass + Golden Dirt Road + Stone Courtyard + Terracotta Cliff!)
+    lt.terrain_splat(m_terr, t_grass, t_dirt, t_marble, t_cliff, 11)
+    // Shimmering Dual-Layer Cerulean Caustic River along the East Cliff!
+    lt.water(9.8, -0.22, 0.0, 6.8, 26.0, t)
 
-    // Trees
+    // Hyrule-Style Stone Cottage on West Meadow (arched wooden door + red-shingle awnings!)
+    let cy = ground_y(-5.6, -2.6)
+    lt.draw_fx(p_cottage, -5.6, cy - 0.05, -2.6, 0, 0.25, 0, 0.88, 0.88, 0.88, 1, 1, 1, t_brick, 0.42, 0, 0)
+
+    // Twin Carved Stone Pedestals flanking the central path (exact ALBW landmark!)
+    lt.draw_fx(p_pedestal, -3.2, ground_y(-3.2, 2.0), 2.0, 0, 0, 0, 1, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0.08)
+    lt.draw_fx(p_pedestal,  3.2, ground_y( 3.2, 2.0), 2.0, 0, 0, 0, 1, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0.08)
+
+    // Wooden Plank Bridge at South entry + Mossy Stone Fences
+    lt.draw_fx(p_bridge, 0, ground_y(0, 7.2) + 0.02, 7.2, 0, 0, 0, 1.05, 1, 1, 1, 1, 1, t_wood, 0.25, 0, 0)
+    lt.draw_fx(p_fence, -3.4, ground_y(-3.4, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0)
+    lt.draw_fx(p_fence,  3.2, ground_y( 3.2, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0)
+
+    // Lush Rounded Layered Zelda Oak Trees gently swaying in the breeze!
     for i in 0..len(tree_x) {
       let tx = tree_x[i]
       let tz = tree_z[i]
       let ty = ground_y(tx, tz)
-      lt.shadow(tx, ty + 0.03, tz, 1.5, 0.34)
-      lt.draw(m_cyl, tx, ty + 1.1, tz, 0, 0, 0, 0.72, 2.2, 0.72, 1, 1, 1, t_wood)
-      lt.draw(m_cone, tx, ty + 2.7, tz, 0, sin(t + i) * 0.04, 0, 2.6, 2.4, 2.6, 1, 1, 1, t_leaves)
-      lt.draw(m_cone, tx, ty + 3.9, tz, 0, 0, 0, 1.8, 1.9, 1.8, 0.9, 1.0, 0.9, t_leaves)
+      lt.shadow(tx, ty + 0.04, tz, 1.85, 0.38)
+      lt.draw_fx(p_oak, tx, ty - 0.05, tz, 0, i * 0.9, 0, 1.08, 1.08, 1.08, 1, 1, 1, t_leaves, 0.38, 0.035, 0)
     }
 
-    // North Temple Archway
-    lt.draw(m_cube, -2.4, 1.8, -9.8, 0, 0, 0, 1.4, 3.6, 1.4, 1, 1, 1, t_brick)
-    lt.draw(m_cube,  2.4, 1.8, -9.8, 0, 0, 0, 1.4, 3.6, 1.4, 1, 1, 1, t_brick)
-    lt.draw(m_cube,  0.0, 3.8, -9.8, 0, 0, 0, 6.6, 0.9, 1.6, 1, 1, 1, t_brick)
-    lt.arc3d(0, 0.08, -9.2, 0.6, 1.5, 0, tau, 0.35, 0.85, 0.95, 0.55)
+    // North Stepped Temple Archway with glowing portal rune
+    lt.draw_fx(p_arch, 0, ground_y(0, -9.2), -9.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_brick, 0.44, 0, 0)
+    lt.arc3d(0, 0.10, -8.5, 0.65, 1.55, 0, tau, 0.32, 0.92, 1.0, 0.62)
   } elif zone == 1 {
-    // Zone 1: Sunken Shrine (torch-lit temple puzzle dungeon)
-    lt.sky(0.05, 0.08, 0.16, 0.14, 0.18, 0.28)
-    lt.fog(14, 30, 0.09, 0.12, 0.20)
-    lt.light(0.2, -1.0, 0.2, 0.24)
-    let flk = 6.2 + sin(t * 7) * 0.5
-    lt.point_light(0, -6.2, 1.8, -5.8, flk, 0.98, 0.72, 0.28)
-    lt.point_light(1,  6.2, 1.8, -5.8, flk, 0.98, 0.72, 0.28)
-    lt.point_light(2,  0.0, 2.2, -1.8, 6.0, 0.35, 0.75, 1.0)
+    // Zone 1: Sunken Shrine (Torch-lit carved temple dungeon)
+    lt.sky(0.06, 0.10, 0.20, 0.16, 0.22, 0.34)
+    lt.fog(18, 38, 0.09, 0.13, 0.22)
+    lt.hemi_light(0.2, -1.0, 0.2, 0.96, 0.88, 0.72, 0.20, 0.26, 0.42)
+    lt.toon(3.5, 0.42, 0.35)
+    let flk = 7.0 + sin(t * 7) * 0.5
+    lt.point_light(0, -6.0, 2.2, -5.6, flk, 1.0, 0.76, 0.30)
+    lt.point_light(1,  6.0, 2.2, -5.6, flk, 1.0, 0.76, 0.30)
+    lt.point_light(2,  0.0, 2.4, -1.8, 6.5, 0.36, 0.82, 1.0)
 
-    lt.draw(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 1, 1, 1, t_marble)
-    // Dungeon perimeter walls
-    lt.draw(m_cube, -10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 1, 1, 1, t_brick)
-    lt.draw(m_cube,  10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 1, 1, 1, t_brick)
-    lt.draw(m_cube, -6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 1, 1, 1, t_brick)
-    lt.draw(m_cube,  6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 1, 1, 1, t_brick)
+    lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.92, 0.95, 1.0, t_marble, 0, 0, 0)
+    lt.draw_fx(m_cube, -10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_cube,  10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_cube, -6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_cube,  6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
 
-    // Crystal puzzle pedestals
-    let c0r = 0.28  let c0g = 0.62  let c0b = 0.98
-    if sw0_lit { c0r = 1.0  c0g = 0.82  c0b = 0.22 }
-    lt.draw(m_cyl, -6.2, 0.5, -5.8, 0, 0, 0, 1.1, 1.0, 1.1, 1, 1, 1, t_brick)
-    lt.draw(m_cone, -6.2, 1.45 + sin(t * 3) * 0.1, -5.8, 0, t, 0, 0.7, 1.1, 0.7, c0r, c0g, c0b)
-    lt.arc3d(-6.2, 0.06, -5.8, 0.9, 1.4, 0, tau, c0r, c0g, c0b, 0.65)
+    // Twin Carved Crystal Puzzle Pedestals
+    let c0r = 0.28  let c0g = 0.68  let c0b = 1.0
+    if sw0_lit { c0r = 1.0  c0g = 0.86  c0b = 0.24 }
+    lt.draw_fx(p_pedestal, -6.0, 0, -5.6, 0, 0, 0, 1.1, 1.1, 1.1, 1, 1, 1, t_marble, 0.42, 0, 0)
+    lt.draw_fx(m_cone, -6.0, 1.95 + sin(t * 3) * 0.1, -5.6, 0, t, 0, 0.72, 1.1, 0.72, c0r, c0g, c0b, -1, 0, 0, 0.55)
+    lt.arc3d(-6.0, 0.08, -5.6, 0.95, 1.5, 0, tau, c0r, c0g, c0b, 0.72)
 
-    let c1r = 0.28  let c1g = 0.62  let c1b = 0.98
-    if sw1_lit { c1r = 1.0  c1g = 0.82  c1b = 0.22 }
-    lt.draw(m_cyl, 6.2, 0.5, -5.8, 0, 0, 0, 1.1, 1.0, 1.1, 1, 1, 1, t_brick)
-    lt.draw(m_cone, 6.2, 1.45 + sin(t * 3 + 1.5) * 0.1, -5.8, 0, -t, 0, 0.7, 1.1, 0.7, c1r, c1g, c1b)
-    lt.arc3d(6.2, 0.06, -5.8, 0.9, 1.4, 0, tau, c1r, c1g, c1b, 0.65)
+    let c1r = 0.28  let c1g = 0.68  let c1b = 1.0
+    if sw1_lit { c1r = 1.0  c1g = 0.86  c1b = 0.24 }
+    lt.draw_fx(p_pedestal, 6.0, 0, -5.6, 0, 0, 0, 1.1, 1.1, 1.1, 1, 1, 1, t_marble, 0.42, 0, 0)
+    lt.draw_fx(m_cone, 6.0, 1.95 + sin(t * 3 + 1.5) * 0.1, -5.6, 0, -t, 0, 0.72, 1.1, 0.72, c1r, c1g, c1b, -1, 0, 0, 0.55)
+    lt.arc3d(6.0, 0.08, -5.6, 0.95, 1.5, 0, tau, c1r, c1g, c1b, 0.72)
 
-    // Treasure Chest (appears unlocked when both crystals lit)
-    let cr = 0.65  let cg = 0.42  let cb = 0.22
-    if sanctum_open and not chest_open { cr = 0.98  cg = 0.78  cb = 0.24 }
-    lt.draw(m_cube, 0, 0.45, -1.8, 0, 0, 0, 1.35, 0.85, 0.95, cr, cg, cb, t_wood)
+    // Ornate Zelda Treasure Chest
+    let cg = 0.0
+    if sanctum_open and not chest_open { cg = 0.32 }
+    lt.draw_fx(p_chest, 0, 0, -1.8, 0, 0, 0, 1.15, 1.15, 1.15, 1, 1, 1, t_wood, 0.40, 0, cg)
     if sanctum_open and not chest_open {
-      lt.arc3d(0, 0.06, -1.8, 0.9, 1.5, 0, tau, 1.0, 0.85, 0.28, 0.75)
+      lt.arc3d(0, 0.08, -1.8, 0.95, 1.6, 0, tau, 1.0, 0.86, 0.28, 0.82)
     }
 
-    // North Boss Gate
+    // North Boss Archway
+    lt.draw_fx(p_arch, 0, 0, -9.8, 0, 0, 0, 1.1, 1.1, 1.1, 0.9, 0.9, 0.95, t_brick, 0.45, 0, 0)
     if not sanctum_open {
-      lt.draw(m_cube, 0, 1.8, -10.2, 0, 0, 0, 4.2, 3.6, 0.6, 0.35, 0.22, 0.22, t_rune)
+      lt.draw_fx(m_cube, 0, 1.8, -9.8, 0, 0, 0, 3.6, 3.4, 0.6, 0.42, 0.24, 0.28, t_rune, 0.35, 0, 0.15)
     } else {
-      lt.arc3d(0, 0.08, -9.4, 0.7, 1.7, 0, tau, 1.0, 0.45, 0.22, 0.72)
+      lt.arc3d(0, 0.10, -9.2, 0.75, 1.75, 0, tau, 1.0, 0.46, 0.22, 0.78)
     }
   } else {
     // Zone 2: Sanctum of the Obsidian Guardian
-    lt.sky(0.10, 0.04, 0.10, 0.36, 0.11, 0.12)
-    lt.fog(14, 32, 0.20, 0.08, 0.10)
-    lt.light(0.2, -1.0, 0.3, 0.25)
-    lt.point_light(0, boss_x, boss_y + 1.0, boss_z, 8.5, 1.0, 0.38, 0.18)
-    lt.point_light(1, -7.5, 2.2, -7.5, 7.0, 1.0, 0.72, 0.28)
-    lt.point_light(2,  7.5, 2.2, -7.5, 7.0, 1.0, 0.72, 0.28)
+    lt.sky(0.12, 0.05, 0.14, 0.42, 0.14, 0.14)
+    lt.fog(18, 38, 0.22, 0.09, 0.12)
+    lt.hemi_light(0.2, -1.0, 0.3, 1.0, 0.76, 0.56, 0.28, 0.14, 0.24)
+    lt.toon(3.5, 0.46, 0.38)
+    lt.point_light(0, boss_x, boss_y + 1.2, boss_z, 9.5, 1.0, 0.42, 0.18)
+    lt.point_light(1, -7.5, 2.4, -7.5, 7.5, 1.0, 0.76, 0.28)
+    lt.point_light(2,  7.5, 2.4, -7.5, 7.5, 1.0, 0.76, 0.28)
 
-    lt.draw(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 1, 1, 1, t_rune)
+    lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 1, 1, 1, t_rune, 0, 0, 0)
     for i in 0..4 {
       let a = i * (pi * 0.5) + 0.785
-      let bx = cos(a) * 8.6
-      let bz = sin(a) * 8.6
-      lt.draw(m_cyl, bx, 1.2, bz, 0, 0, 0, 1.0, 2.4, 1.0, 1, 1, 1, t_brick)
-      lt.draw(m_sphere, bx, 2.7 + sin(t * 9 + i) * 0.12, bz, 0, t, 0, 0.65, 0.65, 0.65, 1.0, 0.58, 0.18)
+      let bx = cos(a) * 8.4
+      let bz = sin(a) * 8.4
+      lt.draw_fx(p_pedestal, bx, 0, bz, 0, a, 0, 1.2, 1.5, 1.2, 0.82, 0.78, 0.85, t_brick, 0.45, 0, 0)
+      lt.draw_fx(m_sphere, bx, 2.4 + sin(t * 9 + i) * 0.12, bz, 0, t, 0, 0.65, 0.65, 0.65, 1.0, 0.60, 0.18, -1, 0, 0, 0.75)
     }
 
-    // Draw Boss or Crown Relic
     if boss_alive {
-      lt.shadow(boss_x, 0.04, boss_z, 1.8, 0.52)
-      let br = 0.26  let bg = 0.18  let bb = 0.34
-      if boss_hurt > 0 { br = 1.0  bg = 0.95  bb = 0.95 }
-      elif boss_state == 1 { br = 1.0  bg = 0.65  bb = 0.18 }
-      elif boss_state == 3 { br = 0.25  bg = 0.85  bb = 0.95 }
-      lt.draw(m_sphere, boss_x, boss_y + 0.4, boss_z, 0, t * 1.4, 0, 1.9, 1.9, 1.9, br, bg, bb, t_rune)
-      lt.draw(m_cone, boss_x, boss_y + 1.8, boss_z, 0, -t, 0, 1.4, 1.2, 1.4, 0.95, 0.32, 0.18)
-      // Orbiting Obsidian Shield Plates
+      lt.shadow(boss_x, 0.04, boss_z, 1.9, 0.55)
+      let br = 0.36  let bg = 0.24  let bb = 0.48
+      let glw = 0.18
+      if boss_hurt > 0 { br = 1.0  bg = 0.96  bb = 0.96  glw = 0.8 }
+      elif boss_state == 1 { br = 1.0  bg = 0.65  bb = 0.18  glw = 0.65 }
+      elif boss_state == 3 { br = 0.25  bg = 0.88  bb = 1.0  glw = 0.55 }
+      lt.draw_fx(m_sphere, boss_x, boss_y + 0.5, boss_z, 0, t * 1.4, 0, 2.0, 2.0, 2.0, br, bg, bb, t_rune, 0.25, 0, glw)
+      lt.draw_fx(m_cone, boss_x, boss_y + 1.9, boss_z, 0, -t, 0, 1.4, 1.2, 1.4, 1.0, 0.38, 0.20, -1, 0, 0, 0.45)
       for k in 0..4 {
         let oa = t * 2.2 + k * (pi * 0.5)
-        lt.draw(m_cube, boss_x + cos(oa) * 1.55, boss_y + 0.4, boss_z + sin(oa) * 1.55, 0, -oa, 0, 0.42, 1.0, 0.22, 0.85, 0.32, 0.20)
+        lt.draw_fx(m_cube, boss_x + cos(oa) * 1.65, boss_y + 0.45, boss_z + sin(oa) * 1.65, 0, -oa, 0, 0.44, 1.05, 0.24, 0.92, 0.36, 0.22, -1, 0.2, 0, 0.25)
       }
       if wave_active {
-        lt.arc3d(boss_x, 0.14, boss_z, max(0.2, wave_r - 0.55), wave_r + 0.15, 0, tau, 1.0, 0.32, 0.18, 0.85)
+        lt.arc3d(boss_x, 0.14, boss_z, max(0.2, wave_r - 0.55), wave_r + 0.18, 0, tau, 1.0, 0.36, 0.18, 0.90)
       }
     } else {
-      // Floating Golden Crown Relic!
-      lt.draw(m_cone, 0, 1.4 + sin(t * 3) * 0.2, -2.5, 0, t * 2, 0, 1.0, 1.2, 1.0, 1.0, 0.84, 0.22)
-      lt.arc3d(0, 0.08, -2.5, 0.8, 1.8, 0, tau, 1.0, 0.86, 0.32, 0.8)
+      lt.draw_fx(m_cone, 0, 1.5 + sin(t * 3) * 0.2, -2.5, 0, t * 2, 0, 1.1, 1.3, 1.1, 1.0, 0.86, 0.22, -1, 0, 0, 0.72)
+      lt.arc3d(0, 0.10, -2.5, 0.85, 1.9, 0, tau, 1.0, 0.88, 0.32, 0.85)
     }
   }
 
-  // Bushes / Urns
+  // Sculpted Cuttable Zelda Bushes & Urns
   for i in 0..len(bushes) {
     let b = bushes[i]
     if b.zone == zone and not b.cut {
       let by = ground_y(b.x, b.z)
-      lt.shadow(b.x, by + 0.03, b.z, 0.72, 0.32)
+      lt.shadow(b.x, by + 0.03, b.z, 0.78, 0.34)
       if zone == 0 {
-        lt.draw(m_sphere, b.x, by + 0.48, b.z, 0, 0, 0, 1.05, 0.88, 1.05, 1, 1, 1, t_leaves)
+        lt.draw_fx(p_bush, b.x, by, b.z, 0, i * 1.1, 0, 1.05, 1.0, 1.05, 1, 1, 1, t_leaves, 0.38, 0.04, 0)
       } else {
-        lt.draw(m_cyl, b.x, by + 0.45, b.z, 0, 0, 0, 0.72, 0.9, 0.72, 0.76, 0.52, 0.34, t_wood)
+        lt.draw_fx(m_cyl, b.x, by + 0.46, b.z, 0, 0, 0, 0.76, 0.92, 0.76, 0.84, 0.56, 0.36, t_wood, 0.38, 0, 0)
       }
     }
   }
 
-  // Enemies
+  // Stylized Enemies (Glossy Emerald Slimes & Shrine Sentinels)
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone != zone or not e.alive { continue }
     let ey = ground_y(e.x, e.z)
-    lt.shadow(e.x, ey + 0.03, e.z, 0.72, 0.38)
-    let er = 0.22  let eg = 0.82  let eb = 0.38
-    if e.kind == 1 { er = 0.84  eg = 0.82  eb = 0.76 }
-    if e.hurt > 0 { er = 1.0  eg = 0.95  eb = 0.95 }
+    lt.shadow(e.x, ey + 0.03, e.z, 0.78, 0.42)
+    let er = 0.24  let eg = 0.88  let eb = 0.36
+    let glw = 0.0
+    if e.kind == 1 { er = 0.90  eg = 0.88  eb = 0.82 }
+    if e.hurt > 0 { er = 1.0  eg = 0.96  eb = 0.96  glw = 0.65 }
     if e.kind == 0 {
-      let sq = 0.72 + abs(sin(e.phase)) * 0.26
-      lt.draw(m_sphere, e.x, ey + 0.42 * sq, e.z, 0, e.phase, 0, 1.0, sq, 1.0, er, eg, eb)
+      let sq = 0.74 + abs(sin(e.phase)) * 0.24
+      lt.draw_fx(m_sphere, e.x, ey + 0.44 * sq, e.z, 0, e.phase, 0, 1.05, sq, 1.05, er, eg, eb, -1, 0.35, 0, glw)
+      // Cute bright red crest like ALBW octorok/chuchu!
+      lt.draw_fx(m_cone, e.x, ey + 0.86 * sq, e.z, 0, e.phase, 0, 0.46, 0.40, 0.46, 0.96, 0.36, 0.18, -1, 0, 0, 0.1)
     } else {
-      lt.draw(m_cyl, e.x, ey + 0.6, e.z, 0, e.phase, 0, 0.62, 1.1, 0.62, er, eg, eb)
-      lt.draw(m_sphere, e.x, ey + 1.3, e.z, 0, 0, 0, 0.52, 0.52, 0.52, 0.95, 0.32, 0.26)
+      lt.draw_fx(m_cyl, e.x, ey + 0.62, e.z, 0, e.phase, 0, 0.65, 1.15, 0.65, er, eg, eb, -1, 0.35, 0, glw)
+      lt.draw_fx(m_sphere, e.x, ey + 1.32, e.z, 0, 0, 0, 0.54, 0.54, 0.54, 0.96, 0.32, 0.24, -1, 0, 0, 0.25)
     }
   }
 
-  // Pickups (Spinning Gems & Hearts)
+  // Spinning Gems & Hearts
   for i in 0..len(pickups) {
     let p = pickups[i]
     if not p.alive or p.zone != zone { continue }
-    let py0 = ground_y(p.x, p.z) + 0.55 + sin(t * 5 + p.age * 3) * 0.14
+    let py0 = ground_y(p.x, p.z) + 0.58 + sin(t * 5 + p.age * 3) * 0.14
     if p.kind == 0 {
-      lt.draw(m_cone, p.x, py0, p.z, 0, t * 3, 0, 0.42, 0.68, 0.42, 0.22, 0.95, 0.58)
+      lt.draw_fx(m_cone, p.x, py0, p.z, 0, t * 3, 0, 0.44, 0.72, 0.44, 0.20, 0.98, 0.56, -1, 0, 0, 0.45)
     } else {
-      lt.draw(m_sphere, p.x, py0, p.z, 0, t * 3, 0, 0.46, 0.46, 0.46, 1.0, 0.24, 0.36)
+      lt.draw_fx(m_sphere, p.x, py0, p.z, 0, t * 3, 0, 0.48, 0.48, 0.48, 1.0, 0.24, 0.36, -1, 0, 0, 0.45)
     }
   }
 
-  // 3D Particles
+  // 3D Sparks
   for i in 0..len(sparks) {
     let sp = sparks[i]
-    let sc = clamp(sp.life * 0.55, 0.08, 0.28)
-    lt.draw(m_cube, sp.x, sp.y, sp.z, t * 5, t * 4, 0, sc, sc, sc, sp.r, sp.g, sp.b)
+    let sc = clamp(sp.life * 0.58, 0.08, 0.28)
+    lt.draw_fx(m_cube, sp.x, sp.y, sp.z, t * 5, t * 4, 0, sc, sc, sc, sp.r, sp.g, sp.b, -1, 0, 0, 0.65)
   }
 }
 
 fn draw_hud() {
-  // Top bar backing
-  lt.rect(0, 0, lt.W, 24, 0.04, 0.06, 0.10, 0.68)
-
-  // Pixel-art Heart containers (5 hearts)
+  // Glossy 3DS Ruby Hearts (bottom-left above margin, matching ALBW!)
   for i in 0..5 {
-    let hx = 8 + i * 16
     let h_val = hp - i * 2
-    // Dark heart silhouette
-    lt.rect(hx + 1, 5, 4, 3, 0.18, 0.08, 0.12, 0.92)
-    lt.rect(hx + 7, 5, 4, 3, 0.18, 0.08, 0.12, 0.92)
-    lt.rect(hx, 7, 12, 4, 0.18, 0.08, 0.12, 0.92)
-    lt.rect(hx + 2, 11, 8, 3, 0.18, 0.08, 0.12, 0.92)
-    lt.rect(hx + 4, 14, 4, 2, 0.18, 0.08, 0.12, 0.92)
-    if h_val >= 2 {
-      lt.rect(hx + 2, 6, 3, 3, 0.96, 0.20, 0.30, 1)
-      lt.rect(hx + 7, 6, 3, 3, 0.96, 0.20, 0.30, 1)
-      lt.rect(hx + 1, 8, 10, 3, 0.96, 0.20, 0.30, 1)
-      lt.rect(hx + 3, 11, 6, 2, 0.92, 0.16, 0.26, 1)
-      lt.rect(hx + 5, 13, 2, 2, 0.88, 0.14, 0.22, 1)
-      lt.rect(hx + 2, 7, 2, 1, 1.0, 0.68, 0.72, 1)
-    } elif h_val == 1 {
-      lt.rect(hx + 2, 6, 3, 3, 0.96, 0.20, 0.30, 1)
-      lt.rect(hx + 1, 8, 5, 3, 0.96, 0.20, 0.30, 1)
-      lt.rect(hx + 3, 11, 3, 2, 0.92, 0.16, 0.26, 1)
-      lt.rect(hx + 5, 13, 1, 2, 0.88, 0.14, 0.22, 1)
-    }
+    let st = 0
+    if h_val >= 2 { st = 2 }
+    elif h_val == 1 { st = 1 }
+    lt.heart(8 + i * 14, 8, st)
   }
 
-  // Gems & Sword status
-  lt.print("GEMS:" + str(gems), 104, 8, 0.38, 0.96, 0.62, 1)
-  if has_sunblade {
-    lt.print("SUNBLADE", 184, 8, 1.0, 0.86, 0.32, 1)
-  } else {
-    lt.print("STEEL", 184, 8, 0.78, 0.84, 0.92, 1)
-  }
+  // ALBW Glowing Purple Stamina / Dash Vial on left edge!
+  lt.panel9(8, 118, 12, 68, 3)
+  let sf = clamp(stamina, 0, 1) * 62.0
+  lt.rect(10, 183 - sf, 8, sf, 0.76, 0.28, 0.98, 0.95)
+  lt.rect(11, 183 - sf, 2, sf, 0.95, 0.75, 1.0, 0.7)
 
-  // Zone label + Timer
+  // Top-right Gem & Zone Pill
+  lt.panel9(224, 6, 170, 18, 1)
+  lt.print("GEMS:" + str(gems), 232, 10, 0.36, 0.98, 0.62, 1)
   let zname = "EMERALD VALE"
   if zone == 1 { zname = "SUNKEN SHRINE" }
   elif zone == 2 { zname = "BOSS SANCTUM" }
-  lt.print(zname, 260, 8, 0.94, 0.76, 0.46, 1)
+  lt.print(zname, 304, 10, 0.98, 0.84, 0.46, 1)
 
-  // Boss HP Bar (Zone 2)
+  // Boss HP Bar
   if zone == 2 and boss_alive {
-    lt.rect(70, 28, 260, 12, 0.08, 0.04, 0.06, 0.85)
-    let fill = (boss_hp / boss_max) * 256.0
-    lt.rect(72, 30, fill, 8, 0.92, 0.24, 0.18, 1)
-    lt.print("OBSIDIAN GUARDIAN", 132, 42, 1.0, 0.78, 0.52, 0.95)
+    lt.panel9(70, 28, 260, 14, 2)
+    let fill = (boss_hp / boss_max) * 252.0
+    lt.rect(74, 31, fill, 8, 0.95, 0.24, 0.18, 1)
+    lt.print("OBSIDIAN GUARDIAN", 136, 44, 1.0, 0.82, 0.52, 1)
   }
 
-  // Corner Minimap (bottom-right)
-  let mx = 342
-  let my = 182
-  lt.rect(mx, my, 50, 50, 0.05, 0.08, 0.12, 0.78)
-  let hx = mx + 25 + (px / 10.5) * 21
-  let hz = my + 25 + (pz / 10.5) * 21
-  lt.rect(hx - 2, hz - 2, 4, 4, 0.30, 0.95, 0.55, 1)
+  // Illustrated Parchment Map Scroll with Red Objective Pin (bottom-right!)
+  let mx = 330
+  let my = 166
+  lt.panel9(mx, my, 62, 62, 0)
+  // Painted green valley + blue river strip inside parchment
+  lt.rect(mx + 6, my + 6, 40, 50, 0.28, 0.64, 0.30, 0.78)
+  if zone == 0 {
+    lt.rect(mx + 44, my + 6, 12, 50, 0.18, 0.56, 0.88, 0.88)
+    lt.rect(mx + 23, my + 6, 6, 50, 0.82, 0.68, 0.42, 0.85)
+  }
+  // Red temple objective pin at north gate
+  lt.rect(mx + 24, my + 8, 5, 5, 0.96, 0.18, 0.22, 1)
+  // Hero golden dot + enemy red dots
+  let hx = mx + 28 + (px / 10.5) * 20
+  let hz = my + 31 + (pz / 10.5) * 22
+  lt.rect(hx - 2, hz - 2, 5, 5, 1.0, 0.92, 0.24, 1)
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone == zone and e.alive {
-      lt.rect(mx + 25 + (e.x / 10.5) * 21 - 1, my + 25 + (e.z / 10.5) * 21 - 1, 3, 3, 0.96, 0.32, 0.24, 1)
+      lt.rect(mx + 28 + (e.x / 10.5) * 20 - 1, my + 31 + (e.z / 10.5) * 22 - 1, 3, 3, 0.96, 0.24, 0.20, 1)
     }
   }
-  if zone == 2 and boss_alive {
-    lt.rect(mx + 25 + (boss_x / 10.5) * 21 - 2, my + 25 + (boss_z / 10.5) * 21 - 2, 5, 5, 1.0, 0.72, 0.20, 1)
-  }
 
-  // Bottom Context Notice / Zone Banner
   if notice_timer > 0 {
-    lt.rect(8, lt.H - 22, 326, 16, 0.04, 0.07, 0.10, 0.82)
-    lt.print(notice_text, 14, lt.H - 18, 0.96, 0.86, 0.58, 1)
+    lt.panel9(8, lt.H - 24, 314, 18, 1)
+    lt.print(notice_text, 15, lt.H - 20, 0.98, 0.90, 0.64, 1)
   }
 }
 
 fn draw() {
   if mode == "title" {
-    // Live animated 3D overworld flyover behind the title logo!
-    lt.camera(sin(t * 0.35) * 9.5, 5.2, cos(t * 0.35) * 9.5, 0, 1.0, -2.0, 54)
+    // Live animated ALBW overworld flyover behind gold-trimmed title banner!
+    lt.camera_oblique(sin(t * 0.32) * 8.5, 7.6, cos(t * 0.32) * 8.5 + 2.0, 0, 1.0, -1.5, 48, 34)
     draw_world()
-    lt.rect(42, 44, 316, 148, 0.05, 0.09, 0.14, 0.82)
-    lt.rect(42, 44, 316, 3, 0.95, 0.72, 0.32, 1)
-    lt.print("VALE OF EMBERS", 144, 66, 0.98, 0.82, 0.36, 1)
-    lt.print("A 3DS-ERA 3D ADVENTURE IN WICK 0.4", 64, 88, 0.82, 0.90, 0.98, 1)
-    lt.print("A / Z : SWORD   B / X : DASH ROLL", 68, 114, 0.65, 0.92, 0.72, 1)
-    lt.print("BEST GEMS: " + str(best_gems), 148, 136, 0.95, 0.84, 0.52, 1)
+    lt.panel9(40, 40, 320, 152, 2)
+    lt.print("VALE OF EMBERS 2.0", 122, 58, 1.0, 0.86, 0.36, 1)
+    lt.print("3DS-CLASS 3D ADVENTURE IN WICK 0.5", 66, 82, 0.86, 0.94, 1.0, 1)
+    lt.print("A / Z : SWORD     B / X : DASH ROLL", 66, 108, 0.64, 0.96, 0.72, 1)
+    lt.print("BEST GEMS: " + str(best_gems), 146, 132, 0.98, 0.86, 0.52, 1)
     if floor(t * 2.5) % 2 == 0 {
-      lt.print("PRESS A OR START TO BEGIN", 100, 164, 1, 1, 1, 1)
+      lt.print("PRESS A OR START TO BEGIN", 104, 160, 1, 1, 1, 1)
     }
     return
   }
 
-  lt.camera(cam_x, cam_y, cam_z, px, py + 0.85, pz - 0.6, 54)
+  // Nintendo 3DS ALBW 36° Oblique Tilt-Forward Follow Camera!
+  lt.camera_oblique(cam_x, cam_y, cam_z, px, py + 0.75, pz - 0.8, 46, 36)
   draw_world()
   draw_hero()
   draw_hud()
 
   if mode == "pause" {
-    lt.rect(76, 62, 248, 116, 0.05, 0.08, 0.12, 0.90)
-    lt.print("PAUSED - QUEST LOG", 128, 78, 0.98, 0.82, 0.36, 1)
-    lt.print("ZONE: " + str(zone + 1) + "/3   GEMS: " + str(gems), 108, 102, 0.9, 0.95, 1, 1)
+    lt.panel9(72, 60, 256, 118, 2)
+    lt.print("PAUSED - QUEST LOG", 124, 76, 1.0, 0.86, 0.36, 1)
+    lt.print("ZONE: " + str(zone + 1) + "/3   GEMS: " + str(gems), 106, 102, 0.92, 0.96, 1, 1)
     let swc = 0
     if sw0_lit { swc += 1 }
     if sw1_lit { swc += 1 }
-    lt.print("SHRINE CRYSTALS: " + str(swc) + "/2", 112, 122, 0.65, 0.92, 0.76, 1)
+    lt.print("SHRINE CRYSTALS: " + str(swc) + "/2", 112, 122, 0.65, 0.94, 0.78, 1)
     lt.print("PRESS START OR A TO RESUME", 96, 150, 1, 1, 1, 1)
   } elif mode == "victory" {
-    lt.rect(52, 52, 296, 136, 0.06, 0.10, 0.12, 0.92)
-    lt.rect(52, 52, 296, 3, 1.0, 0.84, 0.28, 1)
-    lt.print("THE CROWN RELIC IS YOURS!", 96, 74, 1.0, 0.86, 0.32, 1)
-    lt.print("TIME: " + str(floor(run_time)) + "S   GEMS: " + str(gems), 110, 102, 0.92, 0.96, 1, 1)
+    lt.panel9(48, 50, 304, 138, 2)
+    lt.print("THE CROWN RELIC IS YOURS!", 94, 72, 1.0, 0.86, 0.32, 1)
+    lt.print("TIME: " + str(floor(run_time)) + "S   GEMS: " + str(gems), 112, 102, 0.92, 0.96, 1, 1)
     lt.print("BEST TIME: " + str(best_time) + "S   BEST GEMS: " + str(best_gems), 76, 124, 0.68, 0.94, 0.76, 1)
-    lt.print("PRESS A OR START TO PLAY AGAIN", 80, 156, 1, 1, 1, 1)
+    lt.print("PRESS A OR START TO PLAY AGAIN", 82, 156, 1, 1, 1, 1)
   } elif mode == "gameover" {
-    lt.rect(76, 68, 248, 104, 0.14, 0.04, 0.06, 0.92)
-    lt.print("FALLEN IN THE VALE", 128, 88, 1.0, 0.42, 0.32, 1)
-    lt.print("GEMS COLLECTED: " + str(gems), 124, 114, 0.95, 0.88, 0.72, 1)
-    lt.print("PRESS A OR START TO RETRY", 100, 144, 1, 1, 1, 1)
+    lt.panel9(72, 66, 256, 106, 2)
+    lt.print("FALLEN IN THE VALE", 126, 86, 1.0, 0.42, 0.32, 1)
+    lt.print("GEMS COLLECTED: " + str(gems), 120, 112, 0.95, 0.88, 0.72, 1)
+    lt.print("PRESS A OR START TO RETRY", 102, 144, 1, 1, 1, 1)
   }
 }

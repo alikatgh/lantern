@@ -4,6 +4,7 @@
 // lantern.h, and the OS talks only through a platform_*.cpp backend.
 #include "lantern.h"
 #include "audio.hpp"
+#include "gpu_tap.hpp"
 #include "gfx.hpp"
 #include "obj.hpp"
 #include "platform.hpp"
@@ -159,6 +160,8 @@ double lt_frame_dt(void) { return E.dt; }
 
 void lt_frame_begin(void) {
     if (!E.booted) return;
+    lt::gpuTapBeginFrame();
+    if (lt::gpuTap().skipSw) return;
     if (E.nativeRendering) {
         int width = 0, height = 0, frameW = 0, frameH = 0;
         if (lt::platOutputSize(width, height) && lt::nativeFrameSize(width, height, frameW, frameH) &&
@@ -173,6 +176,7 @@ void lt_frame_begin(void) {
 
 void lt_frame_end(void) {
     if (!E.booted) return;
+    if (lt::gpuTap().skipSw) { E.frame++; return; }
     E.gfx.endFrame(); // flush the 2D batch into our framebuffer
     if (E.frame == E.shotFrame) {
         if (E.shotPath) E.gfx.screenshot(std::string(E.shotPath) + ".bmp");
@@ -198,6 +202,7 @@ void lt_quit(void) { E.quit = true; }
 void lt_escape_quits(int enable) { E.escapeQuits = enable != 0; }
 
 void lt_resources_reset(void) {
+    lt::gpuTapResetAll();
     E.gfx.reset();
     lt::audioReset();
 }
@@ -210,48 +215,126 @@ int lt_render_native(void) { return E.booted && E.nativeRendering ? 1 : 0; }
 int lt_render_painted(void) { return E.booted && E.gfx.painted2DEnabled() ? 1 : 0; }
 int lt_render_workers(void) { return E.booted ? E.gfx.painted2DWorkers() : 0; }
 
-void lt_clear(float r, float g, float b) { E.gfx.clear(r, g, b); }
+void lt_clear(float r, float g, float b) {
+    lt::gpuPush({(float)lt::GPU_CLEAR, r, g, b});
+    if (!lt::gpuTap().skipSw) E.gfx.clear(r, g, b);
+}
 void lt_sky(float r0, float g0, float b0, float r1, float g1, float b1) {
-    E.gfx.clearSky(r0, g0, b0, r1, g1, b1);
+    lt::gpuPush({(float)lt::GPU_SKY, r0, g0, b0, r1, g1, b1});
+    if (!lt::gpuTap().skipSw) E.gfx.clearSky(r0, g0, b0, r1, g1, b1);
 }
 
 void lt_screenshot(const char* bmp_path) { E.gfx.screenshot(bmp_path); }
 
 void lt_camera(float ex, float ey, float ez, float tx, float ty, float tz,
                float fov_deg) {
-    E.gfx.setCamera({ex, ey, ez}, {tx, ty, tz}, fov_deg);
+    lt::gpuPush({(float)lt::GPU_CAMERA, ex, ey, ez, tx, ty, tz, fov_deg, 0.0f});
+    if (!lt::gpuTap().skipSw) E.gfx.setCamera({ex, ey, ez}, {tx, ty, tz}, fov_deg);
+}
+
+void lt_camera_oblique(float ex, float ey, float ez, float tx, float ty, float tz,
+                       float fov_deg, float skew_deg) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_CAMERA, ex, ey, ez, tx, ty, tz, fov_deg, skew_deg});
+    if (!lt::gpuTap().skipSw) E.gfx.setCamera({ex, ey, ez}, {tx, ty, tz}, fov_deg);
 }
 
 void lt_light(float dx, float dy, float dz, float ambient) {
-    E.gfx.setLight({dx, dy, dz}, ambient);
+    lt::gpuPush({(float)lt::GPU_HEMI_LIGHT, dx, dy, dz, 1.0f, 0.96f, 0.88f,
+                 ambient * 0.7f, ambient * 0.82f, ambient});
+    if (!lt::gpuTap().skipSw) E.gfx.setLight({dx, dy, dz}, ambient);
+}
+
+void lt_hemi_light(float dx, float dy, float dz,
+                   float sr, float sg, float sb,
+                   float gr, float gg, float gb) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_HEMI_LIGHT, dx, dy, dz, sr, sg, sb, gr, gg, gb});
+    float amb = (gr + gg + gb) / 3.0f;
+    if (!lt::gpuTap().skipSw) E.gfx.setLight({dx, dy, dz}, amb);
+}
+
+void lt_toon(float steps, float rim, float spec) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_TOON, steps, rim, spec});
 }
 
 void lt_point_light(int i, float x, float y, float z, float radius, float r,
                     float g, float b) {
-    E.gfx.setPointLight(i, {x, y, z}, radius, {r, g, b});
+    lt::gpuPush({(float)lt::GPU_POINT_LIGHT, (float)i, x, y, z, radius, r, g, b});
+    if (!lt::gpuTap().skipSw) E.gfx.setPointLight(i, {x, y, z}, radius, {r, g, b});
 }
 
 void lt_fog(float start, float end, float r, float g, float b) {
-    E.gfx.setFog(start, end, {r, g, b});
+    lt::gpuPush({(float)lt::GPU_FOG, start, end, r, g, b});
+    if (!lt::gpuTap().skipSw) E.gfx.setFog(start, end, {r, g, b});
 }
 
-int lt_mesh_cube(void) { return E.gfx.makeCube(); }
-int lt_mesh_plane(int segs) { return E.gfx.makePlane(segs); }
-int lt_mesh_sphere(int seg) { return E.gfx.makeSphere(seg); }
-int lt_mesh_cylinder(int seg) { return E.gfx.makeCylinder(seg); }
-int lt_mesh_cone(int seg) { return E.gfx.makeCone(seg); }
+int lt_mesh_cube(void) {
+    int id = E.gfx.makeCube();
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, 0.0f, 0, 0, 0, 0});
+    return id;
+}
+int lt_mesh_plane(int segs) {
+    int id = E.gfx.makePlane(segs);
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, 1.0f, (float)segs, 0, 0, 0});
+    return id;
+}
+int lt_mesh_sphere(int seg) {
+    int id = E.gfx.makeSphere(seg);
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, 2.0f, (float)seg, 0, 0, 0});
+    return id;
+}
+int lt_mesh_cylinder(int seg) {
+    int id = E.gfx.makeCylinder(seg);
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, 3.0f, (float)seg, 0, 0, 0});
+    return id;
+}
+int lt_mesh_cone(int seg) {
+    int id = E.gfx.makeCone(seg);
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, 4.0f, (float)seg, 0, 0, 0});
+    return id;
+}
 int lt_mesh_terrain(int segs, float amp, float freq, int seed) {
-    return E.gfx.makeTerrain(segs, amp, freq, seed);
+    int id = E.gfx.makeTerrain(segs, amp, freq, seed);
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, 5.0f, (float)segs, amp, freq, (float)seed});
+    return id;
+}
+int lt_prop_mesh(int kind) {
+    lt::gpuTap().has3ds = true;
+    int id = lt::gpuTap().nextPropMeshId++;
+    lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, (float)(100 + kind), 0, 0, 0, 0});
+    return id;
 }
 float lt_terrain_height(float x, float z, float amp, float freq, int seed) {
     return lt::Gfx::sampleTerrainHeight(x, z, amp, freq, seed);
 }
+void lt_terrain_splat(int mesh, int t_grass, int t_dirt, int t_stone, int t_cliff, int seed) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_TERRAIN_SPLAT, (float)mesh, (float)t_grass, (float)t_dirt,
+                 (float)t_stone, (float)t_cliff, (float)seed});
+    if (!lt::gpuTap().skipSw) {
+        E.gfx.drawMesh(mesh, t_grass, trs(0, 0, 0, 0, 0, 0, 26, 1, 26), 1, 1, 1);
+    }
+}
+void lt_water_plane(float x, float y, float z, float w, float d, float time_sec) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_WATER, x, y, z, w, d, time_sec});
+    if (!lt::gpuTap().skipSw) {
+        static int planeId = -1;
+        if (planeId < 0) planeId = E.gfx.makePlane(4);
+        E.gfx.drawMesh(planeId, -1, trs(x, y, z, 0, 0, 0, w, 1, d), 0.14f, 0.56f, 0.88f);
+    }
+}
 void lt_arc3d(float x, float y, float z, float r_in, float r_out,
               float a0, float a1, float r, float g, float b, float a) {
-    E.gfx.drawArc3D({x, y, z}, r_in, r_out, a0, a1, r, g, b, a);
+    lt::gpuPush({(float)lt::GPU_ARC3D, x, y, z, r_in, r_out, a0, a1, r, g, b, a});
+    if (!lt::gpuTap().skipSw) E.gfx.drawArc3D({x, y, z}, r_in, r_out, a0, a1, r, g, b, a);
 }
 int lt_texture_gen(int style, int seed, float r, float g, float b) {
-    return E.gfx.genTexture(style, seed, r, g, b);
+    int id = E.gfx.genTexture(style, seed, r, g, b);
+    lt::gpuPushRes({(float)lt::GPU_TEX_REG, (float)id, (float)style, (float)seed, r, g, b});
+    return id;
 }
 void lt_synth_tone(float freq, float dur, int wave, float vol, float slide) {
     lt::audioSynthTone(freq, dur, wave, vol, slide);
@@ -276,21 +359,42 @@ void lt_billboard(int tex, float x, float y, float z, float w, float h,
 }
 
 void lt_shadow(float x, float y, float z, float radius, float alpha) {
-    E.gfx.shadowBlob({x, y, z}, radius, alpha);
+    lt::gpuPush({(float)lt::GPU_SHADOW, x, y, z, radius, alpha});
+    if (!lt::gpuTap().skipSw) E.gfx.shadowBlob({x, y, z}, radius, alpha);
 }
 
 void lt_draw_mesh_lerp(int mesh_a, int mesh_b, float t, int tex, float x,
                        float y, float z, float rx, float ry, float rz,
                        float sx, float sy, float sz, float r, float g,
                        float b) {
-    E.gfx.drawMeshLerp(mesh_a, mesh_b, t, tex,
-                       trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
+    lt::gpuPush({(float)lt::GPU_DRAW, (float)mesh_a, (float)tex, x, y, z, rx, ry, rz, sx, sy, sz, r, g, b, 0, 0, 0});
+    if (!lt::gpuTap().skipSw)
+        E.gfx.drawMeshLerp(mesh_a, mesh_b, t, tex,
+                           trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
 }
 
 void lt_draw_mesh(int mesh, int tex, float x, float y, float z, float rx,
                   float ry, float rz, float sx, float sy, float sz, float r,
                   float g, float b) {
-    E.gfx.drawMesh(mesh, tex, trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
+    lt::gpuPush({(float)lt::GPU_DRAW, (float)mesh, (float)tex, x, y, z, rx, ry, rz, sx, sy, sz, r, g, b, 0, 0, 0});
+    if (!lt::gpuTap().skipSw && mesh < 1000)
+        E.gfx.drawMesh(mesh, tex, trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
+}
+
+void lt_draw_fx(int mesh, int tex, float x, float y, float z, float rx,
+                float ry, float rz, float sx, float sy, float sz, float r,
+                float g, float b, float ao_base, float wind_amp, float glow) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_DRAW, (float)mesh, (float)tex, x, y, z, rx, ry, rz, sx, sy, sz, r, g, b, ao_base, wind_amp, glow});
+    if (!lt::gpuTap().skipSw) {
+        int swMesh = mesh;
+        if (swMesh >= 1000) {
+            static int fallbackCube = -1;
+            if (fallbackCube < 0) fallbackCube = E.gfx.makeCube();
+            swMesh = fallbackCube;
+        }
+        E.gfx.drawMesh(swMesh, tex, trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
+    }
 }
 
 int lt_texture_load(const char* bmp_path, int* out_w, int* out_h) {
@@ -299,7 +403,28 @@ int lt_texture_load(const char* bmp_path, int* out_w, int* out_h) {
 
 void lt_rect(float x, float y, float w, float h, float r, float g, float b,
              float a) {
-    E.gfx.rect(x, y, w, h, r, g, b, a);
+    lt::gpuPush({(float)lt::GPU_RECT, x, y, w, h, r, g, b, a});
+    if (!lt::gpuTap().skipSw) E.gfx.rect(x, y, w, h, r, g, b, a);
+}
+
+void lt_panel9(float x, float y, float w, float h, int style) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_PANEL9, x, y, w, h, (float)style});
+    if (!lt::gpuTap().skipSw) {
+        if (style == 0) E.gfx.rect(x, y, w, h, 0.86f, 0.74f, 0.50f, 0.94f);
+        else if (style == 2) E.gfx.rect(x, y, w, h, 0.14f, 0.10f, 0.06f, 0.90f);
+        else E.gfx.rect(x, y, w, h, 0.06f, 0.09f, 0.14f, 0.84f);
+    }
+}
+
+void lt_heart(float x, float y, int state) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_HEART, x, y, (float)state});
+    if (!lt::gpuTap().skipSw) {
+        E.gfx.rect(x, y, 11, 10, 0.22f, 0.08f, 0.12f, 0.9f);
+        if (state >= 2) E.gfx.rect(x + 1, y + 1, 9, 8, 0.96f, 0.18f, 0.28f, 1.0f);
+        else if (state == 1) E.gfx.rect(x + 1, y + 1, 4.5f, 8, 0.96f, 0.18f, 0.28f, 1.0f);
+    }
 }
 
 void lt_sprite(int tex, float x, float y, float sx, float sy) {
@@ -324,7 +449,8 @@ void lt_sprite_uv_tinted(int tex, float x, float y, float w, float h, float u0,
 
 void lt_print(const char* text, float x, float y, float r, float g, float b,
               float a) {
-    E.gfx.print(text, x, y, r, g, b, a);
+    lt::gpuPushPrint(text, x, y, r, g, b, a);
+    if (!lt::gpuTap().skipSw) E.gfx.print(text, x, y, r, g, b, a);
 }
 
 int lt_texture_has_alpha(int tex) {

@@ -262,6 +262,43 @@ static Value wSynthSfx(VM&, const Value* a, int) {
     lt_synth_sfx((int)a[0].d, (float)a[1].d);
     return Value::nil();
 }
+static Value wCameraOblique(VM&, const Value* a, int) {
+    lt_camera_oblique(NARG(0), NARG(1), NARG(2), NARG(3), NARG(4), NARG(5), NARG(6), NARG(7));
+    return Value::nil();
+}
+static Value wHemiLight(VM&, const Value* a, int) {
+    lt_hemi_light(NARG(0), NARG(1), NARG(2), NARG(3), NARG(4), NARG(5), NARG(6), NARG(7), NARG(8));
+    return Value::nil();
+}
+static Value wToon(VM&, const Value* a, int) {
+    lt_toon(NARG(0), NARG(1), NARG(2));
+    return Value::nil();
+}
+static Value wPropMesh(VM&, const Value* a, int) {
+    return Value::num(lt_prop_mesh((int)a[0].d));
+}
+static Value wTerrainSplat(VM&, const Value* a, int) {
+    lt_terrain_splat((int)a[0].d, (int)a[1].d, (int)a[2].d, (int)a[3].d, (int)a[4].d, (int)a[5].d);
+    return Value::nil();
+}
+static Value wWater(VM&, const Value* a, int) {
+    lt_water_plane(NARG(0), NARG(1), NARG(2), NARG(3), NARG(4), NARG(5));
+    return Value::nil();
+}
+static Value wDrawFx(VM&, const Value* a, int) {
+    lt_draw_fx((int)a[0].d, (int)a[13].d, NARG(1), NARG(2), NARG(3),
+               NARG(4), NARG(5), NARG(6), NARG(7), NARG(8), NARG(9),
+               NARG(10), NARG(11), NARG(12), NARG(14), NARG(15), NARG(16));
+    return Value::nil();
+}
+static Value wPanel9(VM&, const Value* a, int) {
+    lt_panel9(NARG(0), NARG(1), NARG(2), NARG(3), (int)a[4].d);
+    return Value::nil();
+}
+static Value wHeart(VM&, const Value* a, int) {
+    lt_heart(NARG(0), NARG(1), (int)a[2].d);
+    return Value::nil();
+}
 static Value wScreenshot(VM& vm, const Value* a, int) {
     std::string out, err;
     if (!lt::pathResolveScreenshot(g_dir, wick::getStr(a[0]), out, err)) {
@@ -297,6 +334,15 @@ static bool registerLT(VM* vm, std::string& err) {
         {"gen_texture(num, num=1, num=1, num=1, num=1): num", wGenTexture},
         {"tone(num, num, num=0, num=0.25, num=0)", wSynthTone},
         {"sfx(num, num=0.35)", wSynthSfx},
+        {"camera_oblique(num, num, num, num, num, num, num=48, num=36)", wCameraOblique},
+        {"hemi_light(num, num, num, num=1, num=0.95, num=0.84, num=0.22, num=0.36, num=0.52)", wHemiLight},
+        {"toon(num=3, num=0.38, num=0.28)", wToon},
+        {"prop(num): num", wPropMesh},
+        {"terrain_splat(num, num, num, num, num, num=1)", wTerrainSplat},
+        {"water(num, num, num, num, num, num)", wWater},
+        {"draw_fx(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1, num=0.35, num=0, num=0)", wDrawFx},
+        {"panel9(num, num, num, num, num=0)", wPanel9},
+        {"heart(num, num, num=2)", wHeart},
         {"mesh(list): num", wMesh},
         {"load_mesh(str): num", wLoadMesh},
         {"draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1)", wDraw},

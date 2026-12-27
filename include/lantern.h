@@ -113,6 +113,25 @@ void   lt_arc3d(float x, float y, float z, float r_in, float r_out,
 int    lt_texture_gen(int style, int seed, float r, float g, float b);
 void   lt_synth_tone(float freq, float dur, int wave, float vol, float slide);
 void   lt_synth_sfx(int preset, float vol);
+/* Lantern 1.0 3DS-Zelda (ALBW / PICA200) rendering extensions */
+void   lt_camera_oblique(float ex, float ey, float ez,
+                         float tx, float ty, float tz,
+                         float fov_deg, float skew_deg);
+void   lt_hemi_light(float dx, float dy, float dz,
+                     float sr, float sg, float sb,
+                     float gr, float gg, float gb);
+void   lt_toon(float steps, float rim, float spec);
+int    lt_prop_mesh(int kind);
+void   lt_terrain_splat(int mesh, int t_grass, int t_dirt, int t_stone, int t_cliff, int seed);
+void   lt_water_plane(float x, float y, float z, float w, float d, float time_sec);
+void   lt_draw_fx(int mesh, int tex,
+                  float x, float y, float z,
+                  float rx, float ry, float rz,
+                  float sx, float sy, float sz,
+                  float r, float g, float b,
+                  float ao_base, float wind_amp, float glow);
+void   lt_panel9(float x, float y, float w, float h, int style);
+void   lt_heart(float x, float y, int state);
 /* Wavefront OBJ (v/vt/vn/f, fan-triangulated). Missing normals get flat
  * face normals. Materials are ignored — texture via lt_draw_mesh.        */
 int    lt_mesh_load_obj(const char* path);

@@ -1,0 +1,84 @@
+// gpu_tap.hpp — Zero-allocation binary render command stream for Lantern 1.0
+// hardware GPU backends (WebGL2 / Metal / GLES3) alongside the deterministic
+// software rasterizer fallback.
+#pragma once
+#include <cstdint>
+#include <cstring>
+#include <vector>
+
+namespace lt {
+
+enum GpuCmdOp : int {
+    GPU_CLEAR         = 1,  // 3 floats: r,g,b
+    GPU_SKY           = 2,  // 6 floats: r0,g0,b0,r1,g1,b1
+    GPU_CAMERA        = 3,  // 8 floats: ex,ey,ez,tx,ty,tz,fov,skewDeg
+    GPU_HEMI_LIGHT    = 4,  // 9 floats: dx,dy,dz,sr,sg,sb,gr,gg,gb
+    GPU_TOON          = 5,  // 3 floats: steps,rim,spec
+    GPU_POINT_LIGHT   = 6,  // 8 floats: slot,x,y,z,radius,r,g,b
+    GPU_FOG           = 7,  // 5 floats: start,end,r,g,b
+    GPU_DRAW          = 8,  // 17 floats: mesh,tex, x,y,z, rx,ry,rz, sx,sy,sz, r,g,b, aoBase,wind,glow
+    GPU_TERRAIN_SPLAT = 9,  // 6 floats: mesh,tGrass,tDirt,tStone,tCliff,seed
+    GPU_WATER         = 10, // 6 floats: x,y,z,w,d,timeSec
+    GPU_ARC3D         = 11, // 11 floats: x,y,z,rIn,rOut,a0,a1,r,g,b,a
+    GPU_SHADOW        = 12, // 5 floats: x,y,z,radius,alpha
+    GPU_RECT          = 13, // 8 floats: x,y,w,h,r,g,b,a
+    GPU_PANEL9        = 14, // 5 floats: x,y,w,h,style
+    GPU_HEART         = 15, // 3 floats: x,y,state
+    GPU_PRINT         = 16, // 8 floats: strOff,strLen,x,y,r,g,b,a
+    GPU_MESH_REG      = 17, // 6 floats: meshId,kind,p0,p1,p2,p3
+    GPU_TEX_REG       = 18, // 6 floats: texId,style,seed,r,g,b
+};
+
+struct GpuTapState {
+    std::vector<float> cmds;
+    std::vector<uint8_t> strs;
+    std::vector<float> resCmds; // persistent mesh/tex registrations for current loaded pkg
+    bool has3ds = false;
+    bool skipSw = false;
+    int nextPropMeshId = 1000;
+};
+
+inline GpuTapState& gpuTap() {
+    static GpuTapState s;
+    return s;
+}
+
+inline void gpuTapResetAll() {
+    auto& s = gpuTap();
+    s.cmds.clear();
+    s.strs.clear();
+    s.resCmds.clear();
+    s.has3ds = false;
+    s.nextPropMeshId = 1000;
+}
+
+inline void gpuTapBeginFrame() {
+    auto& s = gpuTap();
+    s.cmds.clear();
+    s.strs.clear();
+    if (!s.resCmds.empty()) {
+        s.cmds.insert(s.cmds.end(), s.resCmds.begin(), s.resCmds.end());
+    }
+}
+
+inline void gpuPush(std::initializer_list<float> vals) {
+    auto& c = gpuTap().cmds;
+    c.insert(c.end(), vals.begin(), vals.end());
+}
+
+inline void gpuPushRes(std::initializer_list<float> vals) {
+    auto& c = gpuTap().resCmds;
+    c.insert(c.end(), vals.begin(), vals.end());
+}
+
+inline void gpuPushPrint(const char* text, float x, float y, float r, float g, float b, float a) {
+    if (!text) return;
+    auto& s = gpuTap();
+    uint32_t off = (uint32_t)s.strs.size();
+    uint32_t len = (uint32_t)std::strlen(text);
+    s.strs.insert(s.strs.end(), reinterpret_cast<const uint8_t*>(text),
+                  reinterpret_cast<const uint8_t*>(text) + len);
+    gpuPush({(float)GPU_PRINT, (float)off, (float)len, x, y, r, g, b, a});
+}
+
+}  // namespace lt

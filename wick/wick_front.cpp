@@ -1077,6 +1077,25 @@ struct Compiler {
                     return;
                 }
                 advance();
+                if (cur.kind == T_PLUS_EQ || cur.kind == T_MINUS_EQ ||
+                    cur.kind == T_STAR_EQ || cur.kind == T_SLASH_EQ) {
+                    TokKind opk = cur.kind;
+                    advance();
+                    Type ft = vm.records[(size_t)ct.recId].fieldTypes[(size_t)fi];
+                    if (ft.k != Type::NUM || ft.opt) {
+                        fail("compound field assignment requires non-optional num");
+                        return;
+                    }
+                    emit(OP_DUP);
+                    emit(OP_FGET); emit((uint8_t)fi);
+                    Type vt = expression();
+                    if (vt.k != Type::NUM || vt.opt)
+                        fail("compound field assignment rhs must be num");
+                    emit(opk == T_PLUS_EQ ? OP_ADD : opk == T_MINUS_EQ ? OP_SUB :
+                         opk == T_STAR_EQ ? OP_MUL : OP_DIV);
+                    emit(OP_FSET); emit((uint8_t)fi);
+                    return;
+                }
                 if (!expect(T_ASSIGN, "'='")) return;
                 Type vt = expression();
                 checkAssign(vm.records[(size_t)ct.recId].fieldTypes[(size_t)fi],
@@ -1119,6 +1138,25 @@ struct Compiler {
                         return;
                     }
                     advance();
+                    if (cur.kind == T_PLUS_EQ || cur.kind == T_MINUS_EQ ||
+                        cur.kind == T_STAR_EQ || cur.kind == T_SLASH_EQ) {
+                        TokKind opk = cur.kind;
+                        advance();
+                        Type ft = vm.records[(size_t)et.recId].fieldTypes[(size_t)fi];
+                        if (ft.k != Type::NUM || ft.opt) {
+                            fail("compound field assignment requires non-optional num");
+                            return;
+                        }
+                        emit(OP_DUP);
+                        emit(OP_FGET); emit((uint8_t)fi);
+                        Type vt = expression();
+                        if (vt.k != Type::NUM || vt.opt)
+                            fail("compound field assignment rhs must be num");
+                        emit(opk == T_PLUS_EQ ? OP_ADD : opk == T_MINUS_EQ ? OP_SUB :
+                             opk == T_STAR_EQ ? OP_MUL : OP_DIV);
+                        emit(OP_FSET); emit((uint8_t)fi);
+                        return;
+                    }
                     if (!expect(T_ASSIGN, "'='")) return;
                     Type vt = expression();
                     checkAssign(

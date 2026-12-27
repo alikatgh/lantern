@@ -231,6 +231,7 @@ bool run(VM& vm, int protoIdx, const Value* args, int argc, Value& out,
         case OP_TRUE: st.push_back(Value::boolean(true)); break;
         case OP_FALSE: st.push_back(Value::boolean(false)); break;
         case OP_POP: st.pop_back(); break;
+        case OP_DUP: st.push_back(st.back()); break;
         case OP_LOADL: st.push_back(st[fr.base + code[fr.ip++]]); break;
         case OP_STOREL: {
             uint8_t slot = code[fr.ip++];

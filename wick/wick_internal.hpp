@@ -40,7 +40,7 @@ struct RecordDef {
 // ---- bytecode -------------------------------------------------------------
 enum Op : uint8_t {
     OP_CONST,   // u16: push consts[i]
-    OP_NIL, OP_TRUE, OP_FALSE, OP_POP,
+    OP_NIL, OP_TRUE, OP_FALSE, OP_POP, OP_DUP,
     OP_LOADL, OP_STOREL,           // u8 frame slot
     OP_LOADG, OP_STOREG,           // u16 global slot
     OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD, OP_NEG, // num
