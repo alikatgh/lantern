@@ -442,8 +442,9 @@ fn update(dt: num) {
     }
     return
   }
+  // Pause resume via keyboard or click
   if mode == "pause" {
-    if lt.pressed("return") or lt.pressed("z") { mode = "play" }
+    if lt.pressed("return") or lt.pressed("z") or lt.touch_pressed() { mode = "play" }
     return
   }
   if mode == "victory" or mode == "gameover" {
@@ -466,6 +467,7 @@ fn update(dt: num) {
   if shake > 0 { shake = max(0, shake - dt * 1.4) }
   stamina = min(1.0, stamina + dt * 0.42)
 
+  // Movement input (Keyboard WASD / Arrows / D-Pad + Mouse Hold-to-Walk!)
   let ix = 0.0
   let iz = 0.0
   if lt.key("left")  { ix -= 1 }
@@ -473,13 +475,23 @@ fn update(dt: num) {
   if lt.key("up")    { iz -= 1 }
   if lt.key("down")  { iz += 1 }
   let ilen = sqrt(ix * ix + iz * iz)
+  if ilen <= 0.01 and lt.touch_down() {
+    let mdx = lt.touch_x() - 200.0
+    let mdy = lt.touch_y() - 120.0
+    let mlen = sqrt(mdx * mdx + mdy * mdy)
+    if mlen > 22.0 {
+      ix = mdx / mlen
+      iz = mdy / mlen
+      ilen = 1.0
+    }
+  }
   if ilen > 0.01 {
     ix /= ilen
     iz /= ilen
     yaw += wrap_angle(atan2(ix, iz) - yaw) * min(1, dt * 15)
   }
 
-  // Heroic Dash Roll (B / X) using ALBW purple stamina bar
+  // Heroic Dash Roll (B / X / Shift / Right-Click) using ALBW purple stamina bar
   if (lt.pressed("x") or lt.pressed("c")) and stamina >= 0.35 and dash_t <= 0 {
     dash_t = 0.20
     stamina -= 0.35
@@ -489,8 +501,16 @@ fn update(dt: num) {
     spawn_sparks(px, py + 0.4, pz, 0.82, 0.55, 1.0, 6)
   }
 
-  // Sword Slash (A / Z / Space)
-  if (lt.pressed("z") or lt.pressed("space")) and slash_cd <= 0 {
+  // Sword Slash (A / Z / Space OR Mouse Left-Click Aim-to-Slash!)
+  let click_slash = lt.touch_pressed()
+  if click_slash {
+    let cdx = lt.touch_x() - 200.0
+    let cdy = lt.touch_y() - 120.0
+    if sqrt(cdx * cdx + cdy * cdy) > 10.0 {
+      yaw = atan2(cdx, cdy)
+    }
+  }
+  if (lt.pressed("z") or lt.pressed("space") or click_slash) and slash_cd <= 0 {
     slash_t = 0.22
     slash_cd = 0.28
     slash_dir = yaw
@@ -902,10 +922,11 @@ fn draw() {
     lt.panel9(40, 40, 320, 152, 2)
     lt.print("VALE OF EMBERS 2.0", 122, 58, 1.0, 0.86, 0.36, 1)
     lt.print("3DS-CLASS 3D ADVENTURE IN WICK 0.5", 66, 82, 0.86, 0.94, 1.0, 1)
-    lt.print("A / Z : SWORD     B / X : DASH ROLL", 66, 108, 0.64, 0.96, 0.72, 1)
-    lt.print("BEST GEMS: " + str(best_gems), 146, 132, 0.98, 0.86, 0.52, 1)
+    lt.print("WASD / ARROWS / DRAG : MOVE", 98, 102, 0.64, 0.96, 0.72, 1)
+    lt.print("SPACE / CLICK : SWORD   SHIFT / R-CLICK : DASH", 36, 120, 0.82, 0.94, 1.0, 1)
+    lt.print("BEST GEMS: " + str(best_gems), 146, 140, 0.98, 0.86, 0.52, 1)
     if floor(t * 2.5) % 2 == 0 {
-      lt.print("PRESS A OR START TO BEGIN", 104, 160, 1, 1, 1, 1)
+      lt.print("CLICK OR PRESS SPACE / ENTER TO BEGIN", 70, 164, 1, 1, 1, 1)
     }
     return
   }
