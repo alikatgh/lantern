@@ -32,6 +32,7 @@ enum GpuCmdOp : int {
     GPU_OBJ_REG       = 21, // 3 floats: meshId,strOff,strLen (real .OBJ in .lant)
     GPU_SHADOW_CFG    = 22, // 1 float:  enabled (0 or 1)
     GPU_POST_CFG      = 23, // 2 floats: bloom, vignette
+    GPU_CHAR_RIG      = 24, // 11 floats: kind, x,y,z, yaw, walkPhase, speed, swingProg, dashProg, upgrade, flash
 };
 
 struct GpuTapState {

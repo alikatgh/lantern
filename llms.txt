@@ -1,4 +1,4 @@
-# Famemu Ecosystem — Developer & AI Agent Specification (Wick 0.6 + Lantern 1.1)
+# Famemu Ecosystem — Developer & AI Agent Specification (Wick 0.7 + Lantern 1.2)
 # Canonical URL: https://play.famemu.aulenor.com/llms.txt
 # Mirror URL:    https://famemu.aulenor.com/llms.txt
 # Repo (Public): https://github.com/alikatgh/lantern (zlib license)
@@ -73,10 +73,17 @@ When any 3DS GPU call is used (`camera_oblique`, `hemi_light`, `toon`, `prop`, `
   - `0` Stone Cottage (pitched roof, chimney, glowing windows) · `1` Carved Switch Pedestal · `2` Mossy Stone Fence · `3` 7-Lobe Layered Oak Tree · `4` Wooden Plank Bridge · `5` Expressive Hero · `6` Stepped Temple Archway · `7` Ornate Treasure Chest · `8` Terracotta Cliff Edge · `9` Cuttable Leafy Bush
   - `10` Armored Horned Obsidian Guardian Golem Boss · `11` Expressive Chu/Slime · `12` Armored Shrine Sentinel Knight · `13` Blooming Meadow Flower Clump · `14` Carved Stone Torch Brazier · `15` Carved Dungeon Rune Pillar
 - Drawing:
+  - `lt.draw_char(kind, x, y, z, yaw, walkPhase=0, speed=0, swingProg=0, dashProg=0, upgrade=0, flash=0)` — sculpted articulated 3DS character & weapon rig with skeletal animation & real-time shadow casting (`0` 3DS Adventurer Hero with striding boots, flowing cap, forged sword/Sunblade & heraldic kite shield; `2` Armored Horned Obsidian Guardian Golem Boss)!
   - `lt.draw_fx(mesh, x, y, z, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1, r=1, g=1, b=1, tex=-1, aoBase=0.35, windAmp=0, glow=0)`
   - `lt.draw(mesh, x, y, z, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1, r=1, g=1, b=1, tex=-1)`
   - `lt.shadow(x, y, z, radius, alpha=0.35)` — soft grounding contact shadow disc
   - `lt.arc3d(x, y, z, rIn, rOut, a0, a1, r=1, g=1, b=1, a=0.85)` — additive glowing 3D sword slash / shockwave arc
+
+### Engine-Level 2.5D/3D Solid Physics & Sliding Collision
+- `lt.phys_clear()` — clears static solid colliders when entering a new room/zone
+- `lt.phys_box(cx, cz, halfW, halfD)` — registers a solid AABB collider (cottages, fences, pedestals, bridge railings, walls)
+- `lt.phys_circle(cx, cz, radius)` — registers a solid cylinder collider (oak tree trunks, pillars, braziers)
+- `lt.phys_resolve(x, z, radius): bool` — runs 4-iteration exact circle-vs-AABB & circle-vs-circle tangent sliding; read resolved position via `lt.phys_x()` and `lt.phys_z()`!
 
 ### 2D Hi-DPI HUD
 - `lt.panel9(x, y, w, h, style=0)` — `0` parchment scroll, `1` dark slate HUD pill, `2` gold-trimmed banner, `3` vertical stamina vial
@@ -89,9 +96,9 @@ When any 3DS GPU call is used (`camera_oblique`, `hemi_light`, `toon`, `prop`, `
   - Canonical names (mapped across Desktop Keyboard, Touch D-Pad/Buttons, Mouse & Gamepad): `"up"`, `"down"`, `"left"`, `"right"`, `"w"`, `"a"`, `"s"`, `"d"`, `"z"` (A / Space / Left-Click), `"x"` (B / Shift / Right-Click), `"c"` (Select), `"return"` (Start / Pause).
   - Touch / Pointer (400×240 space): `lt.touch_down()`, `lt.touch_pressed()`, `lt.touch_x()`, `lt.touch_y()`, `lt.pointer_x()`, `lt.pointer_y()`, `lt.pointer_inside()`.
   - Haptics: `lt.rumble(low, high, durationMs)`.
-- 48 kHz Zero-Asset Synth Audio:
-  - `lt.tone(freq, dur, wave=0, vol=0.25, slide=0)` (`wave`: `0` square, `1` triangle, `2` saw, `3` noise, `4` sine)
-  - `lt.sfx(preset, vol=0.35)` (`0` sword/jump, `1` pickup/coin, `2` hit/slash, `3` hurt, `4` puzzle chime, `5` victory fanfare)
+- 48 kHz 24-Voice Orchestral & Foley Stereo Synth with Built-In Hall Reverb:
+  - `lt.tone(freq, dur, wave=0, vol=0.25, slide=0)` (`wave`: `0` warm filtered pulse, `1` Hylian Ocarina/flute with breath & vibrato, `2` Concert Harp pluck, `3` band-filtered foley noise, `4` lush Chamber Strings pad, `5` Crystal Celesta bell, `6` Orchestral Timpani drum, `7` Heroic Brass Horn)
+  - `lt.sfx(preset, vol=0.35)` (`0` forged steel sword whoosh + ring, `1` crystal celesta rupee chime, `2` meaty hit / leaf slice, `3` hero hurt, `4` shrine puzzle harp+celesta arpeggio, `5` heroic brass+harp victory fanfare, `6` dash roll whoosh, `7` boss seismic timpani slam, `8` soft footstep foley, `9` heart recovery sparkle)
 - Saves (persisted across Web localStorage & portable `.famsave`):
   - `lt.save(key: str, data: str): bool`
   - `lt.load_save(key: str): str?`

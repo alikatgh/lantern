@@ -317,6 +317,17 @@ static Value wBloom(VM&, const Value* a, int) {
     lt_bloom(NARG(0), NARG(1));
     return Value::nil();
 }
+static Value wDrawChar(VM&, const Value* a, int) {
+    lt_draw_char((int)a[0].d, NARG(1), NARG(2), NARG(3), NARG(4),
+                 NARG(5), NARG(6), NARG(7), NARG(8), NARG(9), NARG(10));
+    return Value::nil();
+}
+static Value wPhysClear(VM&, const Value*, int) { lt_phys_clear(); return Value::nil(); }
+static Value wPhysBox(VM&, const Value* a, int) { lt_phys_box(NARG(0), NARG(1), NARG(2), NARG(3)); return Value::nil(); }
+static Value wPhysCircle(VM&, const Value* a, int) { lt_phys_circle(NARG(0), NARG(1), NARG(2)); return Value::nil(); }
+static Value wPhysResolve(VM&, const Value* a, int) { return Value::boolean(lt_phys_resolve(NARG(0), NARG(1), NARG(2)) != 0); }
+static Value wPhysX(VM&, const Value*, int) { return Value::num(lt_phys_x()); }
+static Value wPhysZ(VM&, const Value*, int) { return Value::num(lt_phys_z()); }
 static Value wScreenshot(VM& vm, const Value* a, int) {
     std::string out, err;
     if (!lt::pathResolveScreenshot(g_dir, wick::getStr(a[0]), out, err)) {
@@ -365,6 +376,13 @@ static bool registerLT(VM* vm, std::string& err) {
         {"draw_sprite_ui(num, num, num, num, num, num=1)", wDrawSpriteUI},
         {"shadows(bool)", wShadows},
         {"bloom(num=0.25, num=0.18)", wBloom},
+        {"draw_char(num, num, num, num, num, num=0, num=0, num=0, num=0, num=0, num=0)", wDrawChar},
+        {"phys_clear()", wPhysClear},
+        {"phys_box(num, num, num, num)", wPhysBox},
+        {"phys_circle(num, num, num)", wPhysCircle},
+        {"phys_resolve(num, num, num): bool", wPhysResolve},
+        {"phys_x(): num", wPhysX},
+        {"phys_z(): num", wPhysZ},
         {"mesh(list): num", wMesh},
         {"load_mesh(str): num", wLoadMesh},
         {"draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1)", wDraw},

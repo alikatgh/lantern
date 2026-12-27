@@ -5,6 +5,7 @@
 #include "lantern.h"
 #include "audio.hpp"
 #include "gpu_tap.hpp"
+#include "physics.hpp"
 #include "gfx.hpp"
 #include "obj.hpp"
 #include "platform.hpp"
@@ -203,6 +204,7 @@ void lt_escape_quits(int enable) { E.escapeQuits = enable != 0; }
 
 void lt_resources_reset(void) {
     lt::gpuTapResetAll();
+    lt::physWorld().clear();
     E.gfx.reset();
     lt::audioReset();
 }
@@ -386,6 +388,26 @@ void lt_bloom(float strength, float vignette) {
     lt::gpuTap().has3ds = true;
     lt::gpuPush({(float)lt::GPU_POST_CFG, strength, vignette});
 }
+
+void lt_draw_char(int kind, float x, float y, float z, float yaw,
+                  float walk_phase, float speed, float swing_prog,
+                  float dash_prog, float upgrade, float flash) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_CHAR_RIG, (float)kind, x, y, z, yaw,
+                 walk_phase, speed, swing_prog, dash_prog, upgrade, flash});
+    if (!lt::gpuTap().skipSw) {
+        static int swCyl = -1;
+        if (swCyl < 0) swCyl = E.gfx.makeCylinder(10);
+        E.gfx.drawMesh(swCyl, -1, trs(x, y + 0.6f, z, 0, yaw, 0, 0.7f, 1.2f, 0.7f), 0.18f, 0.76f, 0.30f);
+    }
+}
+
+void lt_phys_clear(void) { lt::physWorld().clear(); }
+void lt_phys_box(float cx, float cz, float half_w, float half_d) { lt::physWorld().addBox(cx, cz, half_w, half_d); }
+void lt_phys_circle(float cx, float cz, float radius) { lt::physWorld().addCircle(cx, cz, radius); }
+int  lt_phys_resolve(float x, float z, float radius) { return lt::physWorld().resolve(x, z, radius) ? 1 : 0; }
+float lt_phys_x(void) { return lt::physWorld().lastX; }
+float lt_phys_z(void) { return lt::physWorld().lastZ; }
 
 void lt_billboard(int tex, float x, float y, float z, float w, float h,
                   float u0, float v0, float u1, float v1) {

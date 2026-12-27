@@ -137,6 +137,16 @@ int    lt_load_img(const char* path);
 void   lt_draw_sprite_ui(int tex, float x, float y, float w, float h, float a);
 void   lt_shadows(int enabled);
 void   lt_bloom(float strength, float vignette);
+/* Lantern 1.2 Articulated Character Rig & Solid 2.5D/3D Physics */
+void   lt_draw_char(int kind, float x, float y, float z, float yaw,
+                    float walk_phase, float speed, float swing_prog,
+                    float dash_prog, float upgrade, float flash);
+void   lt_phys_clear(void);
+void   lt_phys_box(float cx, float cz, float half_w, float half_d);
+void   lt_phys_circle(float cx, float cz, float radius);
+int    lt_phys_resolve(float x, float z, float radius);
+float  lt_phys_x(void);
+float  lt_phys_z(void);
 /* Wavefront OBJ (v/vt/vn/f, fan-triangulated). Missing normals get flat
  * face normals. Materials are ignored — texture via lt_draw_mesh.        */
 int    lt_mesh_load_obj(const char* path);
