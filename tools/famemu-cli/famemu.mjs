@@ -503,13 +503,50 @@ Commands:
       process.exitCode = 1;
       return;
     }
+    const mimeForImg = p => {
+      const e = path.extname(p).toLowerCase();
+      if (e === '.webp') return 'image/webp';
+      if (e === '.jpg' || e === '.jpeg') return 'image/jpeg';
+      return 'image/png';
+    };
+    let coverBase64 = '';
+    let coverMime = 'image/png';
+    const coverFlag = typeof flags.cover === 'string' ? flags.cover : '';
+    const autoCover = coverFlag
+      ? path.resolve(coverFlag)
+      : ['cover.png', 'cover.webp', 'cover.jpg', 'assets/cover.png', 'assets/cover.webp'].map(f => path.join(proj.absDir, f)).find(f => fs.existsSync(f));
+    if (autoCover && fs.existsSync(autoCover)) {
+      coverBase64 = fs.readFileSync(autoCover).toString('base64');
+      coverMime = mimeForImg(autoCover);
+    }
+    const screenshots = [];
+    const shotFlag = typeof flags.shot === 'string' ? flags.shot.split(',').map(s => s.trim()).filter(Boolean) : [];
+    for (const sf of shotFlag.slice(0, 4)) {
+      const ap = path.resolve(sf);
+      if (fs.existsSync(ap)) {
+        screenshots.push({ dataBase64: fs.readFileSync(ap).toString('base64'), mime: mimeForImg(ap) });
+      }
+    }
+    const tags = typeof flags.tags === 'string'
+      ? flags.tags.split(',').map(s => s.trim()).filter(Boolean)
+      : ['Wick 0.7', 'Lantern 1.2'];
+
     const payload = {
       title: String(flags.title || proj.info.title || path.basename(proj.absDir)),
       author: String(flags.author || proj.info.author || 'Famemu Creator'),
-      summary: String(flags.summary || proj.info.summary || '3DS-class 3D game built with Wick 0.6 + Lantern 1.1.'),
+      genre: String(flags.genre || proj.info.genre || '3D Adventure'),
+      tags,
+      contentRating: String(flags.rating || 'Everyone'),
+      version: String(flags.version || proj.info.version || '1.0.0'),
+      releaseNotes: String(flags.notes || 'Published via famemu CLI.'),
+      summary: String(flags.summary || proj.info.summary || '3DS-class 3D game built with Wick 0.7 + Lantern 1.2.'),
+      description: String(flags.description || flags.summary || proj.info.summary || '3DS-class 3D game built with Wick 0.7 + Lantern 1.2.'),
       controls: String(flags.controls || proj.info.controls || 'WASD / Arrows / Drag move · Space / Click Action · Shift Dash'),
       supporterUrl: typeof flags['supporter-url'] === 'string' ? flags['supporter-url'] : '',
       jamId: typeof flags.jam === 'string' ? flags.jam : '',
+      coverBase64: coverBase64 || undefined,
+      coverMime,
+      screenshots,
       packageBase64: Buffer.from(proj.lantBytes).toString('base64'),
     };
     const apiKey = String(flags.key || process.env.FAMEMU_API_KEY || '').trim();
