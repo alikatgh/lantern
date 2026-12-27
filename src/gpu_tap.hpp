@@ -27,15 +27,22 @@ enum GpuCmdOp : int {
     GPU_PRINT         = 16, // 8 floats: strOff,strLen,x,y,r,g,b,a
     GPU_MESH_REG      = 17, // 6 floats: meshId,kind,p0,p1,p2,p3
     GPU_TEX_REG       = 18, // 6 floats: texId,style,seed,r,g,b
+    GPU_IMG_TEX_REG   = 19, // 3 floats: texId,strOff,strLen (real PNG/JPG/WebP in .lant)
+    GPU_UI_IMG        = 20, // 6 floats: texId,x,y,w,h,a (2D HUD image draw)
+    GPU_OBJ_REG       = 21, // 3 floats: meshId,strOff,strLen (real .OBJ in .lant)
+    GPU_SHADOW_CFG    = 22, // 1 float:  enabled (0 or 1)
+    GPU_POST_CFG      = 23, // 2 floats: bloom, vignette
 };
 
 struct GpuTapState {
     std::vector<float> cmds;
     std::vector<uint8_t> strs;
-    std::vector<float> resCmds; // persistent mesh/tex registrations for current loaded pkg
+    std::vector<float> resCmds;   // persistent mesh/tex registrations for current loaded pkg
+    std::vector<uint8_t> resStrs; // persistent strings (filenames) for resCmds
     bool has3ds = false;
     bool skipSw = false;
     int nextPropMeshId = 1000;
+    int nextImgTexId = 2000;
 };
 
 inline GpuTapState& gpuTap() {
@@ -48,14 +55,19 @@ inline void gpuTapResetAll() {
     s.cmds.clear();
     s.strs.clear();
     s.resCmds.clear();
+    s.resStrs.clear();
     s.has3ds = false;
     s.nextPropMeshId = 1000;
+    s.nextImgTexId = 2000;
 }
 
 inline void gpuTapBeginFrame() {
     auto& s = gpuTap();
     s.cmds.clear();
     s.strs.clear();
+    if (!s.resStrs.empty()) {
+        s.strs.insert(s.strs.end(), s.resStrs.begin(), s.resStrs.end());
+    }
     if (!s.resCmds.empty()) {
         s.cmds.insert(s.cmds.end(), s.resCmds.begin(), s.resCmds.end());
     }
@@ -69,6 +81,16 @@ inline void gpuPush(std::initializer_list<float> vals) {
 inline void gpuPushRes(std::initializer_list<float> vals) {
     auto& c = gpuTap().resCmds;
     c.insert(c.end(), vals.begin(), vals.end());
+}
+
+inline void gpuPushResStr(GpuCmdOp op, int id, const char* text) {
+    if (!text) return;
+    auto& s = gpuTap();
+    uint32_t off = (uint32_t)s.resStrs.size();
+    uint32_t len = (uint32_t)std::strlen(text);
+    s.resStrs.insert(s.resStrs.end(), reinterpret_cast<const uint8_t*>(text),
+                     reinterpret_cast<const uint8_t*>(text) + len);
+    gpuPushRes({(float)op, (float)id, (float)off, (float)len});
 }
 
 inline void gpuPushPrint(const char* text, float x, float y, float r, float g, float b, float a) {

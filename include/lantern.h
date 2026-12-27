@@ -132,6 +132,11 @@ void   lt_draw_fx(int mesh, int tex,
                   float ao_base, float wind_amp, float glow);
 void   lt_panel9(float x, float y, float w, float h, int style);
 void   lt_heart(float x, float y, int state);
+/* Lantern 1.1 Real Asset + Soft Shadow + Post-Process extensions */
+int    lt_load_img(const char* path);
+void   lt_draw_sprite_ui(int tex, float x, float y, float w, float h, float a);
+void   lt_shadows(int enabled);
+void   lt_bloom(float strength, float vignette);
 /* Wavefront OBJ (v/vt/vn/f, fan-triangulated). Missing normals get flat
  * face normals. Materials are ignored — texture via lt_draw_mesh.        */
 int    lt_mesh_load_obj(const char* path);

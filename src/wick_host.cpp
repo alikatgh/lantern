@@ -299,6 +299,24 @@ static Value wHeart(VM&, const Value* a, int) {
     lt_heart(NARG(0), NARG(1), (int)a[2].d);
     return Value::nil();
 }
+static Value wLoadImg(VM&, const Value* a, int) {
+    std::string rel = wick::getStr(a[0]);
+    if (rel.empty() || rel.find("..") != std::string::npos || rel[0] == '/') return Value::num(-1);
+    std::string full = g_dir.empty() ? rel : (g_dir + "/" + rel);
+    return Value::num(lt_load_img(full.c_str()));
+}
+static Value wDrawSpriteUI(VM&, const Value* a, int) {
+    lt_draw_sprite_ui((int)a[0].d, NARG(1), NARG(2), NARG(3), NARG(4), NARG(5));
+    return Value::nil();
+}
+static Value wShadows(VM&, const Value* a, int) {
+    lt_shadows(a[0].b ? 1 : 0);
+    return Value::nil();
+}
+static Value wBloom(VM&, const Value* a, int) {
+    lt_bloom(NARG(0), NARG(1));
+    return Value::nil();
+}
 static Value wScreenshot(VM& vm, const Value* a, int) {
     std::string out, err;
     if (!lt::pathResolveScreenshot(g_dir, wick::getStr(a[0]), out, err)) {
@@ -343,6 +361,10 @@ static bool registerLT(VM* vm, std::string& err) {
         {"draw_fx(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1, num=0.35, num=0, num=0)", wDrawFx},
         {"panel9(num, num, num, num, num=0)", wPanel9},
         {"heart(num, num, num=2)", wHeart},
+        {"load_img(str): num", wLoadImg},
+        {"draw_sprite_ui(num, num, num, num, num, num=1)", wDrawSpriteUI},
+        {"shadows(bool)", wShadows},
+        {"bloom(num=0.25, num=0.18)", wBloom},
         {"mesh(list): num", wMesh},
         {"load_mesh(str): num", wLoadMesh},
         {"draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1)", wDraw},

@@ -1,7 +1,9 @@
-// VALE OF EMBERS 2.0 — 3DS-Era (ALBW-Class) 3D Action-Adventure in Wick 0.5 + Lantern 1.0
-// Showcases: ALBW 36° oblique camera, PICA200 hemisphere + toon LUT + Fresnel rim lighting,
-// 4-channel terrain splatting, 256x256 painterly textures, beveled AO architectural props,
-// animated cerulean caustic river, glowing 3D slash arcs, glossy 3DS HUD, & 48kHz synth audio.
+// VALE OF EMBERS 3.0 — 3DS-Era (ALBW-Class) 3D Action-Adventure in Wick 0.6 + Lantern 1.1
+// Showcases: Real hand-painted WebP/PNG textures with auto-generated tangent-space Normal Maps,
+// real-time 1024x1024 PCF Directional Soft Shadows, ALBW 36° oblique camera, PICA200 hemisphere +
+// toon ramp + ACES filmic grading, 4-channel terrain splatting, 16 sculpted 3DS props (Hero,
+// Obsidian Guardian Golem Boss, Shrine Knights, Chu Slimes, Cottage, Oak Trees, Braziers, Flowers),
+// illustrated hand-painted parchment map HUD, animated cerulean caustic river, & 48kHz synth audio.
 
 record Enemy {
   zone: num, kind: num, x: num, z: num, hx: num, hz: num,
@@ -25,20 +27,37 @@ let p_fence    = lt.prop(2) // Low mossy stone wall fence segment
 let p_oak      = lt.prop(3) // Lush rounded layered Zelda oak tree
 let p_bridge   = lt.prop(4) // Wooden plank bridge with side railings
 let p_hero     = lt.prop(5) // Stylized ALBW hero (boots, tunic skirt, belt, hair, pointed cap)
-let p_arch     = lt.prop(6) // Stepped ancient temple archway with gold keystone
-let p_chest    = lt.prop(7) // Ornate timber & gold treasure chest
-let p_bush     = lt.prop(9) // Sculpted multi-lobed cuttable Zelda bush
+let p_arch     = lt.prop(6)  // Stepped ancient temple archway with gold keystone
+let p_chest    = lt.prop(7)  // Ornate timber & gold treasure chest
+let p_bush     = lt.prop(9)  // Sculpted multi-lobed cuttable Zelda bush
+let p_golem    = lt.prop(10) // Armored Horned Obsidian Guardian Golem Boss
+let p_slime    = lt.prop(11) // Expressive Zelda Chu / Slime with wide cartoon eyes
+let p_knight   = lt.prop(12) // Armored Shrine Sentinel Knight with horned helm & spear
+let p_flower   = lt.prop(13) // Blooming meadow wildflower & grass clump
+let p_brazier  = lt.prop(14) // Carved stone torch brazier with flickering 3D flame
+let p_pillar   = lt.prop(15) // Carved ancient dungeon rune pillar
 
-// ---- 256x256 Painterly Material Textures (WebGL2 Trilinear Mipmaps) ----
-let t_grass  = lt.gen_texture(0, 1, 0.22, 0.72, 0.24)
-let t_brick  = lt.gen_texture(1, 2, 0.78, 0.68, 0.52)
-let t_dirt   = lt.gen_texture(2, 3, 0.80, 0.66, 0.44)
-let t_wood   = lt.gen_texture(3, 4, 0.62, 0.40, 0.22)
-let t_water  = lt.gen_texture(4, 5, 0.12, 0.52, 0.88)
-let t_marble = lt.gen_texture(5, 6, 0.52, 0.58, 0.66)
+// ---- Real Hand-Painted 3DS Textures (with automatic procedural fallback if unpacked) ----
+let t_grass = lt.load_img("tex_grass.webp")
+if t_grass < 0 { t_grass = lt.gen_texture(0, 1, 0.22, 0.72, 0.24) }
+let t_brick = lt.load_img("tex_stone_brick.webp")
+if t_brick < 0 { t_brick = lt.gen_texture(1, 2, 0.78, 0.68, 0.52) }
+let t_dirt = lt.load_img("tex_dirt_path.webp")
+if t_dirt < 0 { t_dirt = lt.gen_texture(2, 3, 0.80, 0.66, 0.44) }
+let t_wood = lt.gen_texture(3, 4, 0.62, 0.40, 0.22)
+let t_water = lt.gen_texture(4, 5, 0.12, 0.52, 0.88)
+let t_marble = lt.load_img("tex_dungeon_tile.webp")
+if t_marble < 0 { t_marble = lt.gen_texture(5, 6, 0.52, 0.58, 0.66) }
 let t_leaves = lt.gen_texture(6, 7, 0.20, 0.66, 0.24)
-let t_rune   = lt.gen_texture(7, 8, 0.32, 0.24, 0.40)
-let t_cliff  = lt.gen_texture(8, 9, 0.78, 0.42, 0.26)
+let t_rune = lt.load_img("tex_obsidian_floor.webp")
+if t_rune < 0 { t_rune = lt.gen_texture(7, 8, 0.32, 0.24, 0.40) }
+let t_cliff = lt.load_img("tex_cliff.webp")
+if t_cliff < 0 { t_cliff = lt.gen_texture(8, 9, 0.78, 0.42, 0.26) }
+let t_map = lt.load_img("tex_map_parchment.webp")
+
+// Blooming wildflower clumps scattered across Emerald Vale
+let flw_x = [-2.4, -3.9, 2.2, 3.8, -1.9, 2.7, -5.2, 4.1, -3.1, 1.8]
+let flw_z = [ 5.5,  0.6, 5.1, 1.4, -2.8, -3.5, 4.8, -4.8, -7.2, -5.8]
 
 // ---- Game State ----
 let mode = "title"     // title | play | pause | victory | gameover
@@ -673,6 +692,10 @@ fn draw_hero() {
 }
 
 fn draw_world() {
+  // Enable real-time 1024x1024 PCF Directional Soft Shadows + ACES filmic bloom/vignette!
+  lt.shadows(true)
+  lt.bloom(0.24, 0.14)
+
   if zone == 0 {
     // Zone 0: Emerald Vale (Warm Golden Sun + Cool Emerald Bounce + 4-Tex Splatting + Caustic River!)
     lt.sky(0.18, 0.52, 0.92, 0.92, 0.88, 0.68)
@@ -680,54 +703,69 @@ fn draw_world() {
     lt.hemi_light(0.42, -1.0, 0.32, 1.06, 0.99, 0.84, 0.26, 0.46, 0.54)
     lt.toon(3.5, 0.36, 0.32)
     lt.point_light(0, 0, 2.4, -8.5, 7.5, 1.0, 0.82, 0.38)
-    lt.point_light(1, 0, 0, 0, 0, 0, 0, 0)
+    lt.point_light(1, -5.6, 2.2, -1.0, 6.0, 1.0, 0.84, 0.48)
 
-    // 4-Channel Splatted ALBW Meadow Terrain (Grass + Golden Dirt Road + Stone Courtyard + Terracotta Cliff!)
+    // 4-Channel Splatted ALBW Meadow Terrain (Hand-Painted Grass + Golden Dirt Road + Stone Courtyard + Terracotta Cliff!)
     lt.terrain_splat(m_terr, t_grass, t_dirt, t_marble, t_cliff, 11)
     // Shimmering Dual-Layer Cerulean Caustic River along the East Cliff!
     lt.water(9.8, -0.22, 0.0, 6.8, 26.0, t)
 
-    // Hyrule-Style Stone Cottage on West Meadow (arched wooden door + red-shingle awnings!)
+    // Hyrule-Style Stone Cottage on West Meadow (real sandstone texture + chimney + glowing windows!)
     let cy = ground_y(-5.6, -2.6)
-    lt.draw_fx(p_cottage, -5.6, cy - 0.05, -2.6, 0, 0.25, 0, 0.88, 0.88, 0.88, 1, 1, 1, t_brick, 0.42, 0, 0)
+    lt.draw_fx(p_cottage, -5.6, cy - 0.05, -2.6, 0, 0.25, 0, 0.88, 0.88, 0.88, 1, 1, 1, t_brick, 0.40, 0, 0)
 
-    // Twin Carved Stone Pedestals flanking the central path (exact ALBW landmark!)
-    lt.draw_fx(p_pedestal, -3.2, ground_y(-3.2, 2.0), 2.0, 0, 0, 0, 1, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0.08)
-    lt.draw_fx(p_pedestal,  3.2, ground_y( 3.2, 2.0), 2.0, 0, 0, 0, 1, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0.08)
+    // Twin Carved Stone Pedestals flanking the central path
+    lt.draw_fx(p_pedestal, -3.2, ground_y(-3.2, 2.0), 2.0, 0, 0, 0, 1, 1, 1, 1, 1, 1, t_marble, 0.40, 0, 0.08)
+    lt.draw_fx(p_pedestal,  3.2, ground_y( 3.2, 2.0), 2.0, 0, 0, 0, 1, 1, 1, 1, 1, 1, t_marble, 0.40, 0, 0.08)
 
     // Wooden Plank Bridge at South entry + Mossy Stone Fences
     lt.draw_fx(p_bridge, 0, ground_y(0, 7.2) + 0.02, 7.2, 0, 0, 0, 1.05, 1, 1, 1, 1, 1, t_wood, 0.25, 0, 0)
-    lt.draw_fx(p_fence, -3.4, ground_y(-3.4, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0)
-    lt.draw_fx(p_fence,  3.2, ground_y( 3.2, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.42, 0, 0)
+    lt.draw_fx(p_fence, -3.4, ground_y(-3.4, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.40, 0, 0)
+    lt.draw_fx(p_fence,  3.2, ground_y( 3.2, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.40, 0, 0)
+
+    // Swaying Wildflower & Tall Grass Clumps across the sunlit meadow!
+    for i in 0..len(flw_x) {
+      let fx0 = flw_x[i]
+      let fz0 = flw_z[i]
+      lt.draw_fx(p_flower, fx0, ground_y(fx0, fz0), fz0, 0, i * 1.4, 0, 1.15, 1.15, 1.15, 1, 1, 1, -1, 0.2, 0.06, 0)
+    }
 
     // Lush Rounded Layered Zelda Oak Trees gently swaying in the breeze!
     for i in 0..len(tree_x) {
       let tx = tree_x[i]
       let tz = tree_z[i]
       let ty = ground_y(tx, tz)
-      lt.shadow(tx, ty + 0.04, tz, 1.85, 0.38)
-      lt.draw_fx(p_oak, tx, ty - 0.05, tz, 0, i * 0.9, 0, 1.08, 1.08, 1.08, 1, 1, 1, t_leaves, 0.38, 0.035, 0)
+      lt.shadow(tx, ty + 0.04, tz, 1.85, 0.34)
+      lt.draw_fx(p_oak, tx, ty - 0.05, tz, 0, i * 0.9, 0, 1.08, 1.08, 1.08, 1, 1, 1, t_leaves, 0.36, 0.035, 0)
     }
 
-    // North Stepped Temple Archway with glowing portal rune
-    lt.draw_fx(p_arch, 0, ground_y(0, -9.2), -9.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_brick, 0.44, 0, 0)
+    // North Stepped Temple Archway with twin flickering braziers & glowing portal rune
+    lt.draw_fx(p_arch, 0, ground_y(0, -9.2), -9.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_brick, 0.42, 0, 0)
+    lt.draw_fx(p_brazier, -3.5, ground_y(-3.5, -8.2), -8.2, 0, 0, 0, 0.92, 0.92, 0.92, 1, 1, 1, t_marble, 0.35, 0, 0.22)
+    lt.draw_fx(p_brazier,  3.5, ground_y( 3.5, -8.2), -8.2, 0, 0, 0, 0.92, 0.92, 0.92, 1, 1, 1, t_marble, 0.35, 0, 0.22)
     lt.arc3d(0, 0.10, -8.5, 0.65, 1.55, 0, tau, 0.32, 0.92, 1.0, 0.62)
   } elif zone == 1 {
-    // Zone 1: Sunken Shrine (Torch-lit carved temple dungeon)
+    // Zone 1: Sunken Shrine (Torch-lit carved temple dungeon with real flagstone textures!)
     lt.sky(0.06, 0.10, 0.20, 0.16, 0.22, 0.34)
     lt.fog(18, 38, 0.09, 0.13, 0.22)
     lt.hemi_light(0.2, -1.0, 0.2, 0.96, 0.88, 0.72, 0.20, 0.26, 0.42)
     lt.toon(3.5, 0.42, 0.35)
-    let flk = 7.0 + sin(t * 7) * 0.5
+    let flk = 7.4 + sin(t * 7) * 0.5
     lt.point_light(0, -6.0, 2.2, -5.6, flk, 1.0, 0.76, 0.30)
     lt.point_light(1,  6.0, 2.2, -5.6, flk, 1.0, 0.76, 0.30)
     lt.point_light(2,  0.0, 2.4, -1.8, 6.5, 0.36, 0.82, 1.0)
 
-    lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.92, 0.95, 1.0, t_marble, 0, 0, 0)
-    lt.draw_fx(m_cube, -10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
-    lt.draw_fx(m_cube,  10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
-    lt.draw_fx(m_cube, -6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
-    lt.draw_fx(m_cube,  6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.85, 0.86, 0.90, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.96, 0.98, 1.0, t_marble, 0, 0, 0)
+    lt.draw_fx(m_cube, -10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 0.86, 0.88, 0.92, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_cube,  10.4, 2.0, 0, 0, 0, 0, 1.0, 4.0, 21.5, 0.86, 0.88, 0.92, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_cube, -6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.86, 0.88, 0.92, t_brick, 0.45, 0, 0)
+    lt.draw_fx(m_cube,  6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.86, 0.88, 0.92, t_brick, 0.45, 0, 0)
+
+    // Carved Ancient Rune Pillars & Flickering Braziers framing the Shrine nave!
+    lt.draw_fx(p_pillar, -7.8, 0, 3.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_marble, 0.42, 0, 0.08)
+    lt.draw_fx(p_pillar,  7.8, 0, 3.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_marble, 0.42, 0, 0.08)
+    lt.draw_fx(p_brazier, -3.4, 0, 5.2, 0, 0, 0, 0.95, 0.95, 0.95, 1, 1, 1, t_marble, 0.35, 0, 0.25)
+    lt.draw_fx(p_brazier,  3.4, 0, 5.2, 0, 0, 0, 0.95, 0.95, 0.95, 1, 1, 1, t_marble, 0.35, 0, 0.25)
 
     // Twin Carved Crystal Puzzle Pedestals
     let c0r = 0.28  let c0g = 0.68  let c0b = 1.0
@@ -758,39 +796,41 @@ fn draw_world() {
       lt.arc3d(0, 0.10, -9.2, 0.75, 1.75, 0, tau, 1.0, 0.46, 0.22, 0.78)
     }
   } else {
-    // Zone 2: Sanctum of the Obsidian Guardian
-    lt.sky(0.12, 0.05, 0.14, 0.42, 0.14, 0.14)
+    // Zone 2: Sanctum of the Armored Obsidian Guardian (Hand-painted volcanic floor + braziers + Horned Golem!)
+    lt.sky(0.10, 0.04, 0.13, 0.44, 0.14, 0.12)
     lt.fog(18, 38, 0.22, 0.09, 0.12)
-    lt.hemi_light(0.2, -1.0, 0.3, 1.0, 0.76, 0.56, 0.28, 0.14, 0.24)
-    lt.toon(3.5, 0.46, 0.38)
-    lt.point_light(0, boss_x, boss_y + 1.2, boss_z, 9.5, 1.0, 0.42, 0.18)
-    lt.point_light(1, -7.5, 2.4, -7.5, 7.5, 1.0, 0.76, 0.28)
-    lt.point_light(2,  7.5, 2.4, -7.5, 7.5, 1.0, 0.76, 0.28)
+    lt.hemi_light(0.25, -1.0, 0.32, 1.04, 0.78, 0.54, 0.28, 0.14, 0.24)
+    lt.toon(3.5, 0.48, 0.40)
+    lt.point_light(0, boss_x, boss_y + 1.4, boss_z, 10.5, 1.0, 0.46, 0.18)
+    lt.point_light(1, -6.2, 2.4, -6.2, 8.5, 1.0, 0.72, 0.26)
+    lt.point_light(2,  6.2, 2.4, -6.2, 8.5, 1.0, 0.72, 0.26)
+    lt.point_light(3,  0.0, 2.2,  5.5, 7.5, 0.42, 0.78, 1.0)
 
     lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 1, 1, 1, t_rune, 0, 0, 0)
     for i in 0..4 {
       let a = i * (pi * 0.5) + 0.785
       let bx = cos(a) * 8.4
       let bz = sin(a) * 8.4
-      lt.draw_fx(p_pedestal, bx, 0, bz, 0, a, 0, 1.2, 1.5, 1.2, 0.82, 0.78, 0.85, t_brick, 0.45, 0, 0)
-      lt.draw_fx(m_sphere, bx, 2.4 + sin(t * 9 + i) * 0.12, bz, 0, t, 0, 0.65, 0.65, 0.65, 1.0, 0.60, 0.18, -1, 0, 0, 0.75)
+      lt.draw_fx(p_brazier, bx, 0, bz, 0, a, 0, 1.25, 1.35 + sin(t * 9 + i) * 0.04, 1.25, 1, 1, 1, t_brick, 0.42, 0, 0.28)
     }
 
     if boss_alive {
-      lt.shadow(boss_x, 0.04, boss_z, 1.9, 0.55)
-      let br = 0.36  let bg = 0.24  let bb = 0.48
-      let glw = 0.18
-      if boss_hurt > 0 { br = 1.0  bg = 0.96  bb = 0.96  glw = 0.8 }
-      elif boss_state == 1 { br = 1.0  bg = 0.65  bb = 0.18  glw = 0.65 }
-      elif boss_state == 3 { br = 0.25  bg = 0.88  bb = 1.0  glw = 0.55 }
-      lt.draw_fx(m_sphere, boss_x, boss_y + 0.5, boss_z, 0, t * 1.4, 0, 2.0, 2.0, 2.0, br, bg, bb, t_rune, 0.25, 0, glw)
-      lt.draw_fx(m_cone, boss_x, boss_y + 1.9, boss_z, 0, -t, 0, 1.4, 1.2, 1.4, 1.0, 0.38, 0.20, -1, 0, 0, 0.45)
+      lt.shadow(boss_x, 0.04, boss_z, 2.2, 0.55)
+      let br = 1.0  let bg = 1.0  let bb = 1.0
+      let glw = 0.16
+      if boss_hurt > 0 { br = 1.0  bg = 0.96  bb = 0.96  glw = 0.85 }
+      elif boss_state == 1 { br = 1.15  bg = 0.82  bb = 0.48  glw = 0.58 }
+      elif boss_state == 3 { br = 0.55  bg = 0.96  bb = 1.15  glw = 0.50 }
+      let boss_yaw = atan2(px - boss_x, pz - boss_z)
+      // Epic Multi-Part Armored Horned Obsidian Guardian Golem!
+      lt.draw_fx(p_golem, boss_x, boss_y - 0.55, boss_z, 0, boss_yaw, 0, 1.18, 1.18, 1.18, br, bg, bb, -1, 0.22, 0, glw)
+      lt.arc3d(boss_x, 0.12, boss_z, 1.35, 1.85, 0, tau, 1.0, 0.44, 0.16, 0.62)
       for k in 0..4 {
         let oa = t * 2.2 + k * (pi * 0.5)
-        lt.draw_fx(m_cube, boss_x + cos(oa) * 1.65, boss_y + 0.45, boss_z + sin(oa) * 1.65, 0, -oa, 0, 0.44, 1.05, 0.24, 0.92, 0.36, 0.22, -1, 0.2, 0, 0.25)
+        lt.draw_fx(m_cube, boss_x + cos(oa) * 2.15, boss_y + 0.55, boss_z + sin(oa) * 2.15, 0, -oa, 0, 0.42, 1.10, 0.22, 0.96, 0.42, 0.18, -1, 0.2, 0, 0.35)
       }
       if wave_active {
-        lt.arc3d(boss_x, 0.14, boss_z, max(0.2, wave_r - 0.55), wave_r + 0.18, 0, tau, 1.0, 0.36, 0.18, 0.90)
+        lt.arc3d(boss_x, 0.16, boss_z, max(0.2, wave_r - 0.55), wave_r + 0.20, 0, tau, 1.0, 0.38, 0.16, 0.92)
       }
     } else {
       lt.draw_fx(m_cone, 0, 1.5 + sin(t * 3) * 0.2, -2.5, 0, t * 2, 0, 1.1, 1.3, 1.1, 1.0, 0.86, 0.22, -1, 0, 0, 0.72)
@@ -812,24 +852,22 @@ fn draw_world() {
     }
   }
 
-  // Stylized Enemies (Glossy Emerald Slimes & Shrine Sentinels)
+  // Stylized Sculpted Enemies (Expressive Zelda Chu Slimes & Armored Shrine Sentinel Knights!)
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone != zone or not e.alive { continue }
     let ey = ground_y(e.x, e.z)
     lt.shadow(e.x, ey + 0.03, e.z, 0.78, 0.42)
-    let er = 0.24  let eg = 0.88  let eb = 0.36
-    let glw = 0.0
-    if e.kind == 1 { er = 0.90  eg = 0.88  eb = 0.82 }
+    let eyaw = atan2(px - e.x, pz - e.z)
+    let er = 0.22  let eg = 0.92  let eb = 0.42
+    let glw = 0.04
+    if e.kind == 1 { er = 1.0  eg = 1.0  eb = 1.0 }
     if e.hurt > 0 { er = 1.0  eg = 0.96  eb = 0.96  glw = 0.65 }
     if e.kind == 0 {
-      let sq = 0.74 + abs(sin(e.phase)) * 0.24
-      lt.draw_fx(m_sphere, e.x, ey + 0.44 * sq, e.z, 0, e.phase, 0, 1.05, sq, 1.05, er, eg, eb, -1, 0.35, 0, glw)
-      // Cute bright red crest like ALBW octorok/chuchu!
-      lt.draw_fx(m_cone, e.x, ey + 0.86 * sq, e.z, 0, e.phase, 0, 0.46, 0.40, 0.46, 0.96, 0.36, 0.18, -1, 0, 0, 0.1)
+      let sq = 0.82 + abs(sin(e.phase)) * 0.22
+      lt.draw_fx(p_slime, e.x, ey, e.z, 0, eyaw, 0, 1.08, sq, 1.08, er, eg, eb, -1, 0.30, 0, glw)
     } else {
-      lt.draw_fx(m_cyl, e.x, ey + 0.62, e.z, 0, e.phase, 0, 0.65, 1.15, 0.65, er, eg, eb, -1, 0.35, 0, glw)
-      lt.draw_fx(m_sphere, e.x, ey + 1.32, e.z, 0, 0, 0, 0.54, 0.54, 0.54, 0.96, 0.32, 0.24, -1, 0, 0, 0.25)
+      lt.draw_fx(p_knight, e.x, ey, e.z, 0, eyaw, 0, 1.02, 1.02, 1.02, er, eg, eb, -1, 0.32, 0, glw)
     }
   }
 
@@ -877,34 +915,38 @@ fn draw_hud() {
   elif zone == 2 { zname = "BOSS SANCTUM" }
   lt.print(zname, 304, 10, 0.98, 0.84, 0.46, 1)
 
-  // Boss HP Bar
+  // Boss HP Bar (clean bottom-center bar so the Boss's horned helm & glowing eyes stay 100% unobstructed!)
   if zone == 2 and boss_alive {
-    lt.panel9(70, 28, 260, 14, 2)
-    let fill = (boss_hp / boss_max) * 252.0
-    lt.rect(74, 31, fill, 8, 0.95, 0.24, 0.18, 1)
-    lt.print("OBSIDIAN GUARDIAN", 136, 44, 1.0, 0.82, 0.52, 1)
+    lt.panel9(70, 212, 244, 14, 2)
+    let fill = (boss_hp / boss_max) * 236.0
+    lt.rect(74, 215, fill, 8, 0.95, 0.24, 0.18, 1)
+    lt.print("OBSIDIAN GUARDIAN", 130, 198, 1.0, 0.86, 0.52, 1)
   }
 
-  // Illustrated Parchment Map Scroll with Red Objective Pin (bottom-right!)
-  let mx = 330
-  let my = 166
-  lt.panel9(mx, my, 62, 62, 0)
-  // Painted green valley + blue river strip inside parchment
-  lt.rect(mx + 6, my + 6, 40, 50, 0.28, 0.64, 0.30, 0.78)
-  if zone == 0 {
-    lt.rect(mx + 44, my + 6, 12, 50, 0.18, 0.56, 0.88, 0.88)
-    lt.rect(mx + 23, my + 6, 6, 50, 0.82, 0.68, 0.42, 0.85)
+  // Illustrated Hand-Painted Parchment Map Scroll with Live Hero Dot & Red Objective Pin!
+  let mx = 326
+  let my = 162
+  lt.panel9(mx, my, 66, 66, 0)
+  if t_map >= 0 and zone == 0 {
+    lt.draw_sprite_ui(t_map, mx + 4, my + 4, 58, 58, 0.98)
+  } else {
+    lt.rect(mx + 6, my + 6, 54, 54, 0.18, 0.22, 0.32, 0.84)
+    if zone == 0 {
+      lt.rect(mx + 6, my + 6, 40, 54, 0.28, 0.64, 0.30, 0.78)
+      lt.rect(mx + 46, my + 6, 14, 54, 0.18, 0.56, 0.88, 0.88)
+      lt.rect(mx + 25, my + 6, 6, 54, 0.82, 0.68, 0.42, 0.85)
+    }
   }
   // Red temple objective pin at north gate
-  lt.rect(mx + 24, my + 8, 5, 5, 0.96, 0.18, 0.22, 1)
+  lt.rect(mx + 30, my + 10, 5, 5, 0.98, 0.18, 0.22, 1)
   // Hero golden dot + enemy red dots
-  let hx = mx + 28 + (px / 10.5) * 20
-  let hz = my + 31 + (pz / 10.5) * 22
-  lt.rect(hx - 2, hz - 2, 5, 5, 1.0, 0.92, 0.24, 1)
+  let hx = mx + 31 + (px / 10.5) * 21
+  let hz = my + 34 + (pz / 10.5) * 22
+  lt.rect(hx - 2, hz - 2, 5, 5, 1.0, 0.94, 0.24, 1)
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone == zone and e.alive {
-      lt.rect(mx + 28 + (e.x / 10.5) * 20 - 1, my + 31 + (e.z / 10.5) * 22 - 1, 3, 3, 0.96, 0.24, 0.20, 1)
+      lt.rect(mx + 31 + (e.x / 10.5) * 21 - 1, my + 34 + (e.z / 10.5) * 22 - 1, 3, 3, 0.96, 0.24, 0.20, 1)
     }
   }
 
@@ -919,14 +961,14 @@ fn draw() {
     // Live animated ALBW overworld flyover behind gold-trimmed title banner!
     lt.camera_oblique(sin(t * 0.32) * 8.5, 7.6, cos(t * 0.32) * 8.5 + 2.0, 0, 1.0, -1.5, 48, 34)
     draw_world()
-    lt.panel9(40, 40, 320, 152, 2)
-    lt.print("VALE OF EMBERS 2.0", 122, 58, 1.0, 0.86, 0.36, 1)
-    lt.print("3DS-CLASS 3D ADVENTURE IN WICK 0.5", 66, 82, 0.86, 0.94, 1.0, 1)
-    lt.print("WASD / ARROWS / DRAG : MOVE", 98, 102, 0.64, 0.96, 0.72, 1)
-    lt.print("SPACE / CLICK : SWORD   SHIFT / R-CLICK : DASH", 36, 120, 0.82, 0.94, 1.0, 1)
-    lt.print("BEST GEMS: " + str(best_gems), 146, 140, 0.98, 0.86, 0.52, 1)
+    lt.panel9(32, 38, 336, 156, 2)
+    lt.print("VALE OF EMBERS 3.0", 122, 54, 1.0, 0.86, 0.36, 1)
+    lt.print("3DS-CLASS 3D ADVENTURE IN WICK 0.6", 66, 78, 0.86, 0.94, 1.0, 1)
+    lt.print("WASD / ARROWS / DRAG : MOVE", 98, 98, 0.64, 0.96, 0.72, 1)
+    lt.print("SPACE / CLICK: SWORD  SHIFT / R-CLICK: DASH", 46, 116, 0.82, 0.94, 1.0, 1)
+    lt.print("BEST GEMS: " + str(best_gems), 146, 138, 0.98, 0.86, 0.52, 1)
     if floor(t * 2.5) % 2 == 0 {
-      lt.print("CLICK OR PRESS SPACE / ENTER TO BEGIN", 70, 164, 1, 1, 1, 1)
+      lt.print("CLICK OR PRESS SPACE / ENTER TO BEGIN", 70, 162, 1, 1, 1, 1)
     }
     return
   }

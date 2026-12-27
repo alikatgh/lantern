@@ -1,0 +1,156 @@
+# Famemu Ecosystem — Developer & AI Agent Specification (Wick 0.6 + Lantern 1.1)
+# Canonical URL: https://play.famemu.aulenor.com/llms.txt
+# Mirror URL:    https://famemu.aulenor.com/llms.txt
+# Repo (Public): https://github.com/alikatgh/lantern (zlib license)
+# Store & Play:  https://play.famemu.aulenor.com/ (Web, iOS, macOS, Android)
+
+> Drop this file into Claude Code, Codex, Cursor, or Antigravity as context.
+> It contains the complete, exact, zero-hallucination specification to build,
+> verify headlessly, and publish a 3DS-Zelda-class 3D (or HD-2D) game as a
+> single `.lant` cartridge that ships instantly to Web, iPhone, iPad, Mac, and Android.
+
+---
+
+## 1. Architecture: One `.lant` Cartridge → Every Platform
+1. Write your game in **Wick 0.6** (statically typed, deterministic, 6M ops/frame, multi-file `import "module.wick"`).
+2. Pack `game.info`, `main.wick`, imported `.wick` modules, hand-painted `.webp`/`.png`/`.jpg` textures, `.obj` low-poly 3D meshes, and `.wav` sounds into a single CRC-32-checked `LANTPKG1` `.lant` file.
+3. Verify headlessly with `famemu check` (runs your real cartridge through `lantern-studio.wasm` for 120 simulated frames with synthetic inputs — zero browser needed!).
+4. Publish once via `famemu publish` (or `POST https://play.famemu.aulenor.com/api/publish`) → instantly playable at `https://play.famemu.aulenor.com/play/<slug>` (Desktop Cinema Handheld + Mobile Portrait/Landscape Handheld with keyboard, mouse, touch & gamepad) AND served via the Famemu Store catalog API to native Famemu apps on iOS, macOS, and Android.
+5. Creators keep **85% revenue share** on optional supporter/cartridge checkout links (free instant browser play always supported).
+
+---
+
+## 2. Wick 0.6 Language Rules (Strict — Zero Hallucinations)
+- **Statically typed at load time** (compile errors abort load with exact `file:line:col`).
+- **Types:** `num` (64-bit float), `str`, `bool`, `list<T>`, `record Name { field: type, ... }`, optional `T?` (unwrapped with `??`).
+- **Keywords & syntax:**
+  - Variables: `let x = 0.0` (mutable), `let items: list<Enemy> = []` (ALWAYS type-annotate empty lists!).
+  - Functions: `fn move(dx: num, dz: num): num { return dx + dz }` (entry points: `fn update(dt: num)` and `fn draw()`).
+  - Control flow: `if cond { ... } elif other { ... } else { ... }` (**use `elif`, NEVER `else if`**).
+  - Boolean ops: `and`, `or`, `not` (**NEVER `&&`, `||`, `!`**).
+  - Loops: `for i in 0..len(arr) { ... }`, `while cond { ... }`, `break`, `continue`.
+  - Compound assignment (works on variables AND record fields!): `+=`, `-=`, `*=`, `/=` (e.g., `e.hp -= dmg`, `e.x += e.vx * dt`).
+  - Multi-file modules: `import "world.wick"` at top of `main.wick` (up to 16 nesting levels, resolved inside `.lant`).
+- **Built-in Math & Collection Functions:**
+  - `abs`, `min`, `max`, `clamp(v, lo, hi)`, `lerp(a, b, t)`, `smoothstep(e0, e1, x)`, `sign(x)`
+  - `sin`, `cos`, `tan`, `atan2(y, x)`, `sqrt`, `pow`, `floor`, `ceil`, `round`
+  - `dist(x0, y0, x1, y1)`, `dist3(x0, y0, z0, x1, y1, z1)`, `wrap_angle(rad)`
+  - `pi` (3.14159...), `tau` (6.28318...)
+  - `rand()` (0..1 deterministic), `srand(seed)`
+  - `len(list)`, `push(list, val)`, `pop(list)`, `str(val)`, `num(s)` (returns `num?` -> use `num(s) ?? 0`).
+
+---
+
+## 3. Complete Lantern 1.1 `lt.*` Typed API Reference
+Logical HUD coordinate space is ALWAYS `400×240` (`lt.W`, `lt.H`), y-down.
+When any 3DS GPU call is used (`camera_oblique`, `hemi_light`, `toon`, `prop`, `terrain_splat`, `water`, `draw_fx`, `load_img`, `shadows`, `bloom`), Lantern 1.1 automatically switches to the **1200×720 (3× Hi-DPI) WebGL2 PICA200 GPU Renderer**.
+
+### Camera, Lighting, Shadows & Atmosphere
+- `lt.sky(r0, g0, b0, r1, g1, b1)` — top-to-bottom sky gradient
+- `lt.clear(r, g, b)` — solid clear color
+- `lt.camera(ex, ey, ez, tx, ty, tz, fov=55)` — standard perspective camera
+- `lt.camera_oblique(ex, ey, ez, tx, ty, tz, fov=48, skewDeg=36)` — Nintendo 3DS ALBW oblique tilt-forward camera (34°–42° reveals faces, shields & doorways in top-down play!)
+- `lt.hemi_light(dx, dy, dz, sr=1, sg=0.95, sb=0.84, gr=0.22, gg=0.36, gb=0.52)` — warm sun key + cool hemisphere ground bounce
+- `lt.toon(steps=3, rim=0.38, spec=0.28)` — PICA200 stepped toon ramp + Fresnel rim + specular
+- `lt.shadows(enabled: bool)` — real-time `1024×1024` 3×3 PCF directional soft shadow maps
+- `lt.bloom(strength=0.25, vignette=0.18)` — ACES filmic tone mapping + warm rim bloom + subtle cinematic vignette
+- `lt.point_light(slot, x, y, z, radius, r=1, g=1, b=1)` — 4 hardware point lights (`slot = 0..3`, `radius=0` disables)
+- `lt.fog(start, end, r, g, b)` — linear distance atmospheric fog
+
+### Real Assets (`.webp` / `.png` / `.jpg` / `.obj` / `.wav` packed in `.lant`)
+- `lt.load_img(path: str): num` — loads real `.webp`/`.png`/`.jpg`/`.bmp` from `.lant` into WebGL2 `TEXTURE_2D` with trilinear mipmaps, 8× anisotropic filtering, AND **auto-generated tangent-space Normal Map**! Returns `-1` gracefully if file is absent (never crashes pasted snippets).
+- `lt.draw_sprite_ui(tex: num, x, y, w, h, a=1)` — draws any `lt.load_img` illustration onto the 3× Hi-DPI 2D HUD (e.g., hand-painted parchment map, portraits, item icons).
+- `lt.load_mesh(path: str): num` — loads a Wavefront `.obj` mesh from `.lant` directly into a WebGL2 GPU VBO with smooth normals + baked AO!
+- `lt.load_sound(path: str): num` / `lt.try_load_sound(path: str): num` — loads a `.wav` sound from `.lant`.
+- `lt.gen_texture(style: num, seed=1, r=1, g=1, b=1): num` — fallback 256×256 painterly procedural texture (`0` grass, `1` brick, `2` dirt, `3` wood, `4` water, `5` marble, `6` leaves, `7` rune, `8` cliff).
+
+### 3D Meshes, Sculpted 3DS Props & Terrain
+- Primitives: `lt.cube()`, `lt.plane(segs=1)`, `lt.sphere(seg=12)`, `lt.cylinder(seg=16)`, `lt.cone(seg=16)`
+- Heightfield: `lt.terrain(segs=20, amp=0.4, freq=6, seed=1): num`, `lt.terrain_height(x, z, amp=0.4, freq=6, seed=1): num`
+- 4-Channel Terrain Splatting: `lt.terrain_splat(mesh, tGrass, tDirt, tStone, tCliff, seed=1)`
+- Caustic Water: `lt.water(x, y, z, w, d, timeSec)`
+- Built-in Sculpted 3DS Props (`lt.prop(kind): num`):
+  - `0` Stone Cottage (pitched roof, chimney, glowing windows) · `1` Carved Switch Pedestal · `2` Mossy Stone Fence · `3` 7-Lobe Layered Oak Tree · `4` Wooden Plank Bridge · `5` Expressive Hero · `6` Stepped Temple Archway · `7` Ornate Treasure Chest · `8` Terracotta Cliff Edge · `9` Cuttable Leafy Bush
+  - `10` Armored Horned Obsidian Guardian Golem Boss · `11` Expressive Chu/Slime · `12` Armored Shrine Sentinel Knight · `13` Blooming Meadow Flower Clump · `14` Carved Stone Torch Brazier · `15` Carved Dungeon Rune Pillar
+- Drawing:
+  - `lt.draw_fx(mesh, x, y, z, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1, r=1, g=1, b=1, tex=-1, aoBase=0.35, windAmp=0, glow=0)`
+  - `lt.draw(mesh, x, y, z, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1, r=1, g=1, b=1, tex=-1)`
+  - `lt.shadow(x, y, z, radius, alpha=0.35)` — soft grounding contact shadow disc
+  - `lt.arc3d(x, y, z, rIn, rOut, a0, a1, r=1, g=1, b=1, a=0.85)` — additive glowing 3D sword slash / shockwave arc
+
+### 2D Hi-DPI HUD
+- `lt.panel9(x, y, w, h, style=0)` — `0` parchment scroll, `1` dark slate HUD pill, `2` gold-trimmed banner, `3` vertical stamina vial
+- `lt.heart(x, y, state=2)` — glossy ruby heart (`0` empty, `1` half, `2` full)
+- `lt.rect(x, y, w, h, r, g, b, a=1)`
+- `lt.print(text: str, x, y, r=1, g=1, b=1, a=1)`
+
+### Input, Audio & Persistent Saves
+- Input: `lt.key(name: str): bool`, `lt.pressed(name: str): bool`
+  - Canonical names (mapped across Desktop Keyboard, Touch D-Pad/Buttons, Mouse & Gamepad): `"up"`, `"down"`, `"left"`, `"right"`, `"w"`, `"a"`, `"s"`, `"d"`, `"z"` (A / Space / Left-Click), `"x"` (B / Shift / Right-Click), `"c"` (Select), `"return"` (Start / Pause).
+  - Touch / Pointer (400×240 space): `lt.touch_down()`, `lt.touch_pressed()`, `lt.touch_x()`, `lt.touch_y()`, `lt.pointer_x()`, `lt.pointer_y()`, `lt.pointer_inside()`.
+  - Haptics: `lt.rumble(low, high, durationMs)`.
+- 48 kHz Zero-Asset Synth Audio:
+  - `lt.tone(freq, dur, wave=0, vol=0.25, slide=0)` (`wave`: `0` square, `1` triangle, `2` saw, `3` noise, `4` sine)
+  - `lt.sfx(preset, vol=0.35)` (`0` sword/jump, `1` pickup/coin, `2` hit/slash, `3` hurt, `4` puzzle chime, `5` victory fanfare)
+- Saves (persisted across Web localStorage & portable `.famsave`):
+  - `lt.save(key: str, data: str): bool`
+  - `lt.load_save(key: str): str?`
+
+---
+
+## 4. The 9 Golden Rules for 3DS-Zelda Quality
+1. Pack real seamless `256×256` `.webp` hand-painted textures (`11–25 KB` each) and load via `lt.load_img` with `lt.gen_texture` fallback.
+2. Enable `lt.shadows(true)` and `lt.bloom(0.24, 0.14)` every frame in `draw()`.
+3. Use `lt.camera_oblique(..., 46, 36)` for top-down action-adventures so characters and facades tilt gently toward the player.
+4. Pair warm sunlit key (`1.06, 0.99, 0.84`) with cool bounce shadow (`0.26, 0.46, 0.54`) — never flat gray ambient.
+5. Blend terrain smoothly with `lt.terrain_splat` + add animated `lt.water` + swaying `windAmp` on trees, bushes, and flowers.
+6. Never use bare raw spheres/cones for heroes, bosses, or enemies — use custom `.obj` meshes or sculpted `lt.prop(5, 10..15)`.
+7. Always anchor characters & props with `aoBase = 0.35..0.42` + `lt.shadow(...)` contact discs.
+8. Keep total `.lant` cartridge size under **1 MB** (ideally `150–400 KB`) for instant mobile/web launch.
+9. Support BOTH keyboard/mouse AND touch/gamepad seamlessly (canonical `lt.key` + `lt.touch_down` controls).
+
+---
+
+## 5. CLI & REST Publishing Workflow (One Push → Web + iOS + macOS + Android)
+```bash
+# 1. Scaffold a 3DS-Zelda project with CLAUDE.md + AGENTS.md + .cursorrules
+node tools/famemu-cli/famemu.mjs init my-adventure --template 3ds-zelda
+
+# 2. Headless WASM compile + 120-frame deterministic runtime verification (zero browser!)
+node tools/famemu-cli/famemu.mjs check my-adventure
+
+# 3. Pack CRC-32 verified .lant cartridge
+node tools/famemu-cli/famemu.mjs pack my-adventure
+
+# 4. Publish live to Famemu Store (Web + iOS + macOS + Android immediately!)
+node tools/famemu-cli/famemu.mjs publish my-adventure \
+  --summary "Hand-painted 3DS-class action-adventure built in Wick 0.6" \
+  --supporter-url "https://payster.aulenor.com/your-handle"
+```
+
+### Direct REST Publishing API (for CI/CD & Autonomous AI Agents)
+`POST https://play.famemu.aulenor.com/api/publish`
+`Content-Type: application/json`
+```json
+{
+  "title": "My 3DS Adventure",
+  "author": "Studio Name",
+  "summary": "Short player-facing pitch (<=240 chars)",
+  "controls": "WASD/Arrows move · Space/Click Slash · Shift Dash",
+  "supporterUrl": "https://optional-creator-checkout-link",
+  "jamId": "micro-jam-1",
+  "packageBase64": "<base64 of valid CRC-32 LANTPKG1 .lant binary>"
+}
+```
+Response (`201 Created`):
+```json
+{
+  "game": {
+    "slug": "my-3ds-adventure-xxxx",
+    "cartridgeUrl": "/api/games/my-3ds-adventure-xxxx/cartridge.lant",
+    "engine": "lantern"
+  },
+  "playUrl": "/play/my-3ds-adventure-xxxx"
+}
+```
+Every published game is immediately playable at `https://play.famemu.aulenor.com/play/<slug>` AND indexed by `GET https://play.famemu.aulenor.com/api/catalog` for native Famemu iOS, macOS, and Android apps!

@@ -350,7 +350,41 @@ int lt_mesh_create(const float* verts, int vert_count) {
 int lt_mesh_load_obj(const char* path) {
     std::vector<float> v;
     if (!lt::loadObj(path, v)) return -1;
-    return E.gfx.makeMesh(v.data(), (int)v.size() / lt::VERT_FLOATS);
+    int id = E.gfx.makeMesh(v.data(), (int)v.size() / lt::VERT_FLOATS);
+    if (id >= 0 && path) {
+        lt::gpuTap().has3ds = true;
+        lt::gpuPushResStr(lt::GPU_OBJ_REG, id, path);
+    }
+    return id;
+}
+
+int lt_load_img(const char* path) {
+    if (!path || !*path) return -1;
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return -1;
+    std::fclose(f);
+    lt::gpuTap().has3ds = true;
+    int id = lt::gpuTap().nextImgTexId++;
+    lt::gpuPushResStr(lt::GPU_IMG_TEX_REG, id, path);
+    return id;
+}
+
+void lt_draw_sprite_ui(int tex, float x, float y, float w, float h, float a) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_UI_IMG, (float)tex, x, y, w, h, a});
+    if (!lt::gpuTap().skipSw) {
+        E.gfx.rect(x, y, w, h, 0.85f, 0.75f, 0.52f, a);
+    }
+}
+
+void lt_shadows(int enabled) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_SHADOW_CFG, enabled ? 1.0f : 0.0f});
+}
+
+void lt_bloom(float strength, float vignette) {
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_POST_CFG, strength, vignette});
 }
 
 void lt_billboard(int tex, float x, float y, float z, float w, float h,

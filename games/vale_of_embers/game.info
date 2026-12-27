@@ -1,6 +1,6 @@
-id=com.aulenor.vale-of-embers
-title=Vale of Embers
-version=1.0.0
-author=Aulenor / Famemu
+id=com.aulenor.vale_of_embers
+title=Vale of Embers 3.0
+version=3.0.0
+author=Aulenor / Lantern
 entry=main.wick
-engine=0.9
+engine=1.1
