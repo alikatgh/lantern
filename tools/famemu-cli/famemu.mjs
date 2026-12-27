@@ -512,9 +512,12 @@ Commands:
       jamId: typeof flags.jam === 'string' ? flags.jam : '',
       packageBase64: Buffer.from(proj.lantBytes).toString('base64'),
     };
+    const apiKey = String(flags.key || process.env.FAMEMU_API_KEY || '').trim();
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
     const res = await fetch(`${storeUrl}/api/publish`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
     const body = await res.json().catch(() => ({}));
@@ -522,6 +525,7 @@ Commands:
       throw new Error(`Publish failed (${res.status}): ${body.error || JSON.stringify(body)}`);
     }
     console.log(`PUBLISHED TO FAMEMU STORE (Web + iOS + macOS + Android)!`);
+    console.log(`  Store Page:    ${storeUrl}${body.storeUrl || '/game/' + body.game?.slug}`);
     console.log(`  Play URL:      ${storeUrl}${body.playUrl}`);
     console.log(`  Cartridge URL: ${storeUrl}${body.game?.cartridgeUrl || ''}`);
     console.log(`  Slug:          ${body.game?.slug}`);
