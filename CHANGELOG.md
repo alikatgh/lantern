@@ -6,6 +6,13 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 1.3.2 Cast-Wide Character Polish (Expressions, Articulated Knights, Distinct NPCs & Unique Boss Crowns)
+
+- **Main Character (Iri) Expressions, Combat Footwork & Ease-Out Roll (`char-rig.js`)**: Added dynamic eye expressions (battle focus squint on slash, hit wince on damage flash, dash alert), ease-out-cubic tucked somersault roll with scarf spiral whip and landing cushion, distinct 3-hit combo stance lunges, and contralateral arm swing fix in legacy `buildDrawList`.
+- **Distinct Crafted Village NPCs (`char-rig.js`, `world_ext.wick`)**: Equipped Bram (merchant cap + leather traveler pack + welcoming gesture), Orin (scorched smithing apron + rhythmic forged hammer), and Elder Maren (midnight-azure sage hood + glowing sapphire Ember Staff) with unarmed forearms and smooth approach-turning toward Iri.
+- **Articulated Shrine Sentinel Knights & Hopping Slimes (`char-rig.js`, `main.wick`, `engine.cpp`)**: Built a multi-part articulated Knight rig (`kind 40` Sentinel / `kind 41` Azure Cinder Trial Knight) with marching greaves, tower kite shield, and halberd telegraph/thrust/guard-break poses driven by Motion Core actors; upgraded Slimes to volume-preserving squash-and-stretch parabolic hops, trembling pancake windups, and stretched charge lunges.
+- **Unique Dungeon Boss Silhouettes & Kora Keeper Polish (`char-rig.js`, `dungeons_full.wick`, `kora-night/main.wick`)**: Added distinct crown/fin/halo/prism/frost/eclipse silhouettes for all 6 dungeon bosses (`30..35`), moved `a_dboss` stepping into fixed-dt `update_dungeon` with hit/counter recoil impulses, and upgraded the Kora Night Keeper's boots and swaying brass lantern.
+
 ### Lantern 1.3.1 Nintendo-Style 3D Locomotion Overhaul & Headless WASI Speedup
 
 - **Nintendo-Style Distance-Driven Gait Solver (`src/motion.hpp`, `char-rig.js`, `src/engine.cpp`)**: Replaced the single-foot IK stepper with a continuous world-displacement 6-knot asymmetric gait curve (Contact → Down → Mid-Stance → Push-Off → High-Tuck Passing → Reach) blended across Link-style staggered idle, walk, and heroic sprint, with exact closed-form boot outsole grounding, double-frequency spring bounce, hip-vs-shoulder S-curve counter-rotation, horizon-stabilized gaze, smooth turn banking, stop-skid braking crouch + turf dust puffs, and outward sword / braced-shield contralateral arm carriage.

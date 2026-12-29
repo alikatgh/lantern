@@ -103,6 +103,11 @@ let a_npc_bram = lt.actor_create(0, 1.06)
 let a_npc_orin = lt.actor_create(0, 1.14)
 let a_npc_maren = lt.actor_create(0, 0.98)
 let a_title = lt.actor_create(0, 1.12)
+let a_trial = lt.actor_create(0, 1.08)
+let a_knights: list<num> = [
+  lt.actor_create(0, 1.04), lt.actor_create(0, 1.04), lt.actor_create(0, 1.04),
+  lt.actor_create(0, 1.04), lt.actor_create(0, 1.04), lt.actor_create(0, 1.04)
+]
 lt.actor_spring(a_title, lt.SPRING_CLOTH, 3.0, 0.42, 0.90)
 lt.actor_spring(a_title, lt.SPRING_HEAD, 5.8, 0.76, 0.65)
 
@@ -956,6 +961,9 @@ fn do_sword_hit() {
         impact_gain = max(impact_gain, 0.56 + slash_combo * 0.025)
         lt.rumble(0.35, 0.2, 80)
         lt.actor_impulse(a_hero, -sin(slash_dir) * 1.4, -0.18, -cos(slash_dir) * 1.4, hitstop_t * 0.65)
+        if e.kind == 1 {
+          lt.actor_impulse(a_knights[i % 6], (dx / dl) * 2.6, -0.35, (dz / dl) * 2.6, 0.04)
+        }
         spawn_sparks(e.x, ground_y(e.x, e.z) + 0.7, e.z, 0.98, 0.78, 0.32, 9)
         if e.hp <= 0 {
           e.alive = false
@@ -1102,12 +1110,22 @@ fn update_trial(dt: num) {
     trial_seen = true
     show_notice("OPTIONAL EAST TRIAL: STRIKE THE BLUE-RING KNIGHT", 3.8)
   }
-  if not trial_started { return }
+  if not trial_started {
+    let t_gy0 = ground_y(trial_x, trial_z)
+    let t_face0 = atan2(px - trial_x, pz - trial_z)
+    lt.actor_ground(a_trial, t_gy0, 0.0, 0.0)
+    lt.actor_look(a_trial, px, py + 1.25, pz, 0.92)
+    lt.actor_step(a_trial, dt, trial_x, t_gy0, trial_z, t_face0, 0.0, 0.0, 0.0, 0)
+    return
+  }
   if near_trial > 6.5 {
     trial_started = false
     trial_state = 0
     trial_x = 3.3
     trial_z = -4.5
+    let t_gy1 = ground_y(trial_x, trial_z)
+    lt.actor_ground(a_trial, t_gy1, 0.0, 0.0)
+    lt.actor_step(a_trial, dt, trial_x, t_gy1, trial_z, atan2(px - trial_x, pz - trial_z), 0.0, 0.0, 0.0, 0)
     return
   }
   trial_timer -= dt
@@ -1143,6 +1161,7 @@ fn update_trial(dt: num) {
         stamina = min(1, stamina + 0.35)
         lt.play(s_counter, 0.66, 0)
         lt.rumble(0.35, 0.25, 95)
+        lt.actor_impulse(a_trial, -trial_dx * 3.0, -0.5, -trial_dz * 3.0, 0.05)
         spawn_sparks(trial_x, ground_y(trial_x, trial_z) + 0.6, trial_z, 0.2, 0.9, 1, 12)
         show_notice("GUARD BROKEN! TURN AND SLASH THE BLUE KNIGHT", 2.6)
       } else {
@@ -1158,6 +1177,15 @@ fn update_trial(dt: num) {
     trial_state = 0
     trial_countered = false
   }
+  let t_gy = ground_y(trial_x, trial_z)
+  let t_face = atan2(px - trial_x, pz - trial_z)
+  if trial_state == 1 or trial_state == 2 { t_face = atan2(trial_dx, trial_dz) }
+  let t_spd = 0.0
+  if trial_state == 2 { t_spd = 1.1 }
+  elif trial_state == 0 and dist(trial_x, trial_z, 3.3, -4.5) > 0.25 { t_spd = 0.55 }
+  lt.actor_ground(a_trial, t_gy, 0.0, 0.0)
+  lt.actor_look(a_trial, px, py + 1.25, pz, 0.92)
+  lt.actor_step(a_trial, dt, trial_x, t_gy, trial_z, t_face, t_spd, 0.0, 0.0, 0)
 }
 
 // Called by draw_world: the encounter explains itself with a blue invitation,
@@ -1177,11 +1205,10 @@ fn draw_encounter() {
   }
   if trial_complete { return }
   let ty = ground_y(trial_x, trial_z)
-  let face = atan2(px - trial_x, pz - trial_z)
-  let glow = 0.12
-  if trial_state == 3 and trial_countered { glow = 0.75 }
-  lt.shadow(trial_x, ty + 0.03, trial_z, 0.8, 0.42)
-  lt.draw_fx(p_knight, trial_x, ty, trial_z, 0, face, 0, 1.08, 1.08, 1.08, 0.55, 0.82, 1, -1, 0.32, 0, glow)
+  let glow = 0.0
+  if trial_state == 3 and trial_countered { glow = 0.72 }
+  lt.shadow(trial_x, ty + 0.03, trial_z, 0.84, 0.44)
+  lt.actor_draw(a_trial, 41, trial_state, glow)
   if trial_state == 1 or trial_state == 2 {
     for i in 1..6 {
       lt.arc3d(trial_x + trial_dx * i * 0.62, ty + 0.1, trial_z + trial_dz * i * 0.62, 0.22, 0.34, 0, tau, 1, 0.55, 0.1, 0.75)
@@ -1624,6 +1651,17 @@ fn update(dt: num) {
     if lt.phys_resolve(e.x, e.z, 0.50) {
       e.x = lt.phys_x()
       e.z = lt.phys_z()
+    }
+    if e.kind == 1 {
+      let k_gy = ground_y(e.x, e.z)
+      let k_face = atan2(px - e.x, pz - e.z)
+      if e.state == 1 or e.state == 2 { k_face = atan2(e.ax, e.az) }
+      let k_spd = 0.35
+      if e.state == 1 or e.state == 3 { k_spd = 0.0 }
+      elif e.state == 2 { k_spd = 1.15 }
+      lt.actor_ground(a_knights[i % 6], k_gy, 0.0, 0.0)
+      lt.actor_look(a_knights[i % 6], px, py + 1.25, pz, 0.90)
+      lt.actor_step(a_knights[i % 6], dt, e.x, k_gy, e.z, k_face, k_spd, 0.0, 0.0, 0)
     }
 
   }
@@ -2260,18 +2298,40 @@ fn draw_world() {
     if e.kind == 1 { er = 1.0  eg = 1.0  eb = 1.0 }
     if e.hurt > 0 { er = 1.0  eg = 0.96  eb = 0.96  glw = 0.65 }
     if e.kind == 0 {
-      let sq = 0.82 + abs(sin(e.phase)) * 0.22
-      if e.state == 1 { sq = 0.56 }
-      elif e.state == 2 { sq = 1.13 }
-      elif e.state == 3 { sq = 0.67 }
-      lt.draw_fx(p_slime, e.x, ey, e.z, 0, eyaw, 0, 1.08, sq, 1.08, er, eg, eb, -1, 0.30, 0, glw)
+      // Nintendo Chu volume-preserving squash-and-stretch + parabolic hop arc!
+      let hop_w = max(0.0, sin(e.phase * 4.4))
+      let hop_y = hop_w * 0.32
+      let sy = 0.82 + hop_w * 0.34
+      let sx = 1.08 / sqrt(sy)
+      let sz = sx
+      let pitch = 0.0
+      let jx = 0.0
+      if e.state == 1 {
+        // Deep trembling pancake anticipation crouch before lunge!
+        hop_y = 0.0
+        sy = 0.54
+        sx = 1.46
+        sz = 1.46
+        jx = sin(t * 48.0 + i) * 0.055
+      } elif e.state == 2 {
+        // Aerodynamic stretched lunge skimming across the turf!
+        hop_y = 0.16
+        sy = 0.78
+        sx = 0.88
+        sz = 1.48
+        pitch = 0.24
+      } elif e.state == 3 {
+        // Dizzy wobbly stun squish!
+        hop_y = 0.0
+        sy = 0.66 + sin(t * 16.0 + i) * 0.07
+        sx = 1.08 / sqrt(sy)
+        sz = sx
+      }
+      lt.draw_fx(p_slime, e.x + jx, ey + hop_y, e.z, pitch, eyaw, 0, sx, sy, sz, er, eg, eb, -1, 0.30, 0, glw)
     } else {
-      let tilt = 0.0
-      if e.state == 1 { tilt = -0.22 }
-      elif e.state == 2 { tilt = 0.42 }
-      elif e.state == 3 { tilt = 0.13 }
-      let bob = abs(sin(e.phase * 5)) * 0.055
-      lt.draw_fx(p_knight, e.x, ey + bob, e.z, tilt, eyaw, 0, 1.02, 1.02, 1.02, er, eg, eb, -1, 0.32, 0, glw)
+      let kflash = 0.0
+      if e.hurt > 0 { kflash = 0.9 }
+      lt.actor_draw(a_knights[i % 6], 40, e.state, kflash)
     }
   }
 

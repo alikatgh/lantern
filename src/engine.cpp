@@ -584,6 +584,27 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
                 partM(E.swCube, lt::mul(arm, trs(0, -0.58f, 0.18f, 0, 0, 0, 0.76f, 1.12f, 0.84f)), .38f, .29f, .52f);
                 partM(E.swCube, lt::mul(arm, trs(0, -1.04f, 0.34f, 0, 0, 0, 0.82f, 0.34f, 0.62f)), .96f, .46f, .16f);
             }
+        } else if (kind == 40 || kind == 41) {
+            // Articulated Shrine Sentinel Knight (40) & Azure Cinder Trial Knight (41)
+            const float kr = (kind == 41) ? 0.34f : 0.48f, kg = (kind == 41) ? 0.72f : 0.54f, kb2 = (kind == 41) ? 0.96f : 0.64f;
+            const int aiState = equipment & 3;
+            const auto pelvis = lt::mul(root, trs(pShiftX / std::max(0.5f, sc), 0.665f, 0, 0, pYaw, 0, 1, 1, 1));
+            for (int li = 0; li < 2; ++li) {
+                const float side = li == 0 ? -1.f : 1.f;
+                const auto hip = lt::mul(pelvis, trs(side * 0.16f, 0.0f, 0, f[li == 0 ? 20 : 24], 0, side * 0.03f, 1, 1, 1));
+                partM(E.swCyl, lt::mul(hip, trs(0, -0.15f, 0, 0, 0, 0, 0.21f, 0.30f, 0.21f)), kr * 0.8f, kg * 0.8f, kb2 * 0.8f);
+                const auto knee = lt::mul(hip, trs(0, -0.295f, 0, f[li == 0 ? 22 : 26], 0, 0, 1, 1, 1));
+                partM(E.swCyl, lt::mul(knee, trs(0, -0.18f, 0.02f, 0, 0, 0, 0.22f, 0.34f, 0.24f)), kr, kg, kb2);
+            }
+            const float sp = tPitch + (aiState == 1 ? -0.24f : aiState == 2 ? 0.36f : aiState == 3 ? 0.18f : 0.0f);
+            const auto torso = lt::mul(pelvis, trs(0, 0.02f, 0, sp, tYaw - pYaw * 0.45f, tRoll, 1, 1, 1));
+            partM(E.swCyl, lt::mul(torso, trs(0, 0.28f, 0, 0, 0, 0, 0.66f, 0.56f, 0.52f)), kr, kg, kb2);
+            partM(E.swSphere, lt::mul(torso, trs(0, 0.78f, 0, 0, 0, 0, 0.52f, 0.52f, 0.52f)), kr * 1.1f, kg * 1.1f, kb2 * 1.1f);
+            partM(E.swCube, lt::mul(torso, trs(0, 0.74f, 0.24f, 0, 0, 0, 0.30f, 0.09f, 0.06f)), 1.0f, 0.72f, 0.18f);
+            partM(E.swCube, lt::mul(torso, trs(-0.40f, 0.24f, aiState == 3 ? -0.05f : 0.22f, 0, aiState == 3 ? -0.8f : 0.2f, 0, 0.10f, 0.74f, 0.52f)), kr * 0.7f, kg * 0.7f, kb2 * 0.7f);
+            const float lPitch = (aiState == 1) ? -1.15f : (aiState == 2) ? 0.36f : (aiState == 3) ? 0.55f : -0.15f;
+            const auto rArm = lt::mul(torso, trs(0.40f, 0.40f, 0.04f, lPitch, 0.12f, 0.20f, 1, 1, 1));
+            partM(E.swCyl, lt::mul(rArm, trs(0, -0.12f, 0.52f, 1.5708f, 0, 0, 0.07f, 1.65f, 0.07f)), 0.76f, 0.82f, 0.90f);
         } else {
             const auto pelvis = lt::mul(root, trs(pShiftX / std::max(0.5f, sc), 0.665f, 0, 0, pYaw, 0, 1, 1, 1));
             // Nintendo 6-knot asymmetric gait legs with rounded thighs/boots & ankle pitch

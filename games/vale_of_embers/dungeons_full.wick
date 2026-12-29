@@ -137,6 +137,7 @@ fn damage_dungeon_boss(dmg: num) {
   hitstop_t = 0.05
   shake = max(shake, 0.22)
   lt.play(s_hit_plate, 0.68, 0)
+  lt.actor_impulse(a_dboss, sin(yaw) * 3.0, -0.45, cos(yaw) * 3.0, 0.045)
   spawn_sparks(d_boss_x, 1.3, d_boss_z, 1.0, 0.65, 0.22, 12)
   // Hollow Sovereign 3-phase transition!
   if idx == 6 {
@@ -204,7 +205,13 @@ fn on_dungeon_sword_hit(sx: num, sz: num, reach: num, dmg: num) {
 fn update_dungeon(dt: num, z: num) {
   let idx = z - 9
   if idx < 0 or idx > 6 { return }
-  if not (d_sw_a[idx] and d_sw_b[idx]) or not d_boss_alive[idx] { return }
+  if not d_boss_alive[idx] { return }
+  if not (d_sw_a[idx] and d_sw_b[idx]) {
+    lt.actor_ground(a_dboss, 0, 0, 0)
+    lt.actor_look(a_dboss, px, py + 1.3, pz, 0.95)
+    lt.actor_step(a_dboss, dt, d_boss_x, 0.85, d_boss_z, atan2(px - d_boss_x, pz - d_boss_z), 0.0, 0.0, 0, 0)
+    return
+  }
   if d_boss_hurt > 0 { d_boss_hurt = max(0, d_boss_hurt - dt) }
   d_boss_timer -= dt
 
@@ -218,6 +225,7 @@ fn update_dungeon(dt: num, z: num) {
         d_boss_timer = 2.6
         dodge_flash = 0.25
         lt.play(s_counter, 0.70, 0)
+        lt.actor_impulse(a_dboss, (d_boss_x - px) * 0.9, -0.8, (d_boss_z - pz) * 0.9, 0.05)
         show_notice("COUNTERED! Strike " + dungeon_boss_name(idx) + " now!", 1.8)
       } else {
         hurt_hero(1 + floor(idx / 3), (px - d_boss_x) / max(0.1, dp), (pz - d_boss_z) / max(0.1, dp))
@@ -260,6 +268,14 @@ fn update_dungeon(dt: num, z: num) {
       d_boss_timer = 1.9
     }
   }
+  let by = 0.85
+  if d_boss_state == 1 { by = 1.85 }
+  elif d_boss_state == 3 { by = 0.45 }
+  let swp = 0.0
+  if d_boss_state == 2 { swp = clamp(1.0 - d_boss_timer / 1.15, 0.05, 1.0) }
+  lt.actor_ground(a_dboss, 0, 0, 0)
+  lt.actor_look(a_dboss, px, py + 1.3, pz, 1.0)
+  lt.actor_step(a_dboss, dt, d_boss_x, by, d_boss_z, atan2(px - d_boss_x, pz - d_boss_z), 0.6, swp, 0, 0)
 }
 
 fn draw_dungeon_world(z: num) {
@@ -305,15 +321,7 @@ fn draw_dungeon_world(z: num) {
 
   // Unique Articulated Dungeon Boss!
   if d_boss_alive[idx] {
-    let by = 0.85
-    if d_boss_state == 1 { by = 1.85 }
-    elif d_boss_state == 3 { by = 0.45 }
     lt.shadow(d_boss_x, 0.05, d_boss_z, 1.8, 0.52)
-    let swp = 0.0
-    if d_boss_state == 2 { swp = 0.5 }
-    lt.actor_ground(a_dboss, 0, 0, 0)
-    lt.actor_look(a_dboss, px, py + 1.3, pz, 1.0)
-    lt.actor_step(a_dboss, 1.0 / 60.0, d_boss_x, by, d_boss_z, atan2(px - d_boss_x, pz - d_boss_z), 0.6, swp, 0, 0)
     lt.actor_draw(a_dboss, dungeon_boss_rig(idx), 0, d_boss_hurt * 2.5)
     if d_wave_on {
       lt.arc3d(d_boss_x, 0.22, d_boss_z, max(0.1, d_wave_r - 0.55), d_wave_r, 0, tau, 1.0, 0.62, 0.18, 0.88)

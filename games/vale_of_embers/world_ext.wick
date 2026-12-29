@@ -16,6 +16,9 @@ let shards: list<HeartShard> = []
 let weathervanes = [true, false, false, false, false, false]       // Highvale & Undervale fast-travel points
 let shop_cursor = 0
 let shop_open = false
+let bram_yaw = 0.25
+let orin_yaw = -0.25
+let maren_yaw = 0.0
 
 fn init_campaign_collectibles() {
   let w_empty: list<Wisp> = []
@@ -246,6 +249,31 @@ fn update_extended_world(dt: num) {
     }
   }
 
+  if zone == 3 {
+    // Smoothly turn Hearthhaven NPCs toward Iri as she approaches & step Motion Core at fixed dt!
+    let b_tgt = 0.25
+    if dist(px, pz, -4.6, -1.45) < 5.6 { b_tgt = atan2(px + 4.6, pz + 1.45) }
+    bram_yaw = damp_angle(bram_yaw, b_tgt, 0.14, dt)
+    lt.actor_ground(a_npc_bram, 0, 0, 0)
+    lt.actor_look(a_npc_bram, px, py + 1.35, pz, 0.94)
+    lt.actor_step(a_npc_bram, dt, -4.6, 0, -1.45, bram_yaw, 0, 0, 0, 0)
+
+    let o_tgt = -0.25
+    if dist(px, pz, 4.8, -1.45) < 5.6 { o_tgt = atan2(px - 4.8, pz + 1.45) }
+    orin_yaw = damp_angle(orin_yaw, o_tgt, 0.14, dt)
+    let hammer_sw = (t * 0.85) % 1.0
+    lt.actor_ground(a_npc_orin, 0, 0, 0)
+    lt.actor_look(a_npc_orin, px, py + 1.35, pz, 0.88)
+    lt.actor_step(a_npc_orin, dt, 4.8, 0, -1.45, orin_yaw, 0, hammer_sw, 0, 0)
+
+    let m_tgt = 0.0
+    if dist(px, pz, 0.0, -5.6) < 6.4 { m_tgt = atan2(px, pz + 5.6) }
+    maren_yaw = damp_angle(maren_yaw, m_tgt, 0.16, dt)
+    lt.actor_ground(a_npc_maren, 0, 0, 0)
+    lt.actor_look(a_npc_maren, px, py + 1.35, pz, 0.96)
+    lt.actor_step(a_npc_maren, dt, 0.0, 0, -5.6, maren_yaw, 0, 0, 0, 0)
+  }
+
   if zone >= 9 and zone <= 15 { update_dungeon(dt, zone) }
   elif zone == 16 { update_mode_arena(dt) }
 }
@@ -268,20 +296,12 @@ fn draw_extended_world() {
     lt.draw_fx(p_brazier, 0, 0, 0, 0, 0, 0, 1.4, 1.2, 1.4, 1.0, 0.84, 0.42, -1, 0.25, 0, 0.35)
     lt.draw_fx(p_arch, 0, 0, 6.8, 0, 0, 0, 1.15, 1.15, 1.15, 0.72, 0.56, 1.0, -1, 0.28, 0, 0.35)
     lt.arc3d(0, 0.18, 6.2, 0.9, 1.2, t * 2, t * 2 + 5.2, 0.45, 0.88, 1.0, 0.8)
-    // Village NPCs (Bram, Orin, Elder Maren) — Lantern 1.3 Gaze & Spring Motion Core!
-    lt.actor_ground(a_npc_bram, 0, 0, 0)
-    lt.actor_look(a_npc_bram, px, py + 1.35, pz, 0.92)
-    lt.actor_step(a_npc_bram, 1.0 / 60.0, -4.6, 0, -2.0, 0.25, 0, 0, 0, 0)
+    // Village NPCs (Bram Shopkeeper, Orin Blacksmith, Elder Maren) — distinct crafted gear + Motion Core gaze!
+    lt.shadow(-4.6, 0.03, -1.45, 0.72, 0.40)
     lt.actor_draw(a_npc_bram, 20, 0, 0)
-
-    lt.actor_ground(a_npc_orin, 0, 0, 0)
-    lt.actor_look(a_npc_orin, px, py + 1.35, pz, 0.85)
-    lt.actor_step(a_npc_orin, 1.0 / 60.0, 4.8, 0, -2.0, -0.25, 0, sin(t * 2) * 0.4 + 0.4, 0, 0)
+    lt.shadow( 4.8, 0.03, -1.45, 0.78, 0.42)
     lt.actor_draw(a_npc_orin, 21, 0, 0)
-
-    lt.actor_ground(a_npc_maren, 0, 0, 0)
-    lt.actor_look(a_npc_maren, px, py + 1.35, pz, 0.96)
-    lt.actor_step(a_npc_maren, 1.0 / 60.0, 0.0, 0, -5.6, 0.0, 0, 0, 0, 0)
+    lt.shadow( 0.0, 0.03, -5.6, 0.68, 0.40)
     lt.actor_draw(a_npc_maren, 22, 0, 0)
     // Trees framing plaza
     lt.draw_fx(p_oak, -7.2, 0, 4.8, 0, 0.5, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)
