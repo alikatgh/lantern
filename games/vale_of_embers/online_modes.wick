@@ -186,7 +186,7 @@ fn draw_mode_arena_world() {
   lt.sky(br * 0.25, bg * 0.28, bb * 0.36, br * 0.55, bg * 0.58, bb * 0.68)
   lt.hemi_light(0.38, 0.85, 0.34, 1.0, 0.96, 0.88, br * 0.4, bg * 0.4, bb * 0.5)
   lt.toon(3, 0.38, 0.30)
-  lt.fog(22, 52, br * 0.28, bg * 0.30, bb * 0.38)
+  lens_fog(22, 52, br * 0.28, bg * 0.30, bb * 0.38)
   lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, br, bg, bb, btex, 0.14, 0, 0)
 
   if len(mode_grid) >= 192 {

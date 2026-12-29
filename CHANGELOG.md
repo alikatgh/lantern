@@ -6,6 +6,11 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Vale of Embers 5.0.1 · Camera and Ember Atlas
+
+- Use the wheel over the Play canvas or +/− to travel from close inspection to a live room overview. Press 0 to restore the encounter camera.
+- Track 16 campaign discoveries separately from the current camera distance. The map opens at full pullback. Fix tracking outside the Guardian room and keep pointer aim relative to Iri in the wide view.
+
 ### Vale of Embers 5.0: The Two Hearths — Full 3DS Campaign, Online Bridge & Mode Pack Support
 
 - Expand `games/vale_of_embers` into a modular multi-file Wick 0.7 campaign (`main.wick`, `mode_data.wick`, `mode_hooks.wick`, `tools_weave.wick`, `world_ext.wick`, `dungeons_full.wick`, `online_modes.wick`, `782 KB` `.lant`) while retaining 100% backwards-compatibility with `tests/vale_ember_relay_test.mjs`.

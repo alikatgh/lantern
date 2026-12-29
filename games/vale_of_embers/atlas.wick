@@ -1,0 +1,106 @@
+// Discovered places, independent of campaign resets and other save formats.
+let atlas_mask = num(lt.load_save("vale_atlas_v1") ?? "") ?? 0
+if not (atlas_mask >= 0 and atlas_mask <= 65535 and floor(atlas_mask) == atlas_mask) {
+  atlas_mask = 0
+}
+let atlas_current = -1
+let atlas_bits = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
+let atlas_x = [73, 73, 73, 48, 48, 85, 20, 48, 65, 48, 85, 20, 20, 89, 24, 65]
+let atlas_y = [98, 83, 70, 98, 83, 116, 98, 116, 141, 70, 130, 83, 141, 141, 116, 127]
+let atlas_code = ["EV", "SS", "OS", "HV", "WW", "SC", "SM", "FR", "AU", "HR", "BK", "TC", "GS", "CA", "FD", "OC"]
+let atlas_name = ["Emerald", "Sunken", "Obsidian", "Hearthhaven", "Whispering", "Sunsteppe", "Sapphire", "Frostspire", "Ashen", "Hollow Root", "Brimstone", "Tideglass", "Glasswind", "Cinder", "Frostvault", "Obsidian"]
+let atlas_place = ["Vale", "Shrine", "Sanctum", "Village", "Weald", "Crags", "Marsh", "Ridge", "Undervale", "Sanctum", "Kiln", "Cistern", "Spire", "Archive", "Depths", "Citadel"]
+
+fn atlas_seen(z: num): bool {
+  return floor(atlas_mask / atlas_bits[z]) % 2 == 1
+}
+
+fn atlas_visit(z: num) {
+  atlas_current = z
+  if not (z >= 0 and z <= 15 and floor(z) == z) { return }
+  if atlas_seen(z) { return }
+  atlas_mask += atlas_bits[z]
+  lt.save("vale_atlas_v1", str(atlas_mask))
+}
+
+// Axis-aligned trails keep the tiny schematic crisp at handheld size.
+fn atlas_trail(a: num, b: num) {
+  if not atlas_seen(a) and not atlas_seen(b) { return }
+  let bright = atlas_seen(a) and atlas_seen(b)
+  let r = 0.23
+  let g = 0.28
+  let blue = 0.40
+  if bright { r = 0.30 g = 0.58 blue = 0.66 }
+  let ax = atlas_x[a]
+  let ay = atlas_y[a]
+  let bx = atlas_x[b]
+  let by = atlas_y[b]
+  // The Emerald Vale / Sunsteppe bridge bends east before turning south.
+  if ax != bx and ay != by {
+    lt.rect(min(ax, bx), ay, abs(bx - ax) + 1, 1, r, g, blue, 0.90)
+    lt.rect(bx, min(ay, by), 1, abs(by - ay) + 1, r, g, blue, 0.90)
+  } else {
+    lt.rect(min(ax, bx), min(ay, by), max(1, abs(bx - ax)), max(1, abs(by - ay)), r, g, blue, 0.90)
+  }
+}
+
+fn draw_atlas() {
+  if not (atlas_current >= 0 and atlas_current <= 15 and floor(atlas_current) == atlas_current) { return }
+  // Entire panel stays inside x=6..101, y=40..173, above the heart row.
+  lt.rect(6, 40, 95, 133, 0.21, 0.25, 0.39, 0.96)
+  lt.rect(7, 41, 93, 131, 0.035, 0.045, 0.10, 0.97)
+  lt.rect(13, 41, 31, 1, 1.0, 0.74, 0.34, 0.90)
+  lt.caption("EMBER ATLAS", 53.5, 45, 83, 9, 1.0, 0.83, 0.52, 1)
+  let count = 0
+  for z in 0..16 { if atlas_seen(z) { count += 1 } }
+  lt.caption(str(count) + " / 16 discovered", 53.5, 56, 83, 6.3, 0.61, 0.71, 0.84, 1)
+  lt.rect(12, 64, 83, 1, 0.20, 0.25, 0.39, 0.8)
+
+  // Canonical gates: main.wick 0-1-2; world_ext.wick all solid trails.
+  atlas_trail(0, 1)
+  atlas_trail(1, 2)
+  atlas_trail(0, 3)
+  atlas_trail(3, 4)
+  atlas_trail(4, 9)
+  atlas_trail(0, 5)
+  atlas_trail(5, 10)
+  atlas_trail(3, 6)
+  atlas_trail(6, 11)
+  atlas_trail(3, 7)
+  atlas_trail(7, 14)
+  atlas_trail(8, 12)
+  atlas_trail(8, 13)
+  atlas_trail(8, 15)
+
+  // One real rift (tools_weave.wick 3 <-> 8), dashed to distinguish realms.
+  // Other tool/fast-travel routes are deliberately omitted from this schematic.
+  if atlas_seen(3) or atlas_seen(8) {
+    for i in 0..13 {
+      lt.rect(57, 102 + i * 3, 1, 1.5, 0.63, 0.54, 0.79, 0.75)
+    }
+    lt.rect(49, 101, 4, 1, 0.63, 0.54, 0.79, 0.75)
+    lt.rect(54, 101, 4, 1, 0.63, 0.54, 0.79, 0.75)
+    lt.rect(57, 140, 3, 1, 0.63, 0.54, 0.79, 0.75)
+    lt.rect(62, 140, 3, 1, 0.63, 0.54, 0.79, 0.75)
+  }
+
+  for z in 0..16 {
+    let x = atlas_x[z]
+    let y = atlas_y[z]
+    if z == atlas_current {
+      lt.rect(x - 8, y - 5, 16, 10, 1.0, 0.75, 0.34, 1)
+      lt.rect(x - 7, y - 4, 14, 8, 0.25, 0.16, 0.12, 1)
+      lt.caption(atlas_code[z], x, y - 3, 13, 5.8, 1.0, 0.90, 0.62, 1)
+    } elif atlas_seen(z) {
+      lt.rect(x - 7, y - 4, 14, 8, 0.24, 0.47, 0.59, 1)
+      lt.rect(x - 6, y - 3, 12, 6, 0.07, 0.14, 0.23, 1)
+      lt.caption(atlas_code[z], x, y - 3, 12, 5.8, 0.51, 0.87, 0.94, 1)
+    } else {
+      lt.rect(x - 1, y - 1, 3, 3, 0.23, 0.27, 0.39, 0.8)
+    }
+  }
+  lt.rect(12, 147, 83, 1, 0.20, 0.25, 0.39, 0.8)
+  lt.caption("YOU ARE HERE", 53.5, 150, 83, 5.5, 0.66, 0.72, 0.85, 1)
+  lt.caption(atlas_name[atlas_current], 53.5, 156, 85, 8, 1.0, 0.86, 0.57, 1)
+  lt.caption(atlas_place[atlas_current], 53.5, 165, 85, 7, 0.79, 0.86, 0.94, 1)
+}

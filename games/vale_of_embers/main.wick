@@ -349,6 +349,8 @@ fn draw_vale_lantern(lx: num, ly: num, lz: num, lit: bool, phase: num) {
   }
 }
 
+import "lens.wick"
+import "atlas.wick"
 import "dungeons_full.wick"
 import "tools_weave.wick"
 import "mode_hooks.wick"
@@ -1200,6 +1202,7 @@ fn update_boss(dt: num) {
 
 fn update(dt: num) {
   t += dt
+  step_lens(dt)
   let has_score = lt.score(score_slot())
   if mode == "title" {
     if lt.pressed("z") or lt.pressed("return") or lt.pressed("space") or lt.touch_pressed() {
@@ -1263,11 +1266,14 @@ fn update(dt: num) {
   if lt.key("up")    { iz -= 1 }
   if lt.key("down")  { iz += 1 }
   let ilen = sqrt(ix * ix + iz * iz)
+  let aim_weight = smoothstep(0, 0.45, lens_wide)
+  let pointer_x = lt.touch_x() - lerp(200, lens_hero_x, aim_weight)
+  let pointer_y = lt.touch_y() - lerp(120, lens_hero_y, aim_weight)
   if ilen <= 0.01 and lt.touch_down() {
-    let mdx = lt.touch_x() - 200.0
-    let mdy = lt.touch_y() - 120.0
+    let mdx = pointer_x
+    let mdy = pointer_y
     let mlen = sqrt(mdx * mdx + mdy * mdy)
-    if mlen > 22.0 {
+    if mlen > lerp(22, 5, aim_weight) {
       ix = mdx / mlen
       iz = mdy / mlen
       ilen = 1.0
@@ -1289,8 +1295,8 @@ fn update(dt: num) {
       cycle_tool(1)
       click_slash = false
     } else {
-      let cdx = lt.touch_x() - 200.0
-      let cdy = lt.touch_y() - 120.0
+      let cdx = pointer_x
+      let cdy = pointer_y
       if sqrt(cdx * cdx + cdy * cdy) > 10.0 {
         yaw = atan2(cdx, cdy)
       }
@@ -1600,7 +1606,7 @@ fn update(dt: num) {
     widen = 1.0 - smoothstep(-4, 0, pz)
     aim_x = clamp(aim_x, -6.2 + widen * 3, 6.2 - widen * 3)
     aim_z = max(-7.6, aim_z)
-  } else {
+  } elif zone == 2 {
     aim_x = lerp(px, boss_x, 0.43)
     aim_z = lerp(pz, boss_z, 0.43)
     widen = dist(px, pz, boss_x, boss_z)
@@ -1697,11 +1703,11 @@ fn draw_world() {
   if zone == 0 {
     // Zone 0: Emerald Vale (Warm Golden Sun + Cool Emerald Bounce + 4-Tex Splatting + Caustic River!)
     lt.sky(0.18, 0.52, 0.92, 0.92, 0.88, 0.68)
-    lt.fog(15, 30, 0.25, 0.62, 0.76)
+    lens_fog(15, 30, 0.25, 0.62, 0.76)
     lt.hemi_light(0.72, -1.0, 0.46, 1.32, 1.12, 0.81, 0.32, 0.43, 0.66)
     lt.toon(4, 0.19, 0.09)
     if mode != "title" {
-      lt.fog(22, 42, 0.42, 0.72, 0.53)
+      lens_fog(22, 42, 0.42, 0.72, 0.53)
       lt.hemi_light(0.64, -1.0, 0.42, 1.30, 1.20, 0.91, 0.43, 0.56, 0.48)
       lt.toon(5, 0.11, 0.055)
     }
@@ -1877,7 +1883,7 @@ fn draw_world() {
   } elif zone == 1 {
     // Zone 1: Sunken Shrine (Torch-lit carved temple dungeon with real flagstone textures!)
     lt.sky(0.06, 0.10, 0.20, 0.16, 0.22, 0.34)
-    lt.fog(18, 38, 0.09, 0.13, 0.22)
+    lens_fog(18, 38, 0.09, 0.13, 0.22)
     lt.hemi_light(-0.65, -1.0, 0.5, 0.38, 0.59, 0.91, 0.12, 0.18, 0.35)
     lt.toon(4, 0.26, 0.15)
     let flk = 7.4 + sin(t * 7) * 0.5
@@ -1967,7 +1973,7 @@ fn draw_world() {
   } elif zone == 2 {
     // Zone 2: Sanctum of the Armored Obsidian Guardian (Hand-painted volcanic floor + braziers + Horned Golem!)
     lt.sky(0.10, 0.04, 0.13, 0.44, 0.14, 0.12)
-    lt.fog(18, 38, 0.22, 0.09, 0.12)
+    lens_fog(18, 38, 0.22, 0.09, 0.12)
     lt.hemi_light(0.62, -1.0, -0.45, 0.76, 0.51, 0.63, 0.22, 0.15, 0.32)
     lt.toon(4, 0.26, 0.17)
     lt.point_light(0, boss_x, boss_y + 1.4, boss_z, 10.5, 1.0, 0.46, 0.18)
@@ -2280,6 +2286,12 @@ fn draw_hud() {
 }
 
 fn draw() {
+  // Publish only transitions. The host can leave scrolling to the browser in menus.
+  if lens_live != (mode == "play") {
+    lens_live = mode == "play"
+    if lens_live { lt.save("vale_lens_active", "1") }
+    else { lt.save("vale_lens_active", "0") }
+  }
   if mode == "title" {
     // Meet Iri by the bridge, looking back before the climb.
     let drift = sin(t * 0.35) * 0.32
@@ -2310,24 +2322,14 @@ fn draw() {
     return
   }
 
-  // Near-overhead 65-degree travelling lens: readable silhouettes, low
-  // perspective and a large hero, with bounded pullback for relay and arena.
-  let ex = cam_x + cam_kick_x + 0.06 * sin(slash_dir) * attack_kick
-  let ey = cam_y + cam_kick_y - 0.12 * attack_kick
-  if zone == 2 {
-    let lift = clamp(cam_zoom * 0.63, 1.4, 11) + boss_rise * 0.68
-    lt.camera_oblique(ex, ey + 9.0 + lift, cam_z + 4.9 + lift * 0.45, cam_x, 1.22 + boss_rise * 0.38, cam_z, 38, 3)
-  } elif zone == 1 {
-    lt.camera_oblique(ex, ey + 11.0 + cam_zoom * 3.2, cam_z + 5.0 + cam_zoom * 1.3, cam_x, 0.82, cam_z, 35, 3)
-  } elif zone >= 3 {
-    lt.camera_oblique(ex, ey + 11.2, cam_z + 5.1, cam_x, cam_y + 0.75, cam_z, 36, 3)
-  } else {
-    lt.camera_oblique(ex, ey + 10.8 + cam_zoom * 1.4, cam_z + 4.7 + cam_zoom * 0.65, cam_x, cam_y + 0.7, cam_z, 34, 2)
-  }
+  draw_lens()
   draw_world()
   draw_hero()
   if mode == "play" {
     draw_hud()
+    if not mode_active { atlas_visit(zone) }
+    if lens_wide >= 0.72 { draw_locator() }
+    if lens_wide >= 0.97 and not mode_active and zone < 16 and dialogue_t <= 0 { draw_atlas() }
     draw_extended_hud()
   }
 

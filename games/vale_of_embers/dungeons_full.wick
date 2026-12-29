@@ -278,7 +278,7 @@ fn draw_dungeon_world(z: num) {
   lt.sky(fr * 0.22, fg * 0.22, fb * 0.28, fr * 0.45, fg * 0.42, fb * 0.55)
   lt.hemi_light(0.3, 0.85, 0.35, 0.96, 0.92, 0.86, fr * 0.4, fg * 0.4, fb * 0.5)
   lt.toon(3, 0.40, 0.30)
-  lt.fog(20, 48, fr * 0.25, fg * 0.25, fb * 0.32)
+  lens_fog(20, 48, fr * 0.25, fg * 0.25, fb * 0.32)
   lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, fr, fg, fb, ftex, 0.14, 0, 0)
   if idx == 2 { lt.water(0, 0.03, 0, 20, 20, t) }
 

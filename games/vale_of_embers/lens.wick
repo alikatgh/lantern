@@ -1,0 +1,83 @@
+// Player lens. Negative values inspect Iri, positive values rise into a north-up plan.
+// Keep cam_zoom (the automatic encounter director) independent of this input.
+let lens = 0.0
+let lens_live = false
+let lens_wide = 0.0
+let lens_hero_x = 200.0
+let lens_hero_y = 120.0
+
+fn step_lens(dt: num) {
+  if mode != "play" { return }
+  let target = clamp(num(lt.load_save("vale_lens") ?? "0") ?? 0, -1, 1)
+  lens = damp(lens, target, 0.085, dt)
+  if abs(lens - target) < 0.001 { lens = target }
+  lens_wide = max(0, lens)
+}
+
+fn lens_fog(near_d: num, far_d: num, r: num, g: num, b: num) {
+  let extra = 29 * lens_wide * lens_wide
+  lt.fog(near_d + extra, far_d + extra, r, g, b)
+}
+
+fn draw_lens() {
+  let lift = 10.8 + cam_zoom * 1.4
+  let back = 4.7 + cam_zoom * 0.65
+  let look = cam_y + 0.7
+  let fov = 34.0
+  let skew = 2.0
+  if zone == 2 {
+    let rise = clamp(cam_zoom * 0.63, 1.4, 11) + boss_rise * 0.68
+    lift = 9 + rise
+    back = 4.9 + rise * 0.45
+    look = 1.22 + boss_rise * 0.38
+    fov = 38
+    skew = 3
+  } elif zone == 1 {
+    lift = 11 + cam_zoom * 3.2
+    back = 5 + cam_zoom * 1.3
+    look = 0.82
+    fov = 35
+    skew = 3
+  } elif zone >= 3 {
+    lift = 11.2
+    back = 5.1
+    look = cam_y + 0.75
+    fov = 36
+    skew = 3
+  }
+  let close = max(0, -lens)
+  let plan = smoothstep(0, 1, lens_wide)
+  let rise = lens_wide * lens_wide
+  let tx = lerp(lerp(cam_x, px, close), 0, plan)
+  let tz = lerp(lerp(cam_z, pz, close), 0, plan)
+  let ty = lerp(lerp(look, py + 0.84, close), 0, plan)
+  let ey = lerp(lerp(cam_y + lift, py + 5.65, close), 40.5, rise)
+  let dz = lerp(lerp(back, 3.55, close), 6.2, plan)
+  let kick = (1 - plan) * (1 - close * 0.65)
+  let ex = tx + kick * (cam_kick_x + 0.06 * sin(slash_dir) * attack_kick)
+  ey += kick * (cam_kick_y - 0.12 * attack_kick)
+  fov = lerp(fov, 40, plan)
+  lt.camera_oblique(ex, ey, tz + dz, tx, ty, tz, fov, skew * (1 - plan))
+
+  // Project Iri's feet into the 400x240 input plane. At room scale the
+  // screen centre is the floor origin, so aim and drag must start at Iri.
+  let dy = ey - ty
+  let d = sqrt(dy * dy + dz * dz)
+  let depth = d - ((py - ty) * dy + (pz - tz) * dz) / d
+  let angle = fov * pi / 360
+  let scale = 120 * cos(angle) / (sin(angle) * max(0.2, depth))
+  lens_hero_x = 200 + (px - tx) * scale
+  lens_hero_y = 120 + ((pz - tz) * dy - (py - ty) * dz) * scale / d
+}
+
+fn draw_locator() {
+  // Gold kite with a dark keyline above the hero, visible even under trees.
+  let x = round(lens_hero_x)
+  let y = round(lens_hero_y - 14 - sin(t * 4))
+  for i in 0..9 {
+    let w = 4 - abs(i - 4)
+    lt.rect(x - w - 1, y + i, w * 2 + 3, 1, 0.08, 0.06, 0.14, 1)
+    if w > 0 { lt.rect(x - w + 1, y + i, w * 2 - 1, 1, 1, 0.81, 0.24, 1) }
+  }
+  lt.rect(x, y + 3, 1, 2, 1, 1, 0.88, 1)
+}
