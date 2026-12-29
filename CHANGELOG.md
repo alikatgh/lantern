@@ -6,6 +6,12 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 1.3.1 Nintendo-Style 3D Locomotion Overhaul & Headless WASI Speedup
+
+- **Nintendo-Style Distance-Driven Gait Solver (`src/motion.hpp`, `char-rig.js`, `src/engine.cpp`)**: Replaced the single-foot IK stepper with a continuous world-displacement 6-knot asymmetric gait curve (Contact → Down → Mid-Stance → Push-Off → High-Tuck Passing → Reach) blended across Link-style staggered idle, walk, and heroic sprint, with exact closed-form boot outsole grounding, double-frequency spring bounce, hip-vs-shoulder S-curve counter-rotation, horizon-stabilized gaze, smooth turn banking, stop-skid braking crouch + turf dust puffs, and outward sword / braced-shield contralateral arm carriage.
+- **Exact Audio-Visual Footstep Sync (`games/vale_of_embers/main.wick`)**: Synchronized footstep SFX and deterministic turf dust puffs directly to Motion Core contact events without perturbing gameplay RNG.
+- **Headless WASI Startup Fix (`src/engine.cpp`)**: Guarded desktop-only software rasterizer fallbacks (`props_3ds.hpp`, `lt_load_img`, `lt_terrain_splat`, `lt_actor_draw`) with `#if !defined(__wasi__)`, trimming ~50 KB from `lantern-media.wasm` and keeping headless CLI/Node checks fast.
+
 ### Lantern 1.3 Motion Core, Lantern 1.4 24-Bone Skinning, Wick 0.8 C++ Extensions & Vale of Embers 5.2.0
 
 - **Lantern 1.3 Deterministic Motion Core (`src/motion.hpp`, `lt_actor_*`, 40-float pose)**: Added world-space foot locking, 2-bone analytical leg IK with heel-strike/flat-plant/toe-off ankle pitch, lateral pelvis weight-shift and Trendelenburg hip roll, 2-stage coupled cloth/scarf/hair pendulum chain, in-place pivot stepping (>33° turn while idle), stop-deceleration brace, uphill/downhill slope posture, quintic inertialization, upper-body gaze tracking (`lt_actor_look`), combat hitstop/recoil (`lt_actor_impulse`), queryable world-space bones (`lt_actor_bone_x/y/z`), and 1200×720 sculpted native CPU/macOS renderer parity (`src/engine.cpp`).

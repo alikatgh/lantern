@@ -9,7 +9,9 @@
 #include "motion.hpp"
 #include "skeleton.hpp"
 #include "wasm_ext.hpp"
+#if !defined(__wasi__)
 #include "props_3ds.hpp"
+#endif
 #include "gfx.hpp"
 #include "obj.hpp"
 #include "platform.hpp"
@@ -322,6 +324,7 @@ int lt_prop_mesh(int kind) {
     lt::gpuTap().has3ds = true;
     int id = lt::gpuTap().nextPropMeshId++;
     lt::gpuPushRes({(float)lt::GPU_MESH_REG, (float)id, (float)(100 + kind), 0, 0, 0, 0});
+#if !defined(__wasi__)
     if (!lt::gpuTap().skipSw) {
         std::vector<float> verts;
         lt::buildProp3dsMesh(kind, verts);
@@ -329,6 +332,7 @@ int lt_prop_mesh(int kind) {
             E.swPropMesh[id] = E.gfx.makeMesh(verts.data(), (int)verts.size() / lt::VERT_FLOATS);
         }
     }
+#endif
     return id;
 }
 float lt_terrain_height(float x, float z, float amp, float freq, int seed) {
@@ -338,6 +342,7 @@ void lt_terrain_splat(int mesh, int t_grass, int t_dirt, int t_stone, int t_clif
     lt::gpuTap().has3ds = true;
     lt::gpuPush({(float)lt::GPU_TERRAIN_SPLAT, (float)mesh, (float)t_grass, (float)t_dirt,
                  (float)t_stone, (float)t_cliff, (float)seed});
+#if !defined(__wasi__)
     if (!lt::gpuTap().skipSw) {
         auto mapTex = [](int tid) {
             auto it = E.swImgTex.find(tid);
@@ -345,6 +350,7 @@ void lt_terrain_splat(int mesh, int t_grass, int t_dirt, int t_stone, int t_clif
         };
         E.gfx.drawTerrainSplatted(mesh, mapTex(t_grass), mapTex(t_dirt), mapTex(t_stone), mapTex(t_cliff));
     }
+#endif
 }
 void lt_water_plane(float x, float y, float z, float w, float d, float time_sec) {
     lt::gpuTap().has3ds = true;
@@ -415,10 +421,12 @@ int lt_load_img(const char* path) {
     lt::gpuTap().has3ds = true;
     int id = lt::gpuTap().nextImgTexId++;
     lt::gpuPushResStr(lt::GPU_IMG_TEX_REG, id, path);
+#if !defined(__wasi__)
     if (!lt::gpuTap().skipSw) {
         int swTex = E.gfx.loadImageFile(path);
         if (swTex >= 0) E.swImgTex[id] = swTex;
     }
+#endif
     return id;
 }
 
@@ -532,6 +540,7 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
     cmds.push_back((float)lt::GPU_ACTOR_POSE);
     cmds.insert(cmds.end(), a->pose.f.begin(), a->pose.f.end());
 
+#if !defined(__wasi__)
     if (!lt::gpuTap().skipSw) {
         // Native macOS/desktop sculpted character renderer using all 40 Motion Core 1.3 pose floats:
         // tapered tunic, rounded shoulders, copper hair crown + bangs + ponytail, eyes with highlights,
@@ -543,17 +552,17 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
         if (E.swCone < 0) E.swCone = E.gfx.makeCone(10);
         const auto& f = a->pose.f;
         const float x = f[1], y = f[2], z = f[3], yaw = f[4], sc = f[5];
-        const float pDrop = f[6], squashY = f[8];
+        const float pDrop = f[6], pBounce = f[7], squashY = f[8];
         const float tPitch = f[9], tYaw = f[10], tRoll = f[11];
         const float hYaw = f[12], hPitch = f[13], hRoll = f[14];
-        const float cPitch = f[15], cYaw = f[16], wRecoil = f[17];
+        const float cPitch = f[15], cYaw = f[16], wRecoil = f[33];
         const float swing = f[28], dash = f[29], spd = f[30];
-        const float pShiftX = f[34], pRoll = f[35];
+        const float pShiftX = f[34], pYaw = f[35];
         const float lAnkP = f[36], rAnkP = f[37];
         const float cTipP = f[38], cTipY = f[39];
         const float roll = dash * 6.2831853f;
         const auto root = lt::mul(
-            trs(x, y + 0.85f * sc - pDrop + 0.3f * std::sin(roll * 0.5f), z,
+            trs(x, y + 0.85f * sc - pDrop + pBounce + 0.3f * std::sin(roll * 0.5f), z,
                 roll, yaw, 0, sc, sc * squashY, sc),
             lt::translate(0, -0.85f, 0));
         auto partM = [&](int mesh, const lt::Mat4& m, float r, float g, float b) {
@@ -576,8 +585,8 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
                 partM(E.swCube, lt::mul(arm, trs(0, -1.04f, 0.34f, 0, 0, 0, 0.82f, 0.34f, 0.62f)), .96f, .46f, .16f);
             }
         } else {
-            const auto pelvis = lt::mul(root, trs(pShiftX, 0.665f, 0, 0, 0, pRoll, 1, 1, 1));
-            // 2-bone analytical IK legs with rounded thighs/boots & ankle pitch
+            const auto pelvis = lt::mul(root, trs(pShiftX / std::max(0.5f, sc), 0.665f, 0, 0, pYaw, 0, 1, 1, 1));
+            // Nintendo 6-knot asymmetric gait legs with rounded thighs/boots & ankle pitch
             for (int li = 0; li < 2; ++li) {
                 const float side = li == 0 ? -1.f : 1.f;
                 const float hp = f[li == 0 ? 20 : 24];
@@ -593,7 +602,7 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
                 partM(E.swSphere, lt::mul(ankle, trs(0, -0.03f, 0.07f, 0, 0, 0, 0.22f, 0.15f, 0.34f)), .26f, .15f, .09f);
             }
             // Sculpted rounded teal tunic + flared hem + leather belt + gold buckle
-            const auto torso = lt::mul(pelvis, trs(0, 0.02f, 0, tPitch, tYaw, tRoll - pRoll * 0.65f, 1, 1, 1));
+            const auto torso = lt::mul(pelvis, trs(0, 0.02f, 0, tPitch, tYaw - pYaw * 0.45f, tRoll, 1, 1, 1));
             partM(E.swCyl, lt::mul(torso, trs(0, 0.06f, 0, 0, 0, 0, 0.64f, 0.28f, 0.56f)), .05f, .33f, .43f);
             partM(E.swCyl, lt::mul(torso, trs(0, 0.32f, 0, 0, 0, 0, 0.54f, 0.42f, 0.46f)), .07f, .42f, .52f);
             partM(E.swCyl, lt::mul(torso, trs(0, 0.12f, 0, 0, 0, 0, 0.60f, 0.09f, 0.52f)), .36f, .20f, .10f);
@@ -619,10 +628,10 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
             // Flowing ponytail behind head
             partM(E.swSphere, lt::mul(head, trs(0, 0.38f, -0.34f, cPitch * 0.6f, cYaw * 0.6f, 0, 0.32f, 0.36f, 0.34f)), .58f, .13f, .04f);
 
-            // Left arm: rounded sleeve + round bronze buckler shield + hip ember lantern
-            const float armSwing = std::sin(f[20] * 1.4f) * (0.25f + spd * 0.35f);
+            // Left arm: rounded sleeve + round bronze buckler shield + hip ember lantern (contralateral Nintendo pump)
+            const float contra = (f[20] - f[24]) * 0.50f; // <0 when left leg leads -> right arm swings forward
             const float brace = swing > 0.01f ? std::sin(swing * 3.14159265f) * 0.55f : 0.0f;
-            const auto lArm = lt::mul(torso, trs(-0.33f, 0.44f, 0.02f, -armSwing - brace, brace * 0.4f, -0.16f, 1, 1, 1));
+            const auto lArm = lt::mul(torso, trs(-0.33f, 0.44f, 0.02f, -contra * 0.72f - brace, 0.16f + brace * 0.4f, -0.22f, 1, 1, 1));
             partM(E.swSphere, lt::mul(lArm, trs(0, -0.16f, 0.03f, 0, 0, 0, 0.20f, 0.38f, 0.20f)), .09f, .47f, .56f);
             partM(E.swSphere, lt::mul(lArm, trs(0, -0.33f, 0.06f, 0, 0, 0, 0.15f, 0.15f, 0.15f)), .95f, .69f, .49f);
             // Round bronze kite buckler with gold rim
@@ -632,17 +641,17 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
             E.gfx.drawMeshGlow(E.swCyl, -1, lt::mul(torso, trs(-0.22f, 0.14f, -0.30f, cPitch * 0.4f, 0, 0, 0.18f, 0.26f, 0.18f)),
                                1.0f, kind == 3 ? 0.88f : 0.56f, kind == 3 ? 0.24f : 0.12f, kind == 3 ? 0.85f : 0.45f);
 
-            // Right arm: natural relaxed carry at rest, dynamic 3-hit combo slash during swing!
+            // Right arm: outward Nintendo Link run carry + dynamic 3-hit combo slash during swing!
             const bool sunblade = (equipment & 1) != 0;
             const int combo = (equipment >> 1) & 3;
             const float sw = std::sin(swing * 3.14159265f);
-            float swYaw = 0.14f;   // natural outward carry when idle/running (never crossing belly!)
-            float swPitch = 0.28f; // angled comfortably down-forward at rest
+            float swYaw = 0.22f + std::min(1.0f, spd) * 0.14f;
+            float swPitch = 0.26f + contra * 0.58f;
             if (swing > 0.01f) {
                 swYaw = (combo == 1) ? (0.72f - sw * 2.05f) : (-0.72f + sw * 2.05f);
                 swPitch = (combo == 2) ? (-0.95f + sw * 1.90f) : (-0.25f + sw * 0.55f);
             }
-            const auto rArm = lt::mul(torso, trs(0.34f, 0.44f, 0.03f, armSwing + swPitch + wRecoil * 0.4f, swYaw, 0.16f, 1, 1, 1));
+            const auto rArm = lt::mul(torso, trs(0.34f, 0.44f, 0.03f, swPitch + wRecoil * 0.4f, swYaw, 0.24f + std::min(1.0f, spd) * 0.08f, 1, 1, 1));
             partM(E.swSphere, lt::mul(rArm, trs(0, -0.16f, 0.03f, 0, 0, 0, 0.20f, 0.38f, 0.20f)), .09f, .47f, .56f);
             partM(E.swSphere, lt::mul(rArm, trs(0, -0.33f, 0.06f, 0, 0, 0, 0.15f, 0.15f, 0.15f)), .95f, .69f, .49f);
             // Forged sword hilt + gold crossguard + tapered blade
@@ -653,6 +662,7 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
                                sunblade ? 0.55f : 0.18f);
         }
     }
+#endif
 }
 
 /* ---- Lantern 1.4 Data-Driven Skeletons & Linear-Blend Skinning ---- */
