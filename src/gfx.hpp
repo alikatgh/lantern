@@ -50,7 +50,9 @@ struct Gfx {
     void clear(float r, float g, float b);
     void clearSky(float r0, float g0, float b0, float r1, float g1, float b1);
     void setCamera(Vec3 eye, Vec3 target, float fovDeg);
+    void setCameraOblique(Vec3 eye, Vec3 target, float fovDeg, float skewDeg);
     void setLight(Vec3 dir, float ambient);
+    void setHemiLight(Vec3 dir, Vec3 sunCol, Vec3 groundCol);
     void setPointLight(int i, Vec3 pos, float radius, Vec3 color);
     void setFog(float start, float end, Vec3 color); // end<=start disables
 
@@ -68,6 +70,9 @@ struct Gfx {
     int  genTexture(int style, int seed, float r, float g, float b);
     void drawMesh(int mesh, int tex, const Mat4& model, float r, float g,
                   float b);           // tex -1 = untextured (white)
+    void drawMeshGlow(int mesh, int tex, const Mat4& model, float r, float g,
+                      float b, float glow);
+    void drawTerrainSplatted(int mesh, int tGrass, int tDirt, int tStone, int tCliff);
     // Keyframe animation, the retro way: draw vertices lerped between two
     // meshes with identical vertex counts (Quake-style frame tweening).
     void drawMeshLerp(int meshA, int meshB, float t, int tex,
@@ -81,6 +86,10 @@ struct Gfx {
     // ---- 2D (batched, drawn over the 3D frame at endFrame) ----
     int  loadTexture(const std::string& bmpPath, int* outW = nullptr,
                      int* outH = nullptr);
+    int  loadImageFile(const std::string& path);
+    void drawSpriteRect(int tex, float x, float y, float w, float h, float alpha);
+    void drawSpriteAtlas(int tex, int index, int cols, int rows,
+                         float x, float y, float w, float h, float alpha);
     bool textureHasAlpha(int tex) const;
     void rect(float x, float y, float w, float h, float r, float g, float b,
               float a);
@@ -109,6 +118,7 @@ struct Gfx {
     struct Tex {
         int w = 0, h = 0;
         bool nearest = false;          // default is bilinear — the 3DS look
+        bool repeat = false;           // wrap UVs for tiled 3D textures
         bool opaque = false;           // every loaded texel has alpha 255
         bool explicitAlpha = false;    // 32-bit BI_BITFIELDS RGBA mask
         std::string path;
@@ -187,9 +197,13 @@ struct Gfx {
     int whiteTex_ = -1, fontTex_ = -1, shadowTex_ = -1;
 
     Mat4 view_, proj_, vp_;            // vp_ = proj*view, cached per camera
+    float skewTan_ = 0.0f;             // ALBW 3DS oblique vertical shear
     Vec3 camRight_{1, 0, 0}, camUp_{0, 1, 0};
     Vec3 lightDir_{0.4f, -1.0f, -0.3f};
     float ambient_ = 0.35f;
+    bool useHemi_ = false;
+    Vec3 sunCol_{1.0f, 0.96f, 0.88f};
+    Vec3 groundCol_{0.28f, 0.36f, 0.44f};
     PointLight pointLights_[MAX_POINT_LIGHTS];
     float fogStart_ = 0, fogEnd_ = -1; // disabled
     Vec3 fogColor_{1, 1, 1};

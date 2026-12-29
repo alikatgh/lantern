@@ -307,10 +307,11 @@ static Value wHeart(VM&, const Value* a, int) {
     lt_heart(NARG(0), NARG(1), (int)a[2].d);
     return Value::nil();
 }
-static Value wLoadImg(VM&, const Value* a, int) {
+static Value wLoadImg(VM& vm, const Value* a, int) {
     std::string rel = wick::getStr(a[0]);
     if (rel.empty() || rel.find("..") != std::string::npos || rel[0] == '/') return Value::num(-1);
-    std::string full = g_dir.empty() ? rel : (g_dir + "/" + rel);
+    std::string full;
+    if (!resolvePath(vm, rel, full)) return Value::num(-1);
     return Value::num(lt_load_img(full.c_str()));
 }
 static Value wDrawSpriteUI(VM&, const Value* a, int) {

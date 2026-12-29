@@ -32,6 +32,9 @@ target_include_directories(lantern_core
     PRIVATE ${SDL2_INCLUDE_DIRS})
 target_link_directories(lantern_core PUBLIC ${SDL2_LIBRARY_DIRS})
 target_link_libraries(lantern_core PUBLIC ${SDL2_LIBRARIES})
+if(APPLE)
+    target_link_libraries(lantern_core PUBLIC "-framework ImageIO" "-framework CoreGraphics" "-framework CoreFoundation")
+endif()
 target_compile_options(lantern_core PRIVATE -Wall -Wextra)
 
 # wick — lantern's own scripting language (compiler + VM, no dependencies).

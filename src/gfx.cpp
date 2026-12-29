@@ -25,6 +25,11 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreGraphics/CoreGraphics.h>
+#include <ImageIO/ImageIO.h>
+#endif
 
 namespace lt {
 
@@ -164,6 +169,10 @@ static inline const uint8_t* texelAt(const Gfx::Tex* t, int x, int y,
 
 static inline void sampleTex(const Gfx::Tex* t, float u, float v,
                              const TexClamp& c, float* out) {
+    if (t->repeat && c.x0 == 0 && c.y0 == 0 && c.x1 == t->w - 1 && c.y1 == t->h - 1) {
+        u -= std::floor(u);
+        v -= std::floor(v);
+    }
     if (t->nearest) {
         const uint8_t* p = texelAt(t, (int)(u * t->w), (int)(v * t->h), c);
         out[0] = p[0] / 255.0f; out[1] = p[1] / 255.0f;
@@ -354,6 +363,7 @@ void Gfx::clearSky(float r0, float g0, float b0, float r1, float g1, float b1) {
 }
 
 void Gfx::setCamera(Vec3 eye, Vec3 target, float fovDeg) {
+    skewTan_ = 0.0f;
     view_ = lookAt(eye, target, {0, 1, 0});
     proj_ = perspective(fovDeg, (float)SCREEN_W / SCREEN_H, 0.1f, 200.0f);
     vp_ = mul(proj_, view_); // cached: constant between camera calls
@@ -362,9 +372,25 @@ void Gfx::setCamera(Vec3 eye, Vec3 target, float fovDeg) {
     camUp_ = {view_.m[1], view_.m[5], view_.m[9]};
 }
 
+void Gfx::setCameraOblique(Vec3 eye, Vec3 target, float fovDeg, float skewDeg) {
+    setCamera(eye, target, fovDeg);
+    skewTan_ = skewDeg > 0.1f
+        ? std::tan(std::min(50.0f, skewDeg) * 3.14159265f / 180.0f) * 0.36f
+        : 0.0f;
+}
+
 void Gfx::setLight(Vec3 dir, float ambient) {
     lightDir_ = dir;
     ambient_ = ambient;
+    useHemi_ = false;
+}
+
+void Gfx::setHemiLight(Vec3 dir, Vec3 sunCol, Vec3 groundCol) {
+    lightDir_ = dir;
+    sunCol_ = sunCol;
+    groundCol_ = groundCol;
+    ambient_ = (groundCol.x + groundCol.y + groundCol.z) / 3.0f;
+    useHemi_ = true;
 }
 
 void Gfx::setPointLight(int i, Vec3 pos, float radius, Vec3 color) {
@@ -643,7 +669,6 @@ void Gfx::emitTriangles(const float* verts, int vertCount, const float* verts2,
         std::fill(depth_.begin(), depth_.end(), 1.0f);
         depthNeedsClear_ = false;
     }
-    Mat4 mvp = mul(vp_, model);
     const Tex* T = tex >= 0 ? texFor(tex) : nullptr;
     TexClamp tc{0, 0, 0, 0};
     if (T)
@@ -667,17 +692,20 @@ void Gfx::emitTriangles(const float* verts, int vertCount, const float* verts2,
                 }
             }
             PVert& o = tri[k];
-            // clip position
-            o.x = mvp.m[0] * p[0] + mvp.m[4] * p[1] + mvp.m[8] * p[2] + mvp.m[12];
-            o.y = mvp.m[1] * p[0] + mvp.m[5] * p[1] + mvp.m[9] * p[2] + mvp.m[13];
-            o.z = mvp.m[2] * p[0] + mvp.m[6] * p[1] + mvp.m[10] * p[2] + mvp.m[14];
-            o.w = mvp.m[3] * p[0] + mvp.m[7] * p[1] + mvp.m[11] * p[2] + mvp.m[15];
-            o.u = vv[6];
-            o.v = vv[7];
-            // world position (lighting + fog)
+            // world position first so ALBW oblique skew applies identically to WebGL2
             float wx = model.m[0] * p[0] + model.m[4] * p[1] + model.m[8] * p[2] + model.m[12];
             float wy = model.m[1] * p[0] + model.m[5] * p[1] + model.m[9] * p[2] + model.m[13];
             float wz = model.m[2] * p[0] + model.m[6] * p[1] + model.m[10] * p[2] + model.m[14];
+            if (skewTan_ > 0.001f && wy > 0.0f) {
+                wz -= wy * skewTan_;
+            }
+            // clip position from skewed world position
+            o.x = vp_.m[0] * wx + vp_.m[4] * wy + vp_.m[8] * wz + vp_.m[12];
+            o.y = vp_.m[1] * wx + vp_.m[5] * wy + vp_.m[9] * wz + vp_.m[13];
+            o.z = vp_.m[2] * wx + vp_.m[6] * wy + vp_.m[10] * wz + vp_.m[14];
+            o.w = vp_.m[3] * wx + vp_.m[7] * wy + vp_.m[11] * wz + vp_.m[15];
+            o.u = vv[6];
+            o.v = vv[7];
             float lr = 1, lg = 1, lb = 1;
             if (!unlit) {
                 float nx = model.m[0] * nrm[0] + model.m[4] * nrm[1] + model.m[8] * nrm[2];
@@ -685,8 +713,16 @@ void Gfx::emitTriangles(const float* verts, int vertCount, const float* verts2,
                 float nz = model.m[2] * nrm[0] + model.m[6] * nrm[1] + model.m[10] * nrm[2];
                 float nl = std::sqrt(nx * nx + ny * ny + nz * nz);
                 if (nl > 1e-6f) { nx /= nl; ny /= nl; nz /= nl; }
-                float d = std::max(nx * L.x + ny * L.y + nz * L.z, 0.0f);
-                lr = lg = lb = ambient_ + d;
+                if (useHemi_) {
+                    float ndl = std::clamp((nx * L.x + ny * L.y + nz * L.z) * 0.72f + 0.28f, 0.0f, 1.0f);
+                    float s = ndl * ndl * (3.0f - 2.0f * ndl);
+                    lr = groundCol_.x + (sunCol_.x - groundCol_.x) * s + 0.06f * (1.0f - s);
+                    lg = groundCol_.y + (sunCol_.y - groundCol_.y) * s + 0.08f * (1.0f - s);
+                    lb = groundCol_.z + (sunCol_.z - groundCol_.z) * s + 0.10f * (1.0f - s);
+                } else {
+                    float d = std::max(nx * L.x + ny * L.y + nz * L.z, 0.0f);
+                    lr = lg = lb = ambient_ + d;
+                }
                 for (int li = 0; li < MAX_POINT_LIGHTS; li++) {
                     const PointLight& P = pointLights_[li];
                     if (P.radius <= 0) continue;
@@ -732,6 +768,52 @@ void Gfx::drawMesh(int mesh, int tex, const Mat4& model, float r, float g,
     const Mesh& m = meshes_[mesh];
     emitTriangles(m.v.data(), (int)m.v.size() / VERT_FLOATS, nullptr, 0, tex,
                   model, r, g, b, false, M_OPAQUE, nullptr);
+}
+
+void Gfx::drawMeshGlow(int mesh, int tex, const Mat4& model, float r, float g,
+                       float b, float glow) {
+    if (mesh < 0 || mesh >= (int)meshes_.size()) return;
+    const Mesh& m = meshes_[mesh];
+    const bool unlit = glow >= 0.45f;
+    const float lift = 1.0f + std::clamp(glow, 0.0f, 1.0f) * 0.45f;
+    emitTriangles(m.v.data(), (int)m.v.size() / VERT_FLOATS, nullptr, 0, tex,
+                  model, r * lift, g * lift, b * lift, unlit, M_OPAQUE, nullptr);
+}
+
+void Gfx::drawTerrainSplatted(int mesh, int tGrass, int /*tDirt*/, int /*tStone*/, int /*tCliff*/) {
+    if (mesh < 0 || mesh >= (int)meshes_.size()) return;
+    const Mesh& src = meshes_[mesh];
+    static std::vector<float> buf;
+    buf = src.v;
+    auto ss = [](float e0, float e1, float x) {
+        float t = std::clamp((x - e0) / (e1 - e0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
+    const size_t nVerts = buf.size() / VERT_FLOATS;
+    for (size_t i = 0; i < nVerts; ++i) {
+        float* vv = &buf[i * VERT_FLOATS];
+        const float wx = vv[0] * 26.0f;
+        const float wz = vv[2] * 26.0f;
+        const float roadCurve = std::sin(wz * 0.22f) * 0.45f;
+        const float dRoad = std::fabs(wx - roadCurve);
+        const float wDirt = 1.0f - ss(1.15f, 2.05f, dRoad);
+        const float dPlaza = std::hypot(wx, wz + 7.8f);
+        const float wStone = (1.0f - ss(1.8f, 3.2f, dPlaza)) * 0.88f;
+        const float wCliff = ss(5.9f, 7.1f, wx);
+        // Sunlit emerald meadow -> golden dirt trail -> warm stone plaza -> terracotta cliff
+        float cr = 0.56f, cg = 0.96f, cb = 0.44f;
+        cr += (1.16f - cr) * wDirt; cg += (0.94f - cg) * wDirt; cb += (0.58f - cb) * wDirt;
+        cr += (0.78f - cr) * wStone; cg += (0.82f - cg) * wStone; cb += (0.86f - cb) * wStone;
+        cr += (1.02f - cr) * wCliff; cg += (0.56f - cg) * wCliff; cb += (0.34f - cb) * wCliff;
+        // Subtle sunlit dapple along meadow edges
+        const float dapple = 0.92f + 0.08f * std::sin(wx * 1.3f + wz * 1.1f);
+        vv[8]  *= cr * dapple;
+        vv[9]  *= cg * dapple;
+        vv[10] *= cb * dapple;
+    }
+    const Mat4 model = scale(26.0f, 1.0f, 26.0f);
+    emitTriangles(buf.data(), (int)nVerts, nullptr, 0, tGrass, model,
+                  1.0f, 1.0f, 1.0f, false, M_OPAQUE, nullptr);
 }
 
 void Gfx::drawMeshLerp(int meshA, int meshB, float t, int tex,
@@ -877,6 +959,7 @@ int Gfx::genTexture(int style, int seed, float r, float g, float b) {
     Tex t;
     t.w = 32; t.h = 32;
     t.nearest = false;
+    t.repeat = true;
     t.opaque = true;
     t.px.resize(size_t(t.w) * t.h * 4);
     auto hash2 = [seed](int x, int y) -> float {
@@ -1112,6 +1195,75 @@ int Gfx::loadTexture(const std::string& bmpPath, int* outW, int* outH) {
     if (outW) *outW = textures_.back().w;
     if (outH) *outH = textures_.back().h;
     return (int)textures_.size() - 1;
+}
+
+int Gfx::loadImageFile(const std::string& path) {
+    if (path.empty()) return -1;
+#ifdef __APPLE__
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(
+        kCFAllocatorDefault, reinterpret_cast<const UInt8*>(path.c_str()),
+        (CFIndex)path.size(), false);
+    if (!url) return -1;
+    CGImageSourceRef src = CGImageSourceCreateWithURL(url, nullptr);
+    CFRelease(url);
+    if (!src) return -1;
+    CGImageRef img = CGImageSourceCreateImageAtIndex(src, 0, nullptr);
+    CFRelease(src);
+    if (!img) return -1;
+    const size_t w = CGImageGetWidth(img);
+    const size_t h = CGImageGetHeight(img);
+    if (w == 0 || h == 0 || w > 4096 || h > 4096) { CGImageRelease(img); return -1; }
+    Tex t;
+    t.w = (int)w;
+    t.h = (int)h;
+    t.repeat = true;
+    t.explicitAlpha = true;
+    t.path = path;
+    t.px.assign(w * h * 4, 0);
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(
+        t.px.data(), w, h, 8, w * 4, cs,
+        uint32_t(kCGImageAlphaPremultipliedLast) | uint32_t(kCGBitmapByteOrder32Big));
+    CGColorSpaceRelease(cs);
+    if (!ctx) { CGImageRelease(img); return -1; }
+    CGContextDrawImage(ctx, CGRectMake(0, 0, (CGFloat)w, (CGFloat)h), img);
+    CGContextRelease(ctx);
+    CGImageRelease(img);
+    // Unpremultiply RGB for Lantern's straight-alpha pipeline
+    t.opaque = true;
+    for (size_t i = 0; i < t.px.size(); i += 4) {
+        const uint8_t a = t.px[i + 3];
+        if (a < 255) {
+            t.opaque = false;
+            if (a > 0) {
+                t.px[i + 0] = (uint8_t)std::min(255, (int)t.px[i + 0] * 255 / a);
+                t.px[i + 1] = (uint8_t)std::min(255, (int)t.px[i + 1] * 255 / a);
+                t.px[i + 2] = (uint8_t)std::min(255, (int)t.px[i + 2] * 255 / a);
+            }
+        }
+    }
+    textures_.push_back(std::move(t));
+    return (int)textures_.size() - 1;
+#else
+    return loadTexture(path, nullptr, nullptr);
+#endif
+}
+
+void Gfx::drawSpriteRect(int tex, float x, float y, float w, float h, float alpha) {
+    if (tex < 0 || tex >= (int)textures_.size()) return;
+    pushQuad(tex, x, y, w, h, 0, 0, 1, 1, 1, 1, 1, alpha);
+}
+
+void Gfx::drawSpriteAtlas(int tex, int index, int cols, int rows,
+                          float x, float y, float w, float h, float alpha) {
+    if (tex < 0 || tex >= (int)textures_.size() || cols < 1 || rows < 1) return;
+    const int cx = index % cols;
+    const int cy = index / cols;
+    const float u0 = float(cx) / float(cols);
+    const float v0 = float(cy) / float(rows);
+    const float u1 = float(cx + 1) / float(cols);
+    const float v1 = float(cy + 1) / float(rows);
+    pushQuad(tex, x, y, w, h, u0, v0, u1, v1, 1, 1, 1, alpha);
 }
 
 bool Gfx::textureHasAlpha(int tex) const {
