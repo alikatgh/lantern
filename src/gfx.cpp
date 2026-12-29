@@ -885,12 +885,105 @@ void Gfx::shadowBlob(Vec3 pos, float radius, float alpha) {
 }
 
 float Gfx::sampleTerrainHeight(float x, float z, float amp, float freq, int seed) {
+    auto ss = [](float e0, float e1, float v) -> float {
+        float t = std::clamp((v - e0) / (e1 - e0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
     const float sx = float(seed) * 0.731f;
     const float sz = float(seed) * 1.193f;
     const float h1 = std::sin(x * freq + sx) * std::cos(z * freq + sz);
     const float h2 = 0.45f * std::sin((x * 1.9f - z * 1.3f) * freq + sx * 1.7f);
     const float h3 = 0.22f * std::cos((x * 0.6f + z * 2.4f) * freq - sz);
-    return (h1 + h2 + h3) * (amp / 1.67f);
+    const float base = (h1 + h2 + h3) * (amp / 1.67f);
+    if (seed < 11) return base;
+
+    const float wx = x * 26.0f;
+    const float wz = z * 26.0f;
+
+    if (seed == 11) {
+        // Emerald Vale: real fluvial river valley, monumental north Sun Gate bluff,
+        // western hillside + leveled cottage terrace, rolling meadow & compacted dirt trail.
+        const float roadX = std::sin(wz * 0.22f) * 0.45f;
+        const float dRoad = std::fabs(wx - roadX);
+        const float roadFlat = 1.0f - ss(1.05f, 2.35f, dRoad);
+        const float meadow = (std::sin(wx * 0.42f + 0.8f) * std::cos(wz * 0.38f - 0.5f)
+                            + 0.45f * std::cos(wx * 0.78f - wz * 0.62f)) * 0.30f;
+        // East riverbank drops cleanly below caustic water (y=0.08) into carved riverbed
+        const float riverCut = ss(4.95f, 7.15f, wx) * 1.62f;
+        // North Sun Gate terraced bluff rises toward temple entrance (z=-9.2)
+        const float northBluff = ss(-5.0f, -9.8f, wz) * 1.12f;
+        // Western sunlit hillside & forest rim
+        const float westHill = ss(-3.4f, -7.2f, wx) * 0.80f + ss(-7.2f, -11.4f, wx) * 1.45f;
+        // Subtle gentle south meadow rise flanking the wooden bridge
+        const float southBank = ss(6.8f, 10.6f, wz) * (1.0f - ss(1.3f, 3.0f, std::fabs(wx))) * 0.0f
+                              + ss(7.2f, 11.2f, wz) * ss(1.6f, 3.8f, std::fabs(wx)) * 0.75f;
+        float h = 0.44f + (base + meadow) * (1.0f - roadFlat * 0.55f) - roadFlat * 0.14f
+                + northBluff + westHill + southBank - riverCut;
+        // Level foundation terrace under the courier cottage (-5.6, -2.6)
+        const float dCot = std::hypot(wx + 5.6f, wz + 2.6f);
+        const float cotPad = 1.0f - ss(1.85f, 3.25f, dCot);
+        h = h + (0.78f - h) * cotPad;
+        // Smooth flat pad for wooden bridge deck (0, 7.2)
+        const float dBr = std::max(std::fabs(wx) / 1.7f, std::fabs(wz - 7.2f) / 1.55f);
+        const float brPad = 1.0f - ss(0.85f, 1.45f, dBr);
+        h = h + (0.36f - h) * brPad;
+        return h;
+    }
+
+    // Overworld Zones 3..8 (seeds 13..18): sculpted amphitheater perimeter hills with carved portal passes!
+    const float edgeX = ss(8.3f, 11.6f, std::fabs(wx));
+    const float edgeZ = ss(8.3f, 11.6f, std::fabs(wz));
+    const float rimRaw = std::max(edgeX, edgeZ);
+    const float roll = (std::sin(wx * 0.36f + sx) * std::cos(wz * 0.34f + sz)
+                      + 0.42f * std::sin(wx * 0.72f - wz * 0.65f + sx)) * 0.48f;
+
+    if (seed == 13) {
+        // Zone 3: Hearthhaven Village — sunlit cobblestone basin + northern sage terrace + grassy amphitheater rim
+        const float passN = (wz < 0.0f) ? (1.0f - ss(2.2f, 4.0f, std::fabs(wx))) : 0.0f;
+        const float passEW = (1.0f - ss(2.4f, 4.2f, std::fabs(wz - (wx > 0.0f ? 2.0f : 0.0f))));
+        const float passSE = (wz > 0.0f && wx > 1.5f) ? (1.0f - ss(1.8f, 3.6f, std::fabs(wx - 4.5f))) : 0.0f;
+        const float rim = rimRaw * (1.0f - std::max({passN, passEW, passSE}) * 0.88f);
+        const float sageTerrace = ss(-3.4f, -6.2f, wz) * (1.0f - ss(2.4f, 4.4f, std::fabs(wx))) * 0.34f;
+        const float plazaFlat = 1.0f - ss(5.5f, 8.2f, std::hypot(wx, wz));
+        return 0.14f + roll * 0.25f * (1.0f - plazaFlat * 0.85f) + sageTerrace + rim * 2.35f;
+    }
+    if (seed == 14) {
+        // Zone 4: Whispering Weald — mossy woodland knolls & fern hollows + forested perimeter ridges
+        const float passNS = 1.0f - ss(2.2f, 4.0f, std::fabs(wx));
+        const float rim = rimRaw * (1.0f - passNS * 0.88f);
+        return 0.26f + roll * 1.15f + base * 0.6f + rim * 2.40f;
+    }
+    if (seed == 15) {
+        // Zone 5: Sunsteppe Crags — stepped sedimentary sandstone canyon terraces!
+        const float passNS = 1.0f - ss(2.2f, 4.0f, std::fabs(wx));
+        const float rim = rimRaw * (1.0f - passNS * 0.90f);
+        const float rawH = 0.22f + roll * 0.85f + rim * 2.65f;
+        const float stepH = std::floor(rawH * 2.0f) * 0.5f + ss(0.15f, 0.85f, rawH * 2.0f - std::floor(rawH * 2.0f)) * 0.5f;
+        return stepH;
+    }
+    if (seed == 16) {
+        // Zone 6: Sapphire Marsh — carved shallow water basin (-0.28) with dry raised stepping islets (+0.48)!
+        const float passE = (wx > 0.0f) ? (1.0f - ss(2.4f, 4.2f, std::fabs(wz))) : 0.0f;
+        const float passN = (wz < 0.0f) ? (1.0f - ss(2.2f, 4.0f, std::fabs(wx))) : 0.0f;
+        const float rim = rimRaw * (1.0f - std::max(passE, passN) * 0.88f);
+        const float basin = (1.0f - ss(1.4f, 3.6f, std::fabs(wz + 1.0f))) * (1.0f - ss(6.2f, 8.6f, std::fabs(wx)));
+        const float islet1 = (1.0f - ss(1.1f, 2.2f, std::hypot(wx + 2.8f, wz + 1.0f))) * 0.68f;
+        const float islet2 = (1.0f - ss(1.1f, 2.2f, std::hypot(wx - 2.6f, wz + 1.2f))) * 0.68f;
+        return 0.28f + roll * 0.55f - basin * 0.54f + islet1 + islet2 + rim * 1.95f;
+    }
+    if (seed == 17) {
+        // Zone 7: Frostspire Ridge — wind-carved alpine snowdrifts & dramatic glacier ridge rim
+        const float passNS = 1.0f - ss(2.4f, 4.2f, std::fabs(wx));
+        const float rim = rimRaw * (1.0f - passNS * 0.88f);
+        const float drift = std::sin(wx * 0.55f + wz * 0.28f) * 0.42f + std::cos(wz * 0.45f) * 0.25f;
+        return 0.30f + drift + base * 0.5f + rim * 2.55f;
+    }
+    // Zone 8 (seed == 18): Ashen Undervale — volcanic basalt caldera bowl + sunken rift trenches
+    const float passN = (wz < 0.0f) ? (1.0f - ss(2.2f, 4.0f, std::fabs(wx))) : 0.0f;
+    const float passEW = 1.0f - ss(2.2f, 4.0f, std::fabs(wz));
+    const float rim = rimRaw * (1.0f - std::max(passN, passEW) * 0.88f);
+    const float rawV = 0.24f + roll * 0.72f + rim * 2.55f;
+    return std::floor(rawV * 2.2f) / 2.2f + ss(0.18f, 0.82f, rawV * 2.2f - std::floor(rawV * 2.2f)) / 2.2f;
 }
 
 int Gfx::makeTerrain(int segs, float amp, float freq, int seed) {

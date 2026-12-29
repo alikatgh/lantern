@@ -25,7 +25,13 @@ let m_sphere   = lt.sphere(12)
 let m_cyl      = lt.cylinder(12)
 let m_cone     = lt.cone(12)
 let m_plane    = lt.plane(10)
-let m_terr     = lt.terrain(24, 0.36, 4.4, 11)
+let m_terr       = lt.terrain(24, 0.36, 4.4, 11)
+let m_terr_hub   = lt.terrain(24, 0.36, 4.0, 13)
+let m_terr_weald = lt.terrain(24, 0.36, 4.4, 14)
+let m_terr_crags = lt.terrain(24, 0.36, 4.2, 15)
+let m_terr_marsh = lt.terrain(24, 0.36, 4.0, 16)
+let m_terr_frost = lt.terrain(24, 0.36, 4.4, 17)
+let m_terr_under = lt.terrain(24, 0.36, 4.4, 18)
 
 let p_cottage  = lt.prop(0) // Beveled stone cottage with arched door & red-shingle eaves
 let p_pedestal = lt.prop(1) // Carved stone switch pedestal with recessed rune plate
@@ -327,9 +333,13 @@ let tree_x = [-8.6, -7.8, -8.8, -5.8, 5.2, -6.2, 4.8]
 let tree_z = [-5.8,  0.4,  6.2, -9.2, -8.8, 7.6, 7.2]
 
 fn ground_y(wx: num, wz: num): num {
-  if zone == 0 {
-    return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.4, 11)
-  }
+  if zone == 0 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.4, 11) }
+  if zone == 3 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.0, 13) }
+  if zone == 4 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.4, 14) }
+  if zone == 5 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.2, 15) }
+  if zone == 6 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.0, 16) }
+  if zone == 7 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.4, 17) }
+  if zone == 8 { return lt.terrain_height(wx / 26.0, wz / 26.0, 0.36, 4.4, 18) }
   return 0.0
 }
 
@@ -1461,6 +1471,16 @@ fn update(dt: num) {
   } elif ilen > 0.01 {
     let target_spd = 5.6
     if slash_t > 0.06 { target_spd = 2.6 }
+    // Real-world physics: steep uphill gravity resistance, brisk downhill momentum, and shallow-water wade drag!
+    let sgx = (ground_y(px + 0.30, pz) - ground_y(px - 0.30, pz)) / 0.60
+    let sgz = (ground_y(px, pz + 0.30) - ground_y(px, pz - 0.30)) / 0.60
+    let slope_dot = sgx * ix + sgz * iz
+    if abs(slope_dot) > 0.20 {
+      target_spd *= clamp(1.0 - slope_dot * 0.16, 0.84, 1.12)
+    }
+    if zone == 6 and py < 0.06 {
+      target_spd *= 0.84
+    }
     pvx = lerp(pvx, ix * target_spd, min(1, dt * 14))
     pvz = lerp(pvz, iz * target_spd, min(1, dt * 14))
   } else {
@@ -1856,6 +1876,12 @@ fn draw_hero() {
     lt.arc3d(px, py + 0.12, pz, 0.5, 0.8, t * 3, t * 3 + 4.6, 1, 0.74, 0.18, 0.8)
     lt.draw_fx(m_sphere, px - sin(yaw) * 0.6, py + 1.2, pz - cos(yaw) * 0.6, 0, 0, 0, 0.25, 0.4, 0.25, 1, 0.75, 0.2, -1, 0, 0, 0.7)
   }
+  // Shallow-water wade ripples around Iri's ankles when crossing wet marsh basins or riverbanks!
+  if (zone == 6 or zone == 0) and py < 0.08 {
+    let rip = (t * 2.2) % 1.0
+    let r0 = 0.24 + rip * (0.42 + move_spd * 0.32)
+    lt.arc3d(px, 0.07, pz, r0, r0 + 0.09, 0, tau, 0.72, 0.96, 1.0, (1.0 - rip) * (0.45 + move_spd * 0.35))
+  }
 
   let rig = 0
   if wall_weave {
@@ -1907,17 +1933,18 @@ fn draw_world() {
     // Shimmering Dual-Layer Cerulean Caustic River along the East Cliff!
     lt.water(10.2, 0.08, 0.0, 6.8, 40.0, t)
 
-    // Broken, mossy stones and reeds mark the waterline.
+    // Broken, mossy stones and reeds mark the carved riverbank cliff waterline.
     for bank in 0..18 {
       let bz = bank * 1.25 - 11
       let bx = 6.79 + 0.22 * sin(bank * 1.35)
-      lt.draw_fx(m_sphere, bx, -0.19, bz, 0.1, bank * 1.7, 0.16, 1.54, 0.82 + 0.42 * sin(bank * 4.6), 1.8, 0.48, 0.61, 0.48, t_cliff, 0.21, 0, 0)
+      let by = ground_y(bx, bz)
+      lt.draw_fx(m_sphere, bx, by - 0.12, bz, 0.1, bank * 1.7, 0.16, 1.54, 0.82 + 0.42 * sin(bank * 4.6), 1.8, 0.48, 0.61, 0.48, t_cliff, 0.21, 0, 0)
       if bank % 3 != 1 {
-        lt.draw_fx(p_flower, bx - 0.58, ground_y(bx - 0.58, bz), bz, 0, bank, 0, 1.25, 1.62, 1, 0.8, 0.96, 0.9, -1, 0.18, 0.07, 0)
+        lt.draw_fx(p_flower, bx - 0.85, ground_y(bx - 0.85, bz), bz, 0, bank, 0, 1.25, 1.62, 1, 0.8, 0.96, 0.9, -1, 0.18, 0.07, 0)
       }
     }
-    // Reeds and a far bank continue past the meadow, even at its eastern edge.
-    lt.draw_fx(m_plane, 0, -0.71, 0, 0, 0, 0, 56, 1, 52, 0.4, 0.72, 0.61, t_grass, 0, 0, 0)
+    // Reeds and a far bank continue past the meadow, safely below the carved riverbed.
+    lt.draw_fx(m_plane, 0, -1.35, 0, 0, 0, 0, 56, 1, 52, 0.36, 0.66, 0.56, t_grass, 0, 0, 0)
     for i in 0..12 {
       let z0 = -12 + i * 2.3
       if z0 > pz + 3.5 { continue }

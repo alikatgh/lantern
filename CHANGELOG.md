@@ -6,6 +6,12 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 1.3.3 Real-World Geological Landscapes, Slope-Rock Strata & Terrain Physics
+
+- **Bit-Identical Geological Heightfields (`src/gfx.cpp`, `lantern-gpu.js`)**: Upgraded `sampleTerrainHeight` for Emerald Vale (`seed 11`: carved eastern river valley plunging below caustic water level, north Sun Gate terraced bluff, western hillside + leveled cottage terrace, sunken dirt road) and added sculpted amphitheater/biome geology for Zones 3–8 (`seed 13..18`: Hearthhaven village basin + hillside rim, Whispering Weald knolls, Sunsteppe Crags stepped sandstone mesas, Sapphire Marsh carved water basin + stepping islets, Frostspire alpine snowdrifts, Ashen Undervale volcanic caldera).
+- **Physical Stylized Terrain Shading & Self-Shadowing (`lantern-gpu.js`)**: Upgraded terrain mesh resolution to `64×64` with baked valley-curvature AO, **angle-of-repose slope rock exposure** (`1 - N.y`) with horizontal geological strata bands, **capillary shoreline wetness** near water level, and front-face-culled terrain directional shadow casting.
+- **Slope Gravity, Shallow-Water Wade & Fixed Overworld Sun (`games/vale_of_embers/main.wick`, `world_ext.wick`)**: Wired `ground_y(wx, wz)` across Zones 0 and 3–8, replaced flat `m_plane` overworld floors with `lt.terrain_splat(...)`, fixed upward-pointing `hemi_light` sun direction in Zones 3–8, grounded all village/biome architecture and NPCs on terrain height, and added steep-slope gravity modulation + shallow-water wade drag and ankle ripple rings.
+
 ### Lantern 1.3.2 Cast-Wide Character Polish (Expressions, Articulated Knights, Distinct NPCs & Unique Boss Crowns)
 
 - **Main Character (Iri) Expressions, Combat Footwork & Ease-Out Roll (`char-rig.js`)**: Added dynamic eye expressions (battle focus squint on slash, hit wince on damage flash, dash alert), ease-out-cubic tucked somersault roll with scarf spiral whip and landing cushion, distinct 3-hit combo stance lunges, and contralateral arm swing fix in legacy `buildDrawList`.
