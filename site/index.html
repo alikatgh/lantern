@@ -4,67 +4,102 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>lantern — a 3DS-class 2D/3D game engine</title>
-<meta name="description" content="lantern is a tiny game engine for making games that look and feel like the Nintendo 3DS generation: low-poly 3D, pixel-perfect 2D, one 400×240 screen. Lua or C. 1.3 MB.">
-<link rel="canonical" href="https://famemu.aulenor.com/">
+<meta name="description" content="Build a 2D or 3D game with Wick 0.7 and Lantern 1.2. Play Kora Night and try its source code in Studio.">
+<link rel="canonical" href="https://alikatgh.github.io/lantern/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="lantern — a 3DS-class 2D/3D game engine">
-<meta property="og:description" content="Low-poly 3D, pixel-perfect 2D, one 400×240 screen. Lua or C. The whole engine in 1.3 MB.">
-<meta property="og:url" content="https://famemu.aulenor.com/">
-<meta property="og:image" content="https://famemu.aulenor.com/assets/v06-showcase-title.png">
+<meta property="og:description" content="Build a 2D or 3D game with Wick 0.7 and Lantern 1.2. Play Kora Night and try its source code in Studio.">
+<meta property="og:url" content="https://alikatgh.github.io/lantern/">
+<meta property="og:image" content="https://alikatgh.github.io/lantern/assets/kora-night-play.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='5' y='2' width='6' height='3' fill='%23e8be3c'/><rect x='4' y='5' width='8' height='8' fill='%23e8be3c'/><rect x='6' y='7' width='4' height='4' fill='%230e0d16'/></svg>">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="./"><span class="tip">◆</span> lantern</a>
-    <nav class="top">
+    <div class="header-bar">
+      <a class="brand" href="./"><span class="tip">◆</span> lantern</a>
+    </div>
+    <details class="site-menu" open>
+      <summary>Menu <svg class="menu-icon" viewBox="0 0 18 18" aria-hidden="true"><path class="menu-open" d="M3 4h12M3 9h12M3 14h12"/><path class="menu-close" d="m4 4 10 10M14 4 4 14"/></svg></summary>
+      <nav class="top" aria-label="Main navigation">
       <a href="#features">Features</a>
       <a href="#games">Games</a>
       <a href="#code">Code</a>
       <a href="docs/">Docs</a>
       <a href="store/">Store</a>
-      <a href="https://wick.famemu.aulenor.com/">wick</a>
+      <a href="https://wick.aulenor.com/">wick</a>
       <a href="https://github.com/alikatgh/lantern">GitHub</a>
-    </nav>
+      </nav>
+    </details>
   </div>
 </header>
 
-<div class="wrap">
+<script>
+(() => {
+  const menu = document.querySelector(".site-menu");
+  const summary = menu.querySelector("summary");
+  const nav = menu.querySelector("nav");
+  const compact = matchMedia("(max-width: 1050px)");
+  const syncMenu = () => {
+    const focused = document.activeElement;
+    menu.open = !compact.matches;
+    if (compact.matches && menu.contains(focused)) summary.focus();
+    else if (!compact.matches && focused === summary) nav.querySelector("a").focus();
+  };
+  // Keep links available without scripts; enhance the narrow layout on load.
+  syncMenu();
+  compact.addEventListener("change", syncMenu);
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && compact.matches && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    }
+  });
+  nav.addEventListener("click", event => {
+    const link = event.target.closest("a[href]");
+    if (compact.matches && link && link.hash) menu.open = false;
+  });
+})();
+</script>
 
-  <div class="hero">
-    <h1>Make games the way the<br><em>3DS generation</em> looked.</h1>
-    <p class="sub">lantern is a tiny 2D/3D game engine with one rule: everything
-    renders at 400×240 — by <b>its own software rasterizer</b>. No GPU API,
-    no borrowed pipeline: every pixel is computed by the engine. The
-    constraints <i>are</i> the aesthetic.</p>
+<main class="wrap" id="main">
+
+  <div class="hero hero-split">
+    <div class="hero-copy">
+    <p class="kicker">FAMEMU ENGINES / LANTERN 1.2 + WICK 0.7</p>
+    <h1>From a spark<br>to a <em>playable world.</em></h1>
+    <p class="sub">Build with Wick 0.7 and Lantern 1.2. Choose a 400×240 software canvas for pixel art or a 1200×720 WebGL2 scene for animated characters, water and shadows.</p>
     <div class="cta">
-      <a class="btn primary" href="docs/#install">Get started</a>
-      <a class="btn" href="docs/">Read the docs</a>
+      <a class="btn primary" href="https://play.famemu.aulenor.com/game/kora-night">Play or remix Kora Night ↗</a>
+      <a class="btn" href="https://play.famemu.aulenor.com/studio">Open Studio ↗</a>
+      <a class="btn" href="https://wick.aulenor.com/docs/agentic/">Agent guide ↗</a>
     </div>
-
+    </div>
     <figure class="hero-shot">
-      <img class="shot" src="assets/v06-showcase-title.png" width="400" height="240"
-           alt="Lantern Night title screen: a monk stands before a stupa at night, butter lamps glowing">
-      <figcaption>LANTERN NIGHT — the bundled showcase game. ~200 lines of Lua,
-      title to results screen. Every pixel above is a real engine frame.</figcaption>
+      <img class="shot" src="assets/kora-night-play.webp" width="1200" height="720"
+           alt="Kora Night gameplay in the lantern courtyard">
+      <figcaption>KORA NIGHT 3.0 — Dash between four lamps and protect the flames until dawn.</figcaption>
     </figure>
   </div>
 
+  <p class="release-note"><a href="https://famemu.aulenor.com/blog/famemu-play-2-0/">Studio update →</a> CodeMirror editing, reviewable changes and a 120-frame check. Build the game, then prepare your release.</p>
+
   <div class="stats">
-    <div class="stat"><b>1.3 MB</b><span>the whole engine, distributed</span></div>
-    <div class="stat"><b>400×240</b><span>one screen, integer-upscaled</span></div>
-    <div class="stat"><b>~40 calls</b><span>the entire API surface</span></div>
-    <div class="stat"><b>12,400</b><span>software draw calls at 60 fps</span></div>
-    <div class="stat"><b>3</b><span>languages: wick, Lua, C</span></div>
+    <div class="stat"><b>400×240</b><span>software renderer</span></div>
+    <div class="stat"><b>1200×720</b><span>WebGL2 renderer</span></div>
+    <div class="stat"><b>120</b><span>frames per Studio check</span></div>
+    <div class="stat"><b>.lant</b><span>source and assets together</span></div>
+    <div class="stat"><b>4 MiB</b><span>Play cartridge limit</span></div>
   </div>
 
   <section id="features">
-    <h2>Constraints, not filters</h2>
-    <p class="lead">Nothing in lantern imitates the old look with shaders.
-    The look <i>emerges</i> from real limits, the same way it did on hardware.</p>
+    <h2>Inside the software renderer</h2>
+    <p class="lead">The original 400×240 pipeline gives you direct control of every pixel.</p>
 
     <div class="grid">
       <div class="cell">
@@ -75,9 +110,9 @@
         every machine.</p>
       </div>
       <div class="cell">
-        <h3>3D, the PICA200 way</h3>
+        <h3>Lighting and depth</h3>
         <p>Gouraud per-vertex lighting: one directional light plus four point
-        lights, exactly the hardware budget of the 3DS GPU. Linear fog,
+        lights. Linear fog,
         blob shadows, keyframe mesh animation, alpha-tested transparency.</p>
       </div>
       <div class="cell">
@@ -105,33 +140,33 @@
         edge-triggered — plus rumble.</p>
       </div>
       <div class="cell">
-        <h3>wick — its own language</h3>
-        <p>Statically typed, Lua-small, ~2.1k lines, zero deps. Optionals,
+        <h3>Wick, typed for your game</h3>
+        <p>Statically typed, Lua-small, with a compact compiler. Optionals,
         flat records, type-checked <code>lt.*</code>, frame-boundary GC.
         Store packages are wick-only.
-        <a href="https://wick.famemu.aulenor.com/docs/blog/">Blog &amp; docs →</a></p>
+        <a href="https://wick.aulenor.com/docs/blog/">Blog &amp; docs →</a></p>
       </div>
       <div class="cell">
         <h3>A real dev loop</h3>
-        <p>Save <code>main.lua</code> while the engine runs and it hot-reloads.
-        A Lua error shows an in-engine error screen with file:line — fix,
-        save, keep playing. Screenshot any game headlessly for CI.</p>
+        <p>Edit Wick in the browser Studio, inspect proposed changes, and run a
+        120-frame preview check. Keep your project files and review a local
+        release plan with the CLI.</p>
       </div>
     </div>
   </section>
 
   <section id="code">
-    <h2>A game is a folder with main.lua</h2>
-    <p class="lead">No build step, no project files, no editor lock-in.
+    <h2>A small language. A direct game loop.</h2>
+    <p class="lead">Start with <code>main.wick</code>, your assets, and a simple frame loop.
     Define <code>update(dt)</code> and <code>draw()</code> — the engine calls
     them at 60 fps. Prefer C? The identical API ships as a C ABI you link
     against.</p>
 
     <div class="cols">
-      <pre><code><span class="c">-- a complete lantern game</span>
-<span class="k">local</span> sphere = lt.sphere(14)
+      <pre><code><span class="c">// a complete Wick scene</span>
+<span class="k">let</span> sphere = lt.sphere(14)
 
-<span class="k">function</span> draw()
+<span class="k">fn</span> draw() {
   lt.clear(0.1, 0.1, 0.2)
   lt.fog(6, 25, 0.1, 0.1, 0.2)
   lt.camera(0, 2, 5, 0, 0, 0, 55)
@@ -139,7 +174,7 @@
   lt.draw(sphere, 0, 0, 0, 0, lt.time(), 0,
           1, 1, 1, 0.9, 0.5, 0.4)
   lt.print(<span class="s">"HELLO"</span>, 4, 4, 1, 1, 1, 1)
-<span class="k">end</span></code></pre>
+}</code></pre>
       <figure>
         <img class="shot" src="assets/v06-demo.png" width="400" height="240"
              alt="Monastery at dusk demo: stupa, prayer flags, fog, butter lamp light pools">
@@ -165,7 +200,7 @@
       <figure>
         <img class="shot" src="assets/v06-hello-c.png" width="400" height="240"
              alt="hello_c: a gouraud-lit gold cube rendered from pure C">
-        <figcaption>hello_c — the same engine driven from pure C99
+        <figcaption>hello_c — the same engine driven from C99
         through the stable ABI in lantern.h.</figcaption>
       </figure>
       <figure>
@@ -186,13 +221,12 @@
 
   <section>
     <h2>Built for the famemu platform</h2>
-    <p class="lead">lantern is the third engine tier of the famemu project —
-    after its NES and SNES engines comes the 3DS generation. Our own game,
-    <b>KORA</b>, is being built on it; the engine you get is the engine we
-    ship on. Get started in the <a href="docs/">developer docs</a>.</p>
+    <p class="lead">Compare the travelling camera in <a href="https://play.famemu.aulenor.com/play/vale-of-embers">Vale of Embers</a>
+    with the courtyard view in <a href="https://play.famemu.aulenor.com/play/kora-night">Kora Night</a>.
+    Open the <a href="docs/">developer docs</a> to set up your own scene.</p>
   </section>
 
-</div>
+</main>
 
 <footer class="site">
   <div class="wrap">

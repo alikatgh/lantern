@@ -1258,22 +1258,22 @@ void Gfx::glowRadial(float cx, float cy, float rx, float ry,
 }
 
 void Gfx::print(const char* text, float x, float y, float r, float g, float b,
-                float a) {
+                float a, float advance, float height) {
     float cx = x;
     for (const char* p = text; *p; p++) {
         unsigned char c = (unsigned char)std::toupper((unsigned char)*p);
         if (c == '\n') {
             cx = x;
-            y += 9;
+            y += height + 1;
             continue;
         }
         if (c >= 32 && c < 96 && c != 32) {
             int g8 = c - 32;
             float u0 = (g8 % 16) * 8 / 128.0f, v0 = (g8 / 16) * 8 / 32.0f;
-            pushQuad(fontTex_, cx, y, 8, 8, u0, v0, u0 + 8 / 128.0f,
+            pushQuad(fontTex_, cx, y, advance, height, u0, v0, u0 + 8 / 128.0f,
                      v0 + 8 / 32.0f, r, g, b, a);
         }
-        cx += 8;
+        cx += advance;
     }
 }
 

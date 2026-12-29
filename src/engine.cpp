@@ -12,6 +12,8 @@
 #include "render_target.hpp"
 #include "save_storage.hpp"
 #include "native_frame_stats.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,8 +32,10 @@ const char* const kInputNames[] = {"left",  "right",  "up",     "down", "z",
 
 struct Engine {
     bool booted = false;
+    int scoreCue = 0, scorePlaying = 0;
     bool nativeRendering = false;
     lt::Gfx gfx;
+    int swSphere = -1, swCube = -1, swPlane = -1;
     double prevTime = 0;
     double dt = 1.0 / 60.0;
     bool quit = false;
@@ -203,9 +207,11 @@ void lt_quit(void) { E.quit = true; }
 void lt_escape_quits(int enable) { E.escapeQuits = enable != 0; }
 
 void lt_resources_reset(void) {
+    E.scoreCue = E.scorePlaying = 0;
     lt::gpuTapResetAll();
     lt::physWorld().clear();
     E.gfx.reset();
+    E.swSphere = E.swCube = E.swPlane = -1;
     lt::audioReset();
 }
 
@@ -323,7 +329,7 @@ void lt_water_plane(float x, float y, float z, float w, float d, float time_sec)
     lt::gpuTap().has3ds = true;
     lt::gpuPush({(float)lt::GPU_WATER, x, y, z, w, d, time_sec});
     if (!lt::gpuTap().skipSw) {
-        static int planeId = -1;
+        int& planeId = E.swPlane;
         if (planeId < 0) planeId = E.gfx.makePlane(4);
         E.gfx.drawMesh(planeId, -1, trs(x, y, z, 0, 0, 0, w, 1, d), 0.14f, 0.56f, 0.88f);
     }
@@ -358,6 +364,21 @@ int lt_mesh_load_obj(const char* path) {
         lt::gpuPushResStr(lt::GPU_OBJ_REG, id, path);
     }
     return id;
+}
+
+int lt_score(int slot) {
+    if (slot < 0 || slot > 255) return 0;
+    E.scoreCue = slot;
+    return slot != 0 && E.scorePlaying == slot;
+}
+int lt_score_cue(void) { return E.scoreCue; }
+void lt_score_ready(int slot) { E.scorePlaying = slot == E.scoreCue ? slot : 0; }
+
+void lt_draw_frame(int tex, int index, int cols, int rows, float x, float y, float w, float h, float a) {
+    if (tex < 0 || cols < 1 || cols > 256 || rows < 1 || rows > 256 ||
+        index < 0 || index >= cols * rows || w <= 0 || h <= 0 || a <= 0) return;
+    lt::gpuTap().has3ds = true;
+    lt::gpuPush({(float)lt::GPU_UI_FRAME, (float)tex, (float)index, (float)cols, (float)rows, x, y, w, h, a});
 }
 
 int lt_load_img(const char* path) {
@@ -396,9 +417,42 @@ void lt_draw_char(int kind, float x, float y, float z, float yaw,
     lt::gpuPush({(float)lt::GPU_CHAR_RIG, (float)kind, x, y, z, yaw,
                  walk_phase, speed, swing_prog, dash_prog, upgrade, flash});
     if (!lt::gpuTap().skipSw) {
-        static int swCyl = -1;
-        if (swCyl < 0) swCyl = E.gfx.makeCylinder(10);
-        E.gfx.drawMesh(swCyl, -1, trs(x, y + 0.6f, z, 0, yaw, 0, 0.7f, 1.2f, 0.7f), 0.18f, 0.76f, 0.30f);
+        // Low-poly silhouettes for the CPU renderer. Keep the same origin,
+        // facing, stride and attack phases as the GPU rig.
+        if (E.swSphere < 0) E.swSphere = E.gfx.makeSphere(6);
+        if (E.swCube < 0) E.swCube = E.gfx.makeCube();
+        const float roll = dash_prog * 6.2831853f;
+        const auto root = lt::mul(trs(x, y + 0.85f + 0.3f * std::sin(roll * 0.5f), z,
+                                      roll, yaw, 0, 1, 1, 1), lt::translate(0, -0.85f, 0));
+        auto part = [&](int mesh, float dx, float h, float dz, float w, float height, float d,
+                        float r, float g, float b) {
+            E.gfx.drawMesh(mesh, -1, lt::mul(root, trs(dx, h, dz, 0, 0, 0, w, height, d)),
+                           r + flash * 0.5f, g + flash * 0.5f, b + flash * 0.5f);
+        };
+        if (kind == 2) {
+            part(E.swCube, 0, 1.55f, 0, 2, 2.1f, 1.5f, .25f, .18f, .4f);
+            part(E.swCube, 0, 2, .78f, 1.4f, .2f, .1f, 1, .55f, .15f);
+            for (float side : {-1.f, 1.f}) {
+                part(E.swCube, side*1.36f, 1.1f, .4f, .84f, 1.2f, .9f, .38f, .29f, .52f);
+                part(E.swCube, side*.8f, 2.8f, 0, .32f, .8f, .4f, .86f, .6f, .18f);
+            }
+        } else {
+            const float stride = .22f * speed * std::sin(walk_phase);
+            for (float side : {-1.f, 1.f}) {
+                part(E.swCube, side*.16f, .24f, side*stride, .22f, .46f, .32f, .25f, .16f, .14f);
+                part(E.swSphere, side*.34f, .74f, -side*stride, .23f, .46f, .25f, .1f, .49f, .57f);
+            }
+            part(E.swCube, 0, .65f, 0, .55f, .7f, .5f, .05f, .34f, .43f);
+            part(E.swSphere, 0, 1.33f, 0, .72f, .67f, .69f, .93f, .61f, .36f);
+            part(E.swSphere, 0, 1.52f, -.08f, .82f, .56f, .76f, .75f, .18f, .06f);
+            part(E.swSphere, 0, 1.86f, -.18f, .38f, .35f, .4f, .55f, .09f, .03f);
+            part(E.swCube, 0, 1, 0, .76f, .17f, .68f, 1, .57f, .07f);
+            part(E.swCube, -.18f, .77f, -.36f, .24f, .34f, .18f, 1, kind == 3 ? .9f : .5f, .08f);
+            const bool sunblade = std::fmod(upgrade, 2.f) > .5f;
+            const float swing = std::sin(swing_prog * 3.14159265f);
+            part(E.swCube, .41f - .45f*swing, .72f, .6f + .3f*swing, .13f, .14f, 1.15f,
+                 sunblade ? 1.f : .58f, .86f, sunblade ? .15f : 1.f);
+        }
     }
 }
 
@@ -445,7 +499,7 @@ void lt_draw_fx(int mesh, int tex, float x, float y, float z, float rx,
     if (!lt::gpuTap().skipSw) {
         int swMesh = mesh;
         if (swMesh >= 1000) {
-            static int fallbackCube = -1;
+            int& fallbackCube = E.swCube;
             if (fallbackCube < 0) fallbackCube = E.gfx.makeCube();
             swMesh = fallbackCube;
         }
@@ -507,6 +561,20 @@ void lt_print(const char* text, float x, float y, float r, float g, float b,
               float a) {
     lt::gpuPushPrint(text, x, y, r, g, b, a);
     if (!lt::gpuTap().skipSw) E.gfx.print(text, x, y, r, g, b, a);
+}
+
+void lt_caption(const char* text, float cx, float y, float width, float size,
+                float r, float g, float b, float a) {
+    if (!text || !*text || !std::isfinite(cx) || !std::isfinite(y) ||
+        !std::isfinite(size) || !std::isfinite(width) || width <= 0 || size <= 0) return;
+    size = std::min(128.f, size);
+    width = std::min(4096.f, width);
+    lt::gpuPushPrint(text, cx, y, r, g, b, a, width, size);
+    if (!lt::gpuTap().skipSw) {
+        const float count = (float)std::strlen(text);
+        const float advance = std::min(size * 0.8f, width / count);
+        E.gfx.print(text, cx - advance * count * 0.5f, y, r, g, b, a, advance, size);
+    }
 }
 
 int lt_texture_has_alpha(int tex) {

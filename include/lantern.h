@@ -135,9 +135,16 @@ void   lt_heart(float x, float y, int state);
 /* Lantern 1.1 Real Asset + Soft Shadow + Post-Process extensions */
 int    lt_load_img(const char* path);
 void   lt_draw_sprite_ui(int tex, float x, float y, float w, float h, float a);
+// Row-major atlas frames. Coordinates are in HUD units, index starts at zero.
+void   lt_draw_frame(int tex, int index, int cols, int rows, float x, float y, float w, float h, float a);
+// Scene music is optional. The host owns the mapping from slots to local media.
+int    lt_score(int slot);
+int    lt_score_cue(void);
+void   lt_score_ready(int slot);
 void   lt_shadows(int enabled);
 void   lt_bloom(float strength, float vignette);
 /* Lantern 1.2 Articulated Character Rig & Solid 2.5D/3D Physics */
+/* Kind 0 draws the courier, 2 the guardian, 3 the courier carrying a flame. */
 void   lt_draw_char(int kind, float x, float y, float z, float yaw,
                     float walk_phase, float speed, float swing_prog,
                     float dash_prog, float upgrade, float flash);
@@ -205,6 +212,10 @@ void   lt_glow_radial(float cx, float cy, float rx, float ry,
 int    lt_draw_count(void);
 /* Built-in 8x8 debug font (uppercase; lowercase is upcased). 8px advance. */
 void   lt_print(const char* text, float x, float y,
+                float r, float g, float b, float a);
+
+/* Centered, width-limited single line. Coordinates and size in logical pixels. */
+void lt_caption(const char* text, float cx, float y, float width, float size,
                 float r, float g, float b, float a);
 
 /* ---- audio (48 kHz stereo mixer, 16 channels) -------------------------- */

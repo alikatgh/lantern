@@ -114,6 +114,7 @@ static Value wGlowRadial(VM&, const Value* a, int) {
     return Value::nil();
 }
 static Value wDrawCount(VM&, const Value*, int) { return Value::num(lt_draw_count()); }
+static Value wCaption(VM&, const Value* a, int) { lt_caption(wick::getStr(a[0]).c_str(), NARG(1), NARG(2), NARG(3), NARG(4), NARG(5), NARG(6), NARG(7), NARG(8)); return Value::nil(); }
 static Value wPrint(VM&, const Value* a, int) { lt_print(wick::getStr(a[0]).c_str(), NARG(1), NARG(2), NARG(3), NARG(4), NARG(5), NARG(6)); return Value::nil(); }
 static Value wKey(VM&, const Value* a, int) { return Value::boolean(lt_input_down(wick::getStr(a[0]).c_str()) != 0); }
 static Value wPressed(VM&, const Value* a, int) { return Value::boolean(lt_input_pressed(wick::getStr(a[0]).c_str()) != 0); }
@@ -309,6 +310,27 @@ static Value wDrawSpriteUI(VM&, const Value* a, int) {
     lt_draw_sprite_ui((int)a[0].d, NARG(1), NARG(2), NARG(3), NARG(4), NARG(5));
     return Value::nil();
 }
+static Value wScore(VM& vm, const Value* a, int) {
+    if (!audioNumber(vm, a[0], 0, 255, true, "score")) return Value::boolean(false);
+    return Value::boolean(lt_score((int)a[0].d) != 0);
+}
+static Value wDrawFrame(VM& vm, const Value* a, int) {
+    for (int i = 0; i < 9; ++i) {
+        double v = a[i].d;
+        if (!std::isfinite(v) || std::abs(v) > 16777216 || (i < 4 && std::trunc(v) != v)) {
+            wick::setError(vm, "draw_frame: expected finite coordinates and integer grid arguments");
+            return Value::nil();
+        }
+    }
+    if (a[2].d < 1 || a[2].d > 256 || a[3].d < 1 || a[3].d > 256 ||
+        a[1].d < 0 || a[1].d >= a[2].d * a[3].d) {
+        wick::setError(vm, "draw_frame: invalid grid or frame index");
+        return Value::nil();
+    }
+    lt_draw_frame((int)a[0].d, (int)a[1].d, (int)a[2].d, (int)a[3].d,
+                  NARG(4), NARG(5), NARG(6), NARG(7), NARG(8));
+    return Value::nil();
+}
 static Value wShadows(VM&, const Value* a, int) {
     lt_shadows(a[0].b ? 1 : 0);
     return Value::nil();
@@ -374,6 +396,8 @@ static bool registerLT(VM* vm, std::string& err) {
         {"heart(num, num, num=2)", wHeart},
         {"load_img(str): num", wLoadImg},
         {"draw_sprite_ui(num, num, num, num, num, num=1)", wDrawSpriteUI},
+        {"draw_frame(num, num, num, num, num, num, num, num, num=1)", wDrawFrame},
+        {"score(num): bool", wScore},
         {"shadows(bool)", wShadows},
         {"bloom(num=0.25, num=0.18)", wBloom},
         {"draw_char(num, num, num, num, num, num=0, num=0, num=0, num=0, num=0, num=0)", wDrawChar},
@@ -399,6 +423,7 @@ static bool registerLT(VM* vm, std::string& err) {
         {"sprite_grounded(num, num, num, num, num, num, num, num, num, num=1, num=1, num=1, num=1, num=0)", wSpriteGrounded},
         {"glow_radial(num, num, num, num, num=1, num=1, num=1, num=1)", wGlowRadial},
         {"draw_count(): num", wDrawCount},
+        {"caption(str, num, num, num, num, num=1, num=1, num=1, num=1)", wCaption},
         {"print(str, num, num, num=1, num=1, num=1, num=1)", wPrint},
         {"key(str): bool", wKey},
         {"pressed(str): bool", wPressed},

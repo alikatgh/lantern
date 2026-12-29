@@ -1,7 +1,7 @@
 {
   "name": "@famemu/cli",
-  "version": "1.1.0",
-  "description": "Zero-dependency CLI & headless WASM verifier for building and publishing Wick 0.6 + Lantern 1.1 games to Web, iOS, macOS, and Android via the Famemu Store.",
+  "version": "1.2.0",
+  "description": "Build, check and review Wick 0.7 and Lantern 1.2 cartridges locally for Famemu Play.",
   "type": "module",
   "license": "Zlib",
   "bin": {

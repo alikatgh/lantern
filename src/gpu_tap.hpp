@@ -32,6 +32,8 @@ enum GpuCmdOp : int {
     GPU_OBJ_REG       = 21, // 3 floats: meshId,strOff,strLen (real .OBJ in .lant)
     GPU_SHADOW_CFG    = 22, // 1 float:  enabled (0 or 1)
     GPU_POST_CFG      = 23, // 2 floats: bloom, vignette
+    GPU_CAPTION       = 25, // 10 floats: strOff,strLen,cx,y,width,size,r,g,b,a
+    GPU_UI_FRAME      = 26, // 9 floats: texId,index,cols,rows,x,y,w,h,a
     GPU_CHAR_RIG      = 24, // 11 floats: kind, x,y,z, yaw, walkPhase, speed, swingProg, dashProg, upgrade, flash
 };
 
@@ -94,13 +96,18 @@ inline void gpuPushResStr(GpuCmdOp op, int id, const char* text) {
     gpuPushRes({(float)op, (float)id, (float)off, (float)len});
 }
 
-inline void gpuPushPrint(const char* text, float x, float y, float r, float g, float b, float a) {
+inline void gpuPushPrint(const char* text, float x, float y, float r, float g, float b, float a,
+                         float width = 0, float size = 8) {
     if (!text) return;
     auto& s = gpuTap();
     uint32_t off = (uint32_t)s.strs.size();
     uint32_t len = (uint32_t)std::strlen(text);
     s.strs.insert(s.strs.end(), reinterpret_cast<const uint8_t*>(text),
                   reinterpret_cast<const uint8_t*>(text) + len);
+    if (width > 0) {
+        gpuPush({(float)GPU_CAPTION, (float)off, (float)len, x, y, width, size, r, g, b, a});
+        return;
+    }
     gpuPush({(float)GPU_PRINT, (float)off, (float)len, x, y, r, g, b, a});
 }
 

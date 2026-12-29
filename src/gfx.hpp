@@ -101,7 +101,7 @@ struct Gfx {
     void setRecordDraws(bool enabled) { recordDraws_ = enabled; }
     void writeFrameJson(const std::string& jsonPath, long frameIndex) const;
     void print(const char* text, float x, float y, float r, float g, float b,
-               float a);              // built-in 8x8 font, 8px advance
+               float a, float advance = 8, float height = 8);
 
     void screenshot(const std::string& bmpPath);
 

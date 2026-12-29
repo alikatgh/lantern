@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>lantern docs — developer documentation</title>
 <meta name="description" content="Developer documentation for the lantern game engine: install, first game, complete Lua API reference, C ABI, assets, dev loop, distribution.">
-<link rel="canonical" href="https://famemu.aulenor.com/docs/">
+<link rel="canonical" href="https://alikatgh.github.io/lantern/docs/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="lantern docs — developer documentation">
 <meta property="og:description" content="Install, your first game, the complete ~40-call Lua API, the C ABI, assets, dev loop, and distribution.">
-<meta property="og:url" content="https://famemu.aulenor.com/docs/">
-<meta property="og:image" content="https://famemu.aulenor.com/assets/v06-showcase-title.png">
+<meta property="og:url" content="https://alikatgh.github.io/lantern/docs/">
+<meta property="og:image" content="https://alikatgh.github.io/lantern/assets/v06-showcase-title.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='5' y='2' width='6' height='3' fill='%23e8be3c'/><rect x='4' y='5' width='8' height='8' fill='%23e8be3c'/><rect x='6' y='7' width='4' height='4' fill='%230e0d16'/></svg>">
@@ -19,16 +19,50 @@
 
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="../"><span class="tip">◆</span> lantern</a>
-    <nav class="top">
+    <div class="header-bar">
+      <a class="brand" href="../"><span class="tip">◆</span> lantern</a>
+    </div>
+    <details class="site-menu" open>
+      <summary>Menu <svg class="menu-icon" viewBox="0 0 18 18" aria-hidden="true"><path class="menu-open" d="M3 4h12M3 9h12M3 14h12"/><path class="menu-close" d="m4 4 10 10M14 4 4 14"/></svg></summary>
+      <nav class="top" aria-label="Main navigation">
       <a href="../#features">Features</a>
       <a href="../#games">Games</a>
-      <a href="./" class="active">Docs</a>
+      <a href="./" class="active" aria-current="page">Docs</a>
       <a href="../store/">Store</a>
       <a href="https://github.com/alikatgh/lantern">GitHub</a>
-    </nav>
+      </nav>
+    </details>
   </div>
 </header>
+
+<script>
+(() => {
+  const menu = document.querySelector(".site-menu");
+  const summary = menu.querySelector("summary");
+  const nav = menu.querySelector("nav");
+  const compact = matchMedia("(max-width: 1050px)");
+  const syncMenu = () => {
+    const focused = document.activeElement;
+    menu.open = !compact.matches;
+    if (compact.matches && menu.contains(focused)) summary.focus();
+    else if (!compact.matches && focused === summary) nav.querySelector("a").focus();
+  };
+  // Keep links available without scripts; enhance the narrow layout on load.
+  syncMenu();
+  compact.addEventListener("change", syncMenu);
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && compact.matches && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    }
+  });
+  nav.addEventListener("click", event => {
+    const link = event.target.closest("a[href]");
+    if (compact.matches && link && link.hash) menu.open = false;
+  });
+})();
+</script>
 
 <div class="wrap docs">
 
@@ -211,6 +245,7 @@ low-poly gradient tool.</p>
   <tr><td>lt.sprite(t, x,y [,sx,sy])</td><td>Draw a texture at its natural size × scale, top-left anchored.</td></tr>
   <tr><td>lt.sprite_ex(t, cx,cy [,sx,sy, rot, r,g,b,a])</td><td>Full-control sprite: center-anchored, rotation in radians, tint and alpha. Negative scale flips.</td></tr>
   <tr><td>lt.sprite_uv(t, x,y,w,h, u0,v0,u1,v1)</td><td>Draw an atlas sub-rect (UVs 0..1) into a destination rect — the tilemap workhorse.</td></tr>
+  <tr><td>lt.draw_frame(sheet, index, columns, rows, x, y, w, h [,alpha])</td><td>Draw an equal-sized cell from an image loaded with <code>lt.load_img</code> on the GPU HUD. Count across each row starting at zero. Use 1–256 rows and columns and whole-pixel cells. For example, <code>lt.draw_frame(faces, 5, 8, 1, 5, 181, 31, 31)</code> draws the sixth portrait in a strip of eight.</td></tr>
   <tr><td>lt.print("TEXT", x,y [,r,g,b,a])</td><td>Built-in 8×8 uppercase font, 8 px advance, <code>\n</code> supported. Lowercase is upcased.</td></tr>
 </table>
 
@@ -222,6 +257,7 @@ load; loops are sample-exact.</p>
   <tr><td>lt.load_sound("bell.wav")</td><td>Load a WAV (any common format/rate — converted at load).</td></tr>
   <tr><td>lt.play(s [,volume, loop])</td><td>Play on a free channel; returns the channel handle, or −1 if all 16 are busy. Pass <code>true</code> to loop (music).</td></tr>
   <tr><td>lt.stop(ch)</td><td>Stop a playing channel.</td></tr>
+  <tr><td>lt.score(slot)</td><td>Request a scene track from the player in <code>update</code>. Use an integer from 1 to 255, or 0 for silence. Keep playing your cartridge’s own accompaniment until the call returns true. Play 2.3 supplies music for Vale of Embers, Kora Night, WickLab 3D and BitLab 8080. The two puzzle games use slot 1 for the theme and slot 2 for a one-shot victory cue. Studio and standalone builds use your fallback.</td></tr>
   <tr><td>lt.volume(v)</td><td>Master volume 0..1.</td></tr>
 </table>
 

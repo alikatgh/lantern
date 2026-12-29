@@ -1,24 +1,36 @@
 #!/usr/bin/env node
 /**
- * famemu — Open-Source Developer CLI & Headless WASM Verifier (Wick 0.6 + Lantern 1.1)
+ * famemu — Open-Source Developer CLI & Headless WASM Verifier (Wick 0.7 + Lantern 1.2)
  * Zero external npm dependencies (Node.js 20+ built-ins only).
  *
  * Commands:
- *   famemu init <dir> [--template 3ds-zelda|hd-2d|minimal] [--title "..."] [--author "..."]
+ *   famemu init <dir> [--template 3ds-zelda|minimal] [--title "..."] [--author "..."]
  *   famemu check [dir] [--frames 120] [--wasm <path>] [--json]
  *   famemu pack [dir] [-o dist/game.lant]
- *   famemu publish [dir] [--store https://play.famemu.aulenor.com] [--summary "..."] [--controls "..."] [--supporter-url "..."] [--jam micro-jam-1]
+ *   famemu plan [dir] [--json]
+ *   famemu publish [dir] --approve <digest> [--store https://play.famemu.aulenor.com] [--summary "..."] [--controls "..."] [--supporter-url "..."] [--jam micro-jam-1]
  *   famemu spec
  */
 import fs from 'node:fs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const DEFAULT_STORE = process.env.FAMEMU_STORE_URL || 'https://play.famemu.aulenor.com';
+const DEFAULT_STORE = 'https://play.famemu.aulenor.com';
+const RUNTIME_SHA = '36c133abf1cf82c3eda92bb215f63d01eae4e4329faf564f21bd2f77f269d9eb';
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const MAX_CART = 4 * 1024 * 1024;
+const MAX_ART = 1500 * 1024;
+function readRegular(file, limit) {
+  const st = fs.lstatSync(file);
+  if (!st.isFile() || st.size > limit) throw new Error('Expected a bounded regular file: ' + path.basename(file));
+  return fs.readFileSync(file);
+}
 const WASM_CACHE_DIR = path.join(os.homedir(), '.cache', 'famemu');
 
 // ---- CRC-32 & LANTPKG1 Packer/Unpacker (exact match with lantern/src/package.cpp) ----
@@ -85,7 +97,9 @@ function collectProject(dir) {
   if (!fs.existsSync(infoPath)) throw new Error(`Missing game.info in ${absDir}`);
   if (!fs.existsSync(mainPath)) throw new Error(`Missing main.wick in ${absDir}`);
 
-  const infoBytes = fs.readFileSync(infoPath);
+  const infoBytes = readRegular(infoPath, 16384);
+  let budget = MAX_CART - infoBytes.length;
+  let scanned = 0;
   const info = parseGameInfo(infoBytes.toString('utf8'));
   const files = [['game.info', infoBytes]];
   const seen = new Set(['game.info']);
@@ -94,19 +108,24 @@ function collectProject(dir) {
 
   function walk(cur, relPrefix = '') {
     for (const ent of fs.readdirSync(cur, { withFileTypes: true })) {
+      if (++scanned > 4096 || relPrefix.split('/').length > 16) throw new Error('Project tree exceeds scan limit.');
+      if (/^secrets\./i.test(ent.name)) continue;
       if (ent.name.startsWith('.') || ent.name === 'dist' || ent.name === 'node_modules' || ent.name === 'assets_raw') continue;
       const full = path.join(cur, ent.name);
       const rel = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
+      if (ent.isSymbolicLink()) throw new Error('Remove linked entries from the game project: ' + rel);
       if (ent.isDirectory()) {
         walk(full, rel);
       } else if (ent.isFile()) {
         const ext = path.extname(ent.name).toLowerCase();
-        if (!ALLOWED_PACK_EXTS.has(ext)) continue;
+        if (!ALLOWED_PACK_EXTS.has(ext) || (ext === '.txt' && !rel.startsWith('assets/'))) continue;
         // Pack files in assets/ at root name too if referenced flat, otherwise keep relative path
         const packName = rel.startsWith('assets/') ? path.basename(rel) : rel;
-        if (seen.has(packName)) continue;
+        if (seen.has(packName)) throw new Error('Ambiguous packaged filename: ' + packName);
+        if (files.length >= 512) throw new Error('At most 512 files per cartridge.');
         seen.add(packName);
-        const bytes = fs.readFileSync(full);
+        const bytes = readRegular(full, budget);
+        budget -= bytes.length;
         if (['.png', '.jpg', '.jpeg', '.webp', '.bmp'].includes(ext) && bytes.length > 250 * 1024) {
           warnings.push(`Large image asset "${packName}" (${(bytes.length / 1024).toFixed(0)} KB). Recommended <= 250 KB (try 256x256 .webp).`);
         }
@@ -128,33 +147,46 @@ function collectProject(dir) {
       missingAssets.push(ref);
     }
   }
+  // Match the bundled cartridges regardless of filesystem traversal order.
+  const rank = name => name === 'game.info' ? 0 : name === 'main.wick' ? 1 : 2;
+  files.sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
   const lantBytes = packLant(files);
+  if (lantBytes.length > MAX_CART) throw new Error('Cartridge exceeds 4 MiB.');
   if (lantBytes.length > 2 * 1024 * 1024) {
     warnings.push(`Cartridge size is ${(lantBytes.length / 1024 / 1024).toFixed(2)} MB. Target < 1 MB for instant mobile/web load.`);
   }
   return { absDir, info, files, lantBytes, warnings, missingAssets };
 }
 
-// ---- Headless WASM Verification (runs real lantern-studio.wasm in Node.js — zero browser!) ----
-async function resolveWasmPath(explicitPath, storeUrl) {
-  if (explicitPath && fs.existsSync(explicitPath)) return path.resolve(explicitPath);
-  const candidates = [
-    path.join(REPO_ROOT, '../famemu-play/public/assets/lantern-studio.wasm'),
-    path.join(REPO_ROOT, 'tools/famemu-cli/lantern-studio.wasm'),
-    path.join(WASM_CACHE_DIR, 'lantern-studio.wasm'),
+// ---- Headless WASM Verification (runs real lantern-media.wasm in Node.js — zero browser!) ----
+const cachedRuntime = path.join(WASM_CACHE_DIR, RUNTIME_SHA + '.wasm');
+function localRuntime(explicit) {
+  const files = explicit ? [path.resolve(explicit)] : [
+    path.join(REPO_ROOT, '../famemu-play/public/assets/lantern-media.wasm'),
+    path.join(__dirname, 'lantern-media.wasm'), cachedRuntime,
   ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+  return files.find(f => fs.existsSync(f));
+}
+
+async function installRuntime() {
+  if (!fs.existsSync(cachedRuntime)) {
+    const res = await fetch(DEFAULT_STORE + '/assets/lantern-media.wasm', {
+      redirect: 'error', signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error('Runtime download failed (' + res.status + ')');
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of res.body) {
+      if ((size += chunk.length) > 4 * 1024 * 1024) throw new Error('Runtime download too large.');
+      chunks.push(chunk);
+    }
+    const bytes = Buffer.concat(chunks);
+    if (sha256(bytes) !== RUNTIME_SHA) throw new Error('Runtime does not match this SDK. Use a matching local build with --wasm.');
+    fs.mkdirSync(WASM_CACHE_DIR, { recursive: true });
+    fs.writeFileSync(cachedRuntime, bytes, { flag: 'wx', mode: 0o600 });
   }
-  fs.mkdirSync(WASM_CACHE_DIR, { recursive: true });
-  const target = path.join(WASM_CACHE_DIR, 'lantern-studio.wasm');
-  const url = `${storeUrl.replace(/\/$/, '')}/assets/lantern-studio.wasm`;
-  console.error(`Fetching Lantern 1.1 WASM runtime once from ${url}...`);
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`Failed to fetch lantern-studio.wasm (${resp.status}) from ${url}`);
-  const buf = new Uint8Array(await resp.arrayBuffer());
-  fs.writeFileSync(target, buf);
-  return target;
+  if (sha256(readRegular(cachedRuntime, MAX_CART)) !== RUNTIME_SHA) throw new Error('Unexpected cached runtime.');
+  console.log('Verified Lantern runtime ' + RUNTIME_SHA);
 }
 
 function makeWasiStubs() {
@@ -177,9 +209,12 @@ function readCString(memory, ptr, maxLen = 4096) {
   return new TextDecoder().decode(u8.subarray(0, end));
 }
 
-async function runHeadlessCheck(proj, { frames = 120, wasmPath, storeUrl = DEFAULT_STORE } = {}) {
-  const resolvedWasm = await resolveWasmPath(wasmPath, storeUrl);
-  const wasmBytes = fs.readFileSync(resolvedWasm);
+async function runHeadlessCheck(proj, { frames = 120, wasmPath } = {}) {
+  const resolvedWasm = localRuntime(wasmPath);
+  if (!resolvedWasm) throw new Error('Runtime missing. Use --wasm <local build> or run famemu runtime.');
+  const wasmBytes = readRegular(resolvedWasm, MAX_CART);
+  const runtimeSha256 = sha256(wasmBytes);
+  if (!wasmPath && runtimeSha256 !== RUNTIME_SHA) throw new Error('Runtime mismatch. Use --wasm only for a trusted local build.');
   const { instance } = await WebAssembly.instantiate(wasmBytes, makeWasiStubs());
   const exp = instance.exports;
   exp._initialize?.();
@@ -223,7 +258,7 @@ async function runHeadlessCheck(proj, { frames = 120, wasmPath, storeUrl = DEFAU
   }
 
   return {
-    passed: true,
+    passed: true, runtimeSha256, cartridgeSha256: sha256(proj.lantBytes),
     title: proj.info.title || 'Untitled',
     id: proj.info.id || '',
     files: proj.files.length,
@@ -241,6 +276,9 @@ function scaffoldProject(dir, { template = '3ds-zelda', title, author = 'Indie C
   const absDir = path.resolve(dir);
   const slug = path.basename(absDir).toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'my-game';
   const gameTitle = title || slug.split('-').map(w => w ? w[0].toUpperCase() + w.slice(1) : '').join(' ');
+  if (fs.existsSync(absDir) && (fs.lstatSync(absDir).isSymbolicLink() || fs.readdirSync(absDir).length)) throw new Error('Choose an empty project directory.');
+  if (!['3ds-zelda', 'minimal'].includes(template)) throw new Error('Unknown template.');
+  if (/[\r\n"#\\]/.test(gameTitle + author)) throw new Error('Use a single line without quotes, # or backslashes.');
   fs.mkdirSync(path.join(absDir, 'assets'), { recursive: true });
 
   fs.writeFileSync(path.join(absDir, 'game.info'), [
@@ -249,11 +287,11 @@ function scaffoldProject(dir, { template = '3ds-zelda', title, author = 'Indie C
     'version=1.0.0',
     `author=${author}`,
     'entry=main.wick',
-    'engine=1.1',
+    'engine=1.2',
     '',
   ].join('\n'));
 
-  const worldWick = `// world.wick — Imported automatically by main.wick via Wick 0.6 multi-file modules!
+  const worldWick = `// world.wick — Imported automatically by main.wick via Wick 0.7 multi-file modules!
 let m_terr     = lt.terrain(24, 0.35, 4.4, 11)
 let p_cottage  = lt.prop(0)
 let p_pedestal = lt.prop(1)
@@ -282,7 +320,7 @@ fn ground_y(x: num, z: num): num {
 }
 `;
 
-  const mainWick = template === 'minimal' ? `// ${gameTitle} — Minimal Wick 0.6 + Lantern 1.1 Starter
+  const mainWick = template === 'minimal' ? `// ${gameTitle} — Minimal Wick 0.7 + Lantern 1.2 Starter
 let cube = lt.cube()
 let t = 0.0
 
@@ -296,7 +334,7 @@ fn draw() {
   lt.draw_fx(cube, 0, 0.8 + sin(t * 2) * 0.2, 0, t, t * 1.4, 0, 1.2, 1.2, 1.2, 0.98, 0.76, 0.24, -1, 0.2, 0, 0.1)
   lt.print("${gameTitle.toUpperCase()}", 12, 12, 1, 0.92, 0.55, 1)
 }
-` : `// ${gameTitle} — 3DS-Zelda Starter (Wick 0.6 + Lantern 1.1 GPU)
+` : `// ${gameTitle} — 3DS-Zelda Starter (Wick 0.7 + Lantern 1.2 GPU)
 // Controls: WASD/Arrows/Drag Move · Space/Z/Click Sword · Shift/X/Right-Click Dash
 import "world.wick"
 
@@ -379,71 +417,63 @@ fn draw() {
   if (template !== 'minimal') fs.writeFileSync(path.join(absDir, 'world.wick'), worldWick);
   fs.writeFileSync(path.join(absDir, 'main.wick'), mainWick);
 
-  const agentRules = `# ${gameTitle} — AI Agent & Developer Rules (Famemu / Wick 0.6 + Lantern 1.1)
+  const agentRules = `# ${gameTitle} — AI Agent & Developer Rules (Famemu / Wick 0.7 + Lantern 1.2)
 
 - **Full Language & Engine Spec:** Fetch \`https://play.famemu.aulenor.com/llms.txt\` (or read \`llms.txt\` in \`alikatgh/lantern\`).
-- **Strict Wick 0.6 Rules:** Use \`elif\` (never \`else if\`), \`and\`/\`or\`/\`not\` (never \`&&\`/\`||\`/\`!\`), type-annotate empty lists (\`let arr: list<T> = []\`), split big systems with \`import "file.wick"\`.
+- **Strict Wick 0.7 Rules:** Use \`elif\` (never \`else if\`), \`and\`/\`or\`/\`not\` (never \`&&\`/\`||\`/\`!\`), type-annotate empty lists (\`let arr: list<T> = []\`), split big systems with \`import "file.wick"\`.
 - **3DS-Zelda Visual Bar:** Always enable \`lt.shadows(true)\`, \`lt.bloom(0.24, 0.14)\`, \`lt.camera_oblique(..., 46, 36)\`, and pack seamless 256×256 \`.webp\` textures inside \`assets/\` loaded via \`lt.load_img("...")\`.
 - **Mandatory Verification Before Shipping:**
   \`\`\`bash
   famemu check .
-  famemu publish . --summary "Your game pitch"
+  famemu plan . --json
   \`\`\`
-  Publishing once distributes your \`.lant\` cartridge across Web, iOS, macOS, and Android via the Famemu Store!
+  Stop for creator review. Never request a key or publish from an agent session.
 `;
   fs.writeFileSync(path.join(absDir, 'CLAUDE.md'), agentRules);
   fs.writeFileSync(path.join(absDir, 'AGENTS.md'), agentRules);
   fs.writeFileSync(path.join(absDir, '.cursorrules'), agentRules);
 
-  console.log(`Scaffolded Famemu Wick 0.6 project at ${absDir}`);
+  console.log(`Scaffolded Famemu Wick 0.7 project at ${absDir}`);
   console.log(`  Next steps:`);
   console.log(`    1. Put seamless 256x256 .webp/.png textures or .obj models in ${path.join(dir, 'assets')}`);
   console.log(`    2. Verify headlessly: famemu check ${dir}`);
-  console.log(`    3. Publish everywhere: famemu publish ${dir}`);
+  console.log(`    3. Prepare a local release plan: famemu plan ${dir}`);
 }
 
 // ---- CLI Argument Parser ----
-function parseArgs(argv) {
-  const pos = [];
-  const flags = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith('--')) {
-      const key = a.slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith('-')) { flags[key] = next; i++; }
-      else flags[key] = true;
-    } else if (a === '-o' && argv[i + 1]) {
-      flags.out = argv[++i];
-    } else {
-      pos.push(a);
-    }
-  }
-  return { cmd: pos[0] || 'help', args: pos.slice(1), flags };
-}
-
+const stringFlags = ['template','title','author','frames','wasm','store','summary','controls','supporter-url','jam','genre','cover','shot','tags','rating','version','notes','description','approve'];
 async function main() {
-  const { cmd, args, flags } = parseArgs(process.argv.slice(2));
-  const storeUrl = String(flags.store || DEFAULT_STORE).replace(/\/$/, '');
-
-  if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
-    console.log(`famemu — Open-Source Developer CLI for Wick 0.6 + Lantern 1.1\n
+  const { positionals: [cmd = 'help', ...args], values: flags } = parseArgs({
+    allowPositionals: true,
+    options: {
+      ...Object.fromEntries(stringFlags.map(key => [key, { type: 'string' }])),
+      json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      out: { type: 'string', short: 'o' },
+    },
+  });
+  if (args.length > 1) throw new Error('Specify one project directory.');
+  const storeUrl = (flags.store ?? process.env.FAMEMU_STORE_URL ?? DEFAULT_STORE).replace(/\/$/, '');
+  if (flags.help || cmd === 'help') {
+    console.log(`famemu — Open-Source Developer CLI for Wick 0.7 + Lantern 1.2\n
 Commands:
   init <dir> [--template 3ds-zelda|minimal] [--title "..."] [--author "..."]
   check [dir] [--frames 120] [--wasm <path>] [--json]
   pack [dir] [-o dist/game.lant]
-  publish [dir] [--store ${DEFAULT_STORE}] [--summary "..."] [--controls "..."] [--supporter-url "..."] [--jam micro-jam-1]
+  runtime  Install the pinned Lantern WASM (network access)
+  plan [dir] [--json]  Verify and preview a release locally without credentials
+  publish [dir] --approve <reviewed plan digest> [--store ${DEFAULT_STORE}] [--summary "..."] [--controls "..."] [--supporter-url "..."] [--jam micro-jam-1]
   spec     Print full machine-readable llms.txt specification for AI agents`);
     return;
   }
+
+  if (cmd === 'runtime') return installRuntime();
 
   if (cmd === 'spec') {
     const localSpec = path.join(REPO_ROOT, 'llms.txt');
     if (fs.existsSync(localSpec)) {
       process.stdout.write(fs.readFileSync(localSpec, 'utf8'));
     } else {
-      const res = await fetch(`${storeUrl}/llms.txt`);
-      process.stdout.write(await res.text());
+      throw new Error('Open llms.txt in the Lantern repository.');
     }
     return;
   }
@@ -462,6 +492,7 @@ Commands:
   if (cmd === 'pack') {
     const proj = collectProject(args[0] || '.');
     const outPath = path.resolve(flags.out || path.join(proj.absDir, 'dist', `${path.basename(proj.absDir)}.lant`));
+    if (!outPath.toLowerCase().endsWith('.lant') || (fs.existsSync(outPath) && !fs.lstatSync(outPath).isFile())) throw new Error('Choose a regular .lant output file.');
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, proj.lantBytes);
     console.log(`Packed ${outPath} (${proj.lantBytes.length.toLocaleString()} bytes, ${proj.files.length} files, CRC-32 OK)`);
@@ -472,15 +503,17 @@ Commands:
 
   if (cmd === 'check') {
     const proj = collectProject(args[0] || '.');
+    const frames = Number(flags.frames ?? 120);
+    if (!Number.isInteger(frames) || frames < 1 || frames > 3600) throw new Error('Frames must be an integer from 1 to 3600.');
     const res = await runHeadlessCheck(proj, {
-      frames: Number(flags.frames) || 120,
+      frames,
       wasmPath: typeof flags.wasm === 'string' ? flags.wasm : undefined,
       storeUrl,
     });
     if (flags.json) {
       console.log(JSON.stringify(res, null, 2));
     } else if (res.passed) {
-      console.log(`PASS: "${res.title}" compiled & ran ${res.framesSimulated} frames cleanly in Lantern 1.1 WASM!`);
+      console.log(`PASS: "${res.title}" compiled & ran ${res.framesSimulated} frames cleanly in Lantern 1.2 WASM!`);
       console.log(`  Package: ${res.bytes.toLocaleString()} bytes (${res.files} files) · 3DS WebGL2 GPU: ${res.is3dsGpu ? 'YES' : 'NO'} · Peak GPU stream: ${res.maxGpuCmdFloats} floats`);
       for (const w of res.warnings) console.warn(`  WARN: ${w}`);
       if (res.missingAssets.length) console.warn(`  WARN: Missing optional assets: ${res.missingAssets.join(', ')}`);
@@ -491,15 +524,18 @@ Commands:
     return;
   }
 
-  if (cmd === 'publish') {
+  if (cmd === 'plan' || cmd === 'publish') {
+    // Authorize only the canonical store. Never send credentials to a project-provided endpoint.
+    if (storeUrl !== DEFAULT_STORE) throw new Error('This SDK publishes only to the official Famemu Store.');
     const proj = collectProject(args[0] || '.');
     const check = await runHeadlessCheck(proj, {
-      frames: 60,
+      frames: 120,
       wasmPath: typeof flags.wasm === 'string' ? flags.wasm : undefined,
       storeUrl,
     });
     if (!check.passed) {
-      console.error(`Publish aborted — headless WASM check failed (${check.stage}): ${check.error}`);
+      if (flags.json) console.log(JSON.stringify(check));
+      else console.error(`Check failed (${check.stage}): ${check.error}`);
       process.exitCode = 1;
       return;
     }
@@ -507,7 +543,8 @@ Commands:
       const e = path.extname(p).toLowerCase();
       if (e === '.webp') return 'image/webp';
       if (e === '.jpg' || e === '.jpeg') return 'image/jpeg';
-      return 'image/png';
+      if (e === '.png') return 'image/png';
+      throw new Error('Use PNG, JPEG or WebP artwork.');
     };
     let coverBase64 = '';
     let coverMime = 'image/png';
@@ -515,22 +552,22 @@ Commands:
     const autoCover = coverFlag
       ? path.resolve(coverFlag)
       : ['cover.png', 'cover.webp', 'cover.jpg', 'assets/cover.png', 'assets/cover.webp'].map(f => path.join(proj.absDir, f)).find(f => fs.existsSync(f));
-    if (autoCover && fs.existsSync(autoCover)) {
-      coverBase64 = fs.readFileSync(autoCover).toString('base64');
+    if (autoCover) {
       coverMime = mimeForImg(autoCover);
+      coverBase64 = readRegular(autoCover, MAX_ART).toString('base64');
     }
     const screenshots = [];
     const shotFlag = typeof flags.shot === 'string' ? flags.shot.split(',').map(s => s.trim()).filter(Boolean) : [];
-    for (const sf of shotFlag.slice(0, 4)) {
+    if (shotFlag.length > 4) throw new Error('Choose at most four screenshots.');
+    for (const sf of shotFlag) {
       const ap = path.resolve(sf);
-      if (fs.existsSync(ap)) {
-        screenshots.push({ dataBase64: fs.readFileSync(ap).toString('base64'), mime: mimeForImg(ap) });
-      }
+      screenshots.push({ mime: mimeForImg(ap), dataBase64: readRegular(ap, MAX_ART).toString('base64') });
     }
     const tags = typeof flags.tags === 'string'
       ? flags.tags.split(',').map(s => s.trim()).filter(Boolean)
       : ['Wick 0.7', 'Lantern 1.2'];
 
+    if (tags.length > 6 || tags.some(t => t.length > 24)) throw new Error('Use up to six tags of 24 characters each.');
     const payload = {
       title: String(flags.title || proj.info.title || path.basename(proj.absDir)),
       author: String(flags.author || proj.info.author || 'Famemu Creator'),
@@ -549,19 +586,38 @@ Commands:
       screenshots,
       packageBase64: Buffer.from(proj.lantBytes).toString('base64'),
     };
-    const apiKey = String(flags.key || process.env.FAMEMU_API_KEY || '').trim();
-    const headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    const bodyJson = JSON.stringify(payload);
+    const requestBytes = Buffer.byteLength(bodyJson);
+    if (requestBytes > 16 * 1024 * 1024) throw new Error('Upload exceeds 16 MiB including artwork and encoding.');
+    const digest = sha256(JSON.stringify([storeUrl, check.runtimeSha256, bodyJson]));
+    if (cmd === 'plan') {
+      const { packageBase64, coverBase64, screenshots, ...listing } = payload;
+      const media = [coverBase64, ...screenshots.map(shot => shot.dataBase64)];
+      const plan = {
+        schema: 'famemu.release.v1', action: 'review', published: false, storeUrl,
+        digest, requestBytes, listing, check, cartridgeSha256: sha256(proj.lantBytes),
+        files: proj.files.map(([name, bytes]) => ({ name, bytes: bytes.length, sha256: sha256(bytes) })),
+        media: media.map((data, i) => data ? { kind: i ? 'screenshot' : 'cover', sha256: sha256(Buffer.from(data, 'base64')) } : null).filter(Boolean),
+      };
+      console.log(JSON.stringify(plan, null, flags.json ? 0 : 2));
+      return;
+    }
+    if (flags.approve !== digest) throw new Error('Missing or stale approval. Review famemu plan with the same listing options first.');
+    const apiKey = process.env.FAMEMU_API_KEY?.trim();
+    if (!apiKey) throw new Error('A publish-scoped key is required in the trusted release environment.');
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey };
     const res = await fetch(`${storeUrl}/api/publish`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(payload),
+      body: bodyJson, redirect: 'error', signal: AbortSignal.timeout(20000),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(`Publish failed (${res.status}): ${body.error || JSON.stringify(body)}`);
+      throw new Error(`Publish failed (${res.status}). Check permissions and listing requirements.`);
     }
-    console.log(`PUBLISHED TO FAMEMU STORE (Web + iOS + macOS + Android)!`);
+    if (!/^[a-z0-9-]+$/.test(body.game?.slug || '')) throw new Error('Unexpected response. Check the store before retrying.');
+    if (flags.json) return console.log(JSON.stringify({ published: true, digest, slug: body.game.slug }));
+    console.log('Published to the Famemu Store.');
     console.log(`  Store Page:    ${storeUrl}${body.storeUrl || '/game/' + body.game?.slug}`);
     console.log(`  Play URL:      ${storeUrl}${body.playUrl}`);
     console.log(`  Cartridge URL: ${storeUrl}${body.game?.cartridgeUrl || ''}`);
@@ -573,6 +629,7 @@ Commands:
 }
 
 main().catch(err => {
-  console.error(err.message || err);
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ passed: false, stage: 'input', error: err.message }));
+  else console.error(err.message || err);
   process.exit(1);
 });

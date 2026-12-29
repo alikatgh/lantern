@@ -518,6 +518,20 @@ static Value nWrapAngle(VM&, const Value* a, int) {
     if (x < 0) x += kTau;
     return Value::num(x - kPi);
 }
+// Half-life in seconds, independent of the number of simulation steps.
+// expm1 retains precision when dt is very small relative to the half-life.
+static double followWeight(double halfLife, double dt) {
+    if (dt <= 0) return 0;
+    if (halfLife <= 0) return 1;
+    return -std::expm1(-0.6931471805599453 * dt / halfLife);
+}
+static Value nDamp(VM&, const Value* a, int) {
+    return Value::num(a[0].d + (a[1].d - a[0].d) * followWeight(a[2].d, a[3].d));
+}
+static Value nDampAngle(VM& vm, const Value* a, int) {
+    const Value delta = Value::num(a[1].d - a[0].d);
+    return Value::num(a[0].d + nWrapAngle(vm, &delta, 1).d * followWeight(a[2].d, a[3].d));
+}
 static Value nSmoothstep(VM&, const Value* a, int) {
     double e0 = a[0].d, e1 = a[1].d;
     if (e1 == e0) return Value::num(a[2].d < e0 ? 0.0 : 1.0);
@@ -634,6 +648,8 @@ static void installBuiltins(VM* vm) {
     addNative(vm, nullptr, "dist(num, num, num, num): num", nDist, e);
     addNative(vm, nullptr, "dist3(num, num, num, num, num, num): num", nDist3, e);
     addNative(vm, nullptr, "wrap_angle(num): num", nWrapAngle, e);
+    addNative(vm, nullptr, "damp(num, num, num, num): num", nDamp, e);
+    addNative(vm, nullptr, "damp_angle(num, num, num, num): num", nDampAngle, e);
     addNative(vm, nullptr, "smoothstep(num, num, num): num", nSmoothstep, e);
     addNative(vm, nullptr, "rand(): num", nRand, e);
     addNative(vm, nullptr, "srand(num)", nSrand, e);

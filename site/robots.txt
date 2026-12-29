@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://famemu.aulenor.com/sitemap.xml
+Sitemap: https://alikatgh.github.io/lantern/sitemap.xml

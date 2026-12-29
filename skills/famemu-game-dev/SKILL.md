@@ -1,22 +1,22 @@
 ---
 name: famemu-game-dev
-description: Build, verify headlessly in WASM, and publish 3DS-class 3D or HD-2D games in Wick 0.6 + Lantern 1.1 for the Famemu Store (Web, iOS, macOS, Android). Use whenever building, debugging, optimizing, or shipping a Famemu/Lantern/Wick game.
+description: Build, verify headlessly in WASM, and publish 3DS-class 3D or HD-2D games in Wick 0.7 + Lantern 1.2 for the Famemu Store (Web, iOS, macOS, Android). Use whenever building, debugging, optimizing, or shipping a Famemu/Lantern/Wick game.
 ---
 
-# Famemu Game Developer Skill (Wick 0.6 + Lantern 1.1)
+# Famemu Game Developer Skill (Wick 0.7 + Lantern 1.2)
 
-Follow this workflow to ship a Nintendo 3DS-grade game cleanly on your first pass, with deterministic headless verification and 1-command multi-platform publishing.
+Follow this workflow to build and check a cartridge locally before requesting release approval.
 
 ## Step 1: Read the Exact Spec
 Never guess `lt.*` APIs or Wick syntax. Read `llms.txt` in this repo (or fetch `https://play.famemu.aulenor.com/llms.txt`).
-Remember the top 4 Wick 0.6 syntax rules:
+Remember the top 4 Wick 0.7 syntax rules:
 1. Use `elif`, NEVER `else if`.
 2. Use `and` / `or` / `not`, NEVER `&&` / `||` / `!`.
 3. Explicitly type-annotate every empty list: `let foes: list<Enemy> = []`.
 4. Compound assignments (`+=`, `-=`, `*=`, `/=`) work on variables AND record fields (`e.hp -= dmg`).
 
 ## Step 2: Scaffold & Organize Multi-File Architecture
-Use `node tools/famemu-cli/famemu.mjs init <dir> --template 3ds-zelda` or structure your game cleanly:
+Use `node tools/famemu-cli/famemu.mjs init <dir>` or structure your game cleanly:
 - `game.info` — `id`, `title`, `version`, `author`, `entry=main.wick`, `engine=1.1`
 - `main.wick` — entry point with `fn update(dt: num)` and `fn draw()`
 - `world.wick`, `combat.wick`, `hud.wick` — split complex logic via `import "world.wick"`
@@ -36,15 +36,12 @@ Run:
 ```bash
 node tools/famemu-cli/famemu.mjs check <dir> --frames 120
 ```
-This compiles `main.wick` + imports inside the real `lantern-studio.wasm` binary, verifies every referenced asset exists in the `.lant` package, simulates 120 frames with synthetic movement/action/start inputs, and confirms:
-- Zero compiler or runtime errors
-- 3DS GPU pipeline active (`is3dsGpu: true`)
-- Cartridge under size budget (`< 1 MB` recommended)
+Review diagnostics and missing assets. Play through the game on the target renderer to verify input, audio, performance and progression.
 
-## Step 5: Publish Once → Live on Web, iOS, macOS, and Android
+## Step 5. Request creator review
+
 ```bash
-node tools/famemu-cli/famemu.mjs publish <dir> \
-  --summary "Your player-facing game pitch" \
-  --controls "WASD/Arrows move · Space/Click Slash · Shift Dash"
+node tools/famemu-cli/famemu.mjs plan <dir> --json
 ```
-This packs a CRC-32 verified `LANTPKG1` `.lant` cartridge and publishes it to `https://play.famemu.aulenor.com/api/publish`, returning the instant-play Web link AND adding it to the live Famemu Store catalog consumed by native iOS, macOS, and Android apps.
+
+Review the listing, files, media and destination. Return the plan digest and stop. Follow the trust boundaries in section 5 of `llms.txt`. Keep publisher credentials out of the editing agent and all project files.

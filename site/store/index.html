@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>lantern store — games for the lantern engine</title>
-<meta name="description" content="Curated games for the lantern engine, delivered as .lant packages. Open engine, honest store: developers keep 85%.">
-<link rel="canonical" href="https://famemu.aulenor.com/store/">
+<meta name="description" content="Play Lantern games, explore the source, and prepare a Wick project for Famemu Play.">
+<link rel="canonical" href="https://alikatgh.github.io/lantern/store/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="lantern store — games for the lantern engine">
-<meta property="og:description" content="Curated .lant games for the lantern engine. Developers keep 85%.">
-<meta property="og:url" content="https://famemu.aulenor.com/store/">
-<meta property="og:image" content="https://famemu.aulenor.com/assets/v06-showcase-title.png">
+<meta property="og:description" content="Play Lantern games and prepare a Wick project for Famemu Play.">
+<meta property="og:url" content="https://alikatgh.github.io/lantern/store/">
+<meta property="og:image" content="https://alikatgh.github.io/lantern/assets/vale-4-vale.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="../style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='5' y='2' width='6' height='3' fill='%23e8be3c'/><rect x='4' y='5' width='8' height='8' fill='%23e8be3c'/><rect x='6' y='7' width='4' height='4' fill='%230e0d16'/></svg>">
@@ -19,73 +19,90 @@
 
 <header class="site">
   <div class="wrap">
-    <a class="brand" href="../"><span class="tip">◆</span> lantern</a>
-    <nav class="top">
+    <div class="header-bar">
+      <a class="brand" href="../"><span class="tip">◆</span> lantern</a>
+    </div>
+    <details class="site-menu" open>
+      <summary>Menu <svg class="menu-icon" viewBox="0 0 18 18" aria-hidden="true"><path class="menu-open" d="M3 4h12M3 9h12M3 14h12"/><path class="menu-close" d="m4 4 10 10M14 4 4 14"/></svg></summary>
+      <nav class="top" aria-label="Main navigation">
       <a href="../#features">Features</a>
       <a href="../docs/">Docs</a>
-      <a href="./" class="active">Store</a>
+      <a href="./" class="active" aria-current="page">Store</a>
       <a href="https://github.com/alikatgh/lantern">GitHub</a>
-    </nav>
+      </nav>
+    </details>
   </div>
 </header>
+
+<script>
+(() => {
+  const menu = document.querySelector(".site-menu");
+  const summary = menu.querySelector("summary");
+  const nav = menu.querySelector("nav");
+  const compact = matchMedia("(max-width: 1050px)");
+  const syncMenu = () => {
+    const focused = document.activeElement;
+    menu.open = !compact.matches;
+    if (compact.matches && menu.contains(focused)) summary.focus();
+    else if (!compact.matches && focused === summary) nav.querySelector("a").focus();
+  };
+  // Keep links available without scripts; enhance the narrow layout on load.
+  syncMenu();
+  compact.addEventListener("change", syncMenu);
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && compact.matches && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      summary.focus();
+    }
+  });
+  nav.addEventListener("click", event => {
+    const link = event.target.closest("a[href]");
+    if (compact.matches && link && link.hash) menu.open = false;
+  });
+})();
+</script>
 
 <div class="wrap">
 
   <div class="hero">
     <h1>The lantern <em>store</em>.</h1>
-    <p class="sub">Games from the famemu project and, soon, from anyone who
-    builds on lantern. Every lantern game sold here ships as a single
-    <code>.lant</code> file written in
-    <a href="https://alikatgh.github.io/wick-site/">wick</a>, so it is
-    <b>pure data</b> — no native code, no file access, no network. The worst
-    a game here can do is render rude pixels.</p>
+    <p class="sub">Play browser games on <a href="https://play.famemu.aulenor.com/">Famemu Play</a>, then explore how they work. Build your own game with <a href="https://wick.aulenor.com/">Wick</a> and Lantern, keep your source, and test each change before preparing a release.</p><div class="cta"><a class="btn primary" href="https://play.famemu.aulenor.com/">Browse playable games ↗</a><a class="btn" href="https://play.famemu.aulenor.com/studio">Open Studio ↗</a></div>
   </div>
 
   <section id="games">
     <h2>Games</h2>
     <div class="gallery">
       <figure>
-        <img class="shot" src="../assets/rocketrush-title.png" width="400" height="300"
-             alt="Rocket Rush title screen over an analog-TV starfield: STRIKER VS ALIENS">
-        <figcaption><b>ROCKET RUSH</b> — free · our original NES arcade
-        shooter: learnable alien formations, sector bosses, one more run.
-        A real NES ROM — plays in any NES emulator. Screenshots are real
-        RF-decoded analog frames.<br>
-        <a href="https://github.com/alikatgh/lantern/releases/latest/download/rocket-rush.nes">Download rocket-rush.nes</a></figcaption>
+        <a href="https://play.famemu.aulenor.com/play/vale-of-embers"><img class="shot" src="../assets/vale-4-vale.webp" width="1200" height="720" alt="Iri on the garden path between two lanterns"></a>
+        <figcaption><b>Vale of Embers 4.3</b> · Carry a spark between lanterns, find the Sunblade and turn the Guardian’s shockwave back on it.<br>
+        <a href="https://play.famemu.aulenor.com/play/vale-of-embers">Play Vale of Embers ↗</a></figcaption>
       </figure>
       <figure>
-        <img class="shot" src="../assets/v06-room.png" width="400" height="240"
-             alt="A warm lantern-rendered interior with a shopkeeper">
-        <figcaption><b>KORA</b> — in development, will be sold here · the
-        flagship: a Zelda-scale journey through the Himalayas, built on
-        lantern.</figcaption>
+        <a href="https://play.famemu.aulenor.com/play/kora-night"><img class="shot" src="../assets/kora-night-play.webp" width="1200" height="720" alt="The four lamps in Kora Night’s mountain courtyard"></a>
+        <figcaption><b>Kora Night 3.1</b> · Dash between four lamps and keep the flames alive until sunrise.<br>
+        <a href="https://play.famemu.aulenor.com/play/kora-night">Play Kora Night ↗</a></figcaption>
       </figure>
     </div>
-    <p class="lead">lantern games arrive as <code>.lant</code> files: grab
-    the engine from the
-    <a href="https://github.com/alikatgh/lantern/releases">releases page</a>
-    and run <code>lantern game.lant</code>. macOS today; iPhone/iPad next.</p>
+    <p class="lead">For an 8-bit game, <a href="https://play.famemu.aulenor.com/play/rocket-rush-8">play Rocket Rush 8</a> or
+    <a href="https://play.famemu.aulenor.com/assets/rocket-rush-8.nes">download the NES cartridge</a>.</p>
+    <p>Use Studio for current Lantern cartridges. Check the <a href="https://github.com/alikatgh/lantern/releases">native release notes</a> for engine and platform compatibility.</p>
   </section>
 
   <section id="developers">
-    <h2>Sell your game here</h2>
-    <p class="lead">The engine is free and open source; the store is how it
-    sustains itself — and most of every sale belongs to the person who made
-    the game.</p>
+    <h2>Prepare your game for players</h2>
+    <p class="lead">Start with a playable build, an accurate listing, and screenshots from your game. Review the release plan before deciding to publish.</p>
     <div class="grid">
       <div class="cell">
-        <h3>You keep 85%</h3>
-        <p>The store takes 15% of each sale — payment processing comes out
-        of our share, not yours. Compare: Steam takes 30%. Free games cost
-        nothing to list. Paid checkout opens soon; the catalog and
-        submissions are open today.</p>
+        <h3>Play, then build</h3>
+        <p>Explore the current <a href="https://play.famemu.aulenor.com/">browser catalog</a> and open a project in Studio. Editing, checking, and preparing a local release plan do not require a publishing key.</p>
       </div>
       <div class="cell">
         <h3>Write it in wick</h3>
-        <p>Store games are wick-only — that is what makes them safe to
-        distribute and cheap to review honestly. Lua remains fully
-        supported for local development.
-        <a href="https://alikatgh.github.io/wick-site/">Learn wick</a> —
+        <p>Wick is the source language for store packages. Static types and a
+        compact engine API keep the project easy to inspect. Lua is also
+        available for local development.
+        <a href="https://wick.aulenor.com/">Learn wick</a> —
         it's Lua-small, and the compiler catches the bugs Lua saves for
         your players.</p>
       </div>
@@ -98,11 +115,8 @@
         your game stays yours.</p>
       </div>
       <div class="cell">
-        <h3>Submit it</h3>
-        <p><a href="https://github.com/alikatgh/lantern/issues/new?template=game-submission.md">Open a submission</a>
-        on GitHub with your .lant attached. Curation is a human playing
-        your game: it must run at 60 fps, be your own work, and be
-        finishable. That's the bar.</p>
+        <h3>Review the release</h3>
+        <p>Read the <a href="https://wick.aulenor.com/docs/agentic/">developer workflow</a>, review your cartridge and listing, and keep release credentials in your trusted environment. Use <a href="https://github.com/alikatgh/lantern/issues/new?template=game-submission.md">GitHub</a> for project questions.</p>
       </div>
     </div>
   </section>
