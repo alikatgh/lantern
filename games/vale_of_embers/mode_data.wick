@@ -1,0 +1,91 @@
+// mode_data.wick — Default Campaign Mode Pack (overridden dynamically by Famemu Visual Mode Maker)
+// Schema: valemode.v1 (compiled to native Wick 0.7 for 60 FPS zero-overhead execution)
+
+let mode_active = false
+let mode_id = "campaign"
+let mode_title = "Vale of Embers: The Two Hearths"
+let mode_kind = "campaign"    // campaign | dungeon | boss_rush | survival | pvp | coop | randomizer
+let mode_biome = 0            // 0=Highvale, 1=Shrine, 2=Sanctum, 3=Undervale, 4=Frostvault
+let mode_start_hp = 10
+let mode_enemy_scale = 1.0
+let mode_tools_mask = 1       // bitmask of unlocked tools (bit 0 = Ember-Slip Cloak)
+let mode_goal_kills = 0
+let mode_time_limit = 0.0
+let mode_friendly_fire = false
+let mode_seed = 42
+let mode_hero_mode = false
+
+// 16x12 custom room tile codes (used when mode_active == true in Zone 16):
+// 0=floor, 1=wall, 2=weave_wall, 3=cracked_wall, 4=water, 5=lava, 6=switch, 7=chest,
+// 8=slime, 9=knight, 10=boss, 11=wisp, 12=grapple_post, 13=rift_portal, 14=player_spawn, 15=brazier
+let mode_grid: list<num> = []
+
+// Shared Campaign & Tool Inventory Globals (declared first for strict acyclic Wick imports)
+let cur_tool = 0
+let owned_tools = [true, false, false, false, false, false, false]
+let tool_level = [1, 1, 1, 1, 1, 1, 1]
+let sword_tier = 1
+let tunic_tier = 1
+let wisps_found = 0
+let heart_shards = 0
+let seals_done = [false, false, false, false, false, false, false]
+let seals_count = 0
+let campaign_complete = false
+record CrackedWall {
+  zone: num, x: num, z: num, broken: bool, reward: num
+}
+
+let cracked_walls: list<CrackedWall> = []
+let wall_weave = false
+let dialogue_speaker = ""
+let dialogue_line = ""
+let dialogue_t = 0.0
+let next_zone_req = -1
+let next_zone_x = 0.0
+let next_zone_z = 0.0
+let req_phys_rebuild = false
+
+fn req_zone(z: num, x: num, zz: num) {
+  next_zone_req = z
+  next_zone_x = x
+  next_zone_z = zz
+}
+
+fn zone_display_name(z: num): str {
+  if z == 0 { return "Emerald Vale" }
+  if z == 1 { return "Sunken Shrine" }
+  if z == 2 { return "Obsidian Sanctum" }
+  if z == 3 { return "Hearthhaven Village" }
+  if z == 4 { return "Whispering Weald" }
+  if z == 5 { return "Sunsteppe Crags" }
+  if z == 6 { return "Sapphire Marsh" }
+  if z == 7 { return "Frostspire Ridge" }
+  if z == 8 { return "Ashen Undervale" }
+  if z == 9 { return "Hollow Root Sanctum" }
+  if z == 10 { return "Brimstone Kiln" }
+  if z == 11 { return "Tideglass Cistern" }
+  if z == 12 { return "Glasswind Spire" }
+  if z == 13 { return "Cinder Archive" }
+  if z == 14 { return "Frostvault Depths" }
+  if z == 15 { return "Obsidian Citadel" }
+  if mode_active { return mode_title }
+  return "Ember Arena"
+}
+
+fn tool_name(idx: num): str {
+  if idx == 0 { return "Ember-Slip" }
+  if idx == 1 { return "Boomerang" }
+  if idx == 2 { return "Fire-Rod" }
+  if idx == 3 { return "Spark Bomb" }
+  if idx == 4 { return "Hookshot" }
+  if idx == 5 { return "Gust Rod" }
+  return "Hearth Bell"
+}
+
+fn completion_percent(): num {
+  let t_cnt = 0
+  for i in 0..7 {
+    if owned_tools[i] { t_cnt += 1 }
+  }
+  return min(100, floor((seals_count / 7.0) * 35.0 + (wisps_found / 40.0) * 35.0 + (heart_shards / 16.0) * 16.0 + (t_cnt / 7.0) * 14.0))
+}

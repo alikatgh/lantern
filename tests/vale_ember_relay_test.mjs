@@ -62,6 +62,10 @@ function cartridge(src) {
     ['game.info', fs.readFileSync(path.join(game, 'game.info'))],
     ['main.wick', Buffer.from(src)],
   ];
+  for (const name of fs.readdirSync(game).sort()) {
+    if (name.endsWith('.wick') && name !== 'main.wick')
+      files.push([name, fs.readFileSync(path.join(game, name))]);
+  }
   for (const name of fs.readdirSync(path.join(game, 'assets')))
     files.push([name, fs.readFileSync(path.join(game, 'assets', name))]);
   const parts = [Buffer.from('LANTPKG1'), Buffer.alloc(4)];

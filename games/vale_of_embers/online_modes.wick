@@ -1,0 +1,321 @@
+// online_modes.wick — Lantern Online 2-4P Co-op / PvP / Shared Hub Bridge & Custom Mode Runner
+// Syncs transparently with famemu-play via lt.load_save("vale_net_rx") / lt.save("vale_net_tx")
+// Zero overhead in offline play or headless WASM tests!
+
+record RemotePeer {
+  id: num, slot: num, zone: num, x: num, z: num, yaw: num,
+  walk: num, spd: num, swing: num, dash: num, hp: num, active: bool
+}
+
+let net_enabled = false
+let net_tx_tick = 0
+let net_role = 0       // 0=offline, 1=coop, 2=pvp, 3=hub
+let net_peers: list<RemotePeer> = []
+let pvp_score = 0
+let mode_wave = 1
+let mode_kills = 0
+let mode_timer = 0.0
+let mode_boss_idx = 0
+let mode_switches_lit = 0
+let mode_switches_total = 0
+
+fn spawn_mode_arena_entities() {
+  let e_empty: list<Enemy> = []
+  enemies = e_empty
+  mode_switches_total = 0
+  mode_switches_lit = 0
+  px = 0.0
+  pz = 6.0
+
+  if len(mode_grid) >= 192 {
+    for gy in 0..12 {
+      for gx in 0..16 {
+        let code = mode_grid[gy * 16 + gx]
+        let wx = (gx - 7.5) * 1.18
+        let wz = (gy - 5.5) * 1.35
+        if code == 14 { px = wx  pz = wz }
+        elif code == 6 { mode_switches_total += 1 }
+        elif code == 8 {
+          let hp0 = max(1, floor(3 * mode_enemy_scale))
+          push(enemies, Enemy { zone: 16, kind: 0, x: wx, z: wz, hx: wx, hz: wz, hp: hp0, maxhp: hp0, hurt: 0, vx: 0, vz: 0, phase: gx, alive: true, state: 0, timer: 0.4, ax: 0, az: 1 })
+        } elif code == 9 {
+          let hp1 = max(2, floor(6 * mode_enemy_scale))
+          push(enemies, Enemy { zone: 16, kind: 1, x: wx, z: wz, hx: wx, hz: wz, hp: hp1, maxhp: hp1, hurt: 0, vx: 0, vz: 0, phase: gy, alive: true, state: 0, timer: 0.5, ax: 0, az: 1 })
+        } elif code == 10 {
+          d_boss_alive[0] = true
+          d_boss_x = wx
+          d_boss_z = wz
+          d_boss_max = max(8, floor(22 * mode_enemy_scale))
+          d_boss_hp = d_boss_max
+        } elif code == 12 {
+          push(grapple_posts, GrapplePost { zone: 16, x: wx, z: wz })
+        }
+      }
+    }
+  } else {
+    if mode_kind == "boss_rush" {
+      d_boss_alive[mode_boss_idx] = true
+      d_boss_x = 0.0
+      d_boss_z = -4.2
+      d_boss_max = floor((18 + mode_boss_idx * 4) * mode_enemy_scale)
+      d_boss_hp = d_boss_max
+    } else {
+      let n_foes = min(6, 2 + mode_wave)
+      for i in 0..n_foes {
+        let ang = (i / n_foes) * tau
+        let fx = cos(ang) * 5.6
+        let fz = sin(ang) * 4.4 - 1.2
+        let k = i % 2
+        let ehp = max(2, floor((3 + k * 3 + mode_wave) * mode_enemy_scale))
+        push(enemies, Enemy { zone: 16, kind: k, x: fx, z: fz, hx: fx, hz: fz, hp: ehp, maxhp: ehp, hurt: 0, vx: 0, vz: 0, phase: i, alive: true, state: 0, timer: 0.5, ax: 0, az: 1 })
+      }
+    }
+  }
+}
+
+fn init_online_and_mode() {
+  let np_empty: list<RemotePeer> = []
+  net_peers = np_empty
+  for i in 0..8 {
+    push(net_peers, RemotePeer { id: i, slot: i, zone: -1, x: 0, z: 0, yaw: 0, walk: 0, spd: 0, swing: 0, dash: 0, hp: 10, active: false })
+  }
+  pvp_score = 0
+  mode_wave = 1
+  mode_kills = 0
+  mode_timer = mode_time_limit
+  mode_boss_idx = 0
+  mode_switches_lit = 0
+  mode_switches_total = 0
+
+  if mode_active {
+    max_hp = clamp(mode_start_hp, 2, 32)
+    hp = max_hp
+    let m = mode_tools_mask
+    let bit_p = 1
+    for ti in 0..7 {
+      owned_tools[ti] = (floor(m / bit_p) % 2) == 1
+      bit_p *= 2
+    }
+    owned_tools[0] = true
+    if mode_kind == "randomizer" {
+      srand(mode_seed)
+      let r1 = 1 + floor(rand() * 5)
+      let r2 = 1 + floor(rand() * 5)
+      owned_tools[r1] = true
+      owned_tools[r2] = true
+      cur_tool = r1
+      show_notice("RANDOMIZER SEED #" + str(mode_seed) + " — Tools & Wisps shuffled!", 3.5)
+    } else {
+      zone = 16
+      req_phys_rebuild = true
+      spawn_mode_arena_entities()
+      mode_on_init()
+      show_notice(mode_title + " — GO!", 3.0)
+    }
+  }
+}
+
+fn on_enemy_defeated(idx: num) {
+  let e = enemies[idx]
+  e.alive = false
+  gems += 2 + e.kind * 2
+  mode_kills += 1
+  lt.sfx(1, 0.38)
+  spawn_sparks(e.x, ground_y(e.x, e.z) + 0.7, e.z, 1.0, 0.82, 0.30, 12)
+  push(pickups, Pickup { zone: e.zone, kind: 0, x: e.x, z: e.z, age: 0, alive: true })
+  if mode_active { mode_on_enemy_kill(e.kind) }
+}
+
+fn setup_mode_arena_physics() {
+  if len(mode_grid) >= 192 {
+    for gy in 0..12 {
+      for gx in 0..16 {
+        let code = mode_grid[gy * 16 + gx]
+        let wx = (gx - 7.5) * 1.18
+        let wz = (gy - 5.5) * 1.35
+        if code == 1 or code == 2 or code == 3 {
+          lt.phys_box(wx, wz, 0.58, 0.66)
+        } elif code == 15 {
+          lt.phys_circle(wx, wz, 0.52)
+        }
+      }
+    }
+  } else {
+    lt.phys_circle(-6.8, -5.5, 0.72)
+    lt.phys_circle( 6.8, -5.5, 0.72)
+    lt.phys_circle(-6.8,  5.5, 0.72)
+    lt.phys_circle( 6.8,  5.5, 0.72)
+  }
+}
+
+fn update_mode_arena(dt: num) {
+  if mode_active { mode_on_tick(dt) }
+  if mode_time_limit > 0 {
+    mode_timer = max(0, mode_timer - dt)
+    if mode_timer <= 0 {
+      mode = "victory"
+      show_notice("TIME COMPLETE! Score: " + str(gems + mode_kills * 10), 4.0)
+      return
+    }
+  }
+  if mode_goal_kills > 0 and mode_kills >= mode_goal_kills {
+    mode = "victory"
+    show_notice("MODE CLEARED! " + str(mode_kills) + " foes defeated!", 4.0)
+    return
+  }
+  // Endless Cinder Tower / Arena auto-wave progression
+  let alive_cnt = 0
+  for i in 0..len(enemies) {
+    if enemies[i].zone == 16 and enemies[i].alive { alive_cnt += 1 }
+  }
+  if mode_kind == "survival" and alive_cnt == 0 {
+    mode_wave += 1
+    hp = min(max_hp, hp + 2)
+    lt.sfx(4, 0.48)
+    show_notice("WAVE " + str(mode_wave) + " — Cinder Tower intensifies!", 2.5)
+    spawn_mode_arena_entities()
+  }
+}
+
+fn draw_mode_arena_world() {
+  let br = 0.52  let bg = 0.56  let bb = 0.66  let btex = t_marble
+  if mode_biome == 0 { br = 0.44  bg = 0.78  bb = 0.42  btex = t_grass }
+  elif mode_biome == 2 { br = 0.62  bg = 0.34  bb = 0.28  btex = t_cliff }
+  elif mode_biome == 3 { br = 0.38  bg = 0.28  bb = 0.52  btex = t_rune }
+  elif mode_biome == 4 { br = 0.78  bg = 0.90  bb = 1.00  btex = t_marble }
+  lt.sky(br * 0.25, bg * 0.28, bb * 0.36, br * 0.55, bg * 0.58, bb * 0.68)
+  lt.hemi_light(0.38, 0.85, 0.34, 1.0, 0.96, 0.88, br * 0.4, bg * 0.4, bb * 0.5)
+  lt.toon(3, 0.38, 0.30)
+  lt.fog(22, 52, br * 0.28, bg * 0.30, bb * 0.38)
+  lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, br, bg, bb, btex, 0.14, 0, 0)
+
+  if len(mode_grid) >= 192 {
+    for gy in 0..12 {
+      for gx in 0..16 {
+        let code = mode_grid[gy * 16 + gx]
+        let wx = (gx - 7.5) * 1.18
+        let wz = (gy - 5.5) * 1.35
+        if code == 1 {
+          lt.draw_fx(m_cube, wx, 0.95, wz, 0, 0, 0, 1.12, 1.9, 1.28, 0.72, 0.68, 0.60, t_brick, 0.32, 0, 0)
+        } elif code == 2 {
+          lt.draw_fx(m_cube, wx, 1.05, wz, 0, 0, 0, 1.12, 2.1, 1.28, 0.94, 0.76, 0.34, t_brick, 0.28, 0, 0.22)
+        } elif code == 3 {
+          lt.draw_fx(m_cube, wx, 0.95, wz, 0, 0, 0, 1.12, 1.9, 1.28, 0.74, 0.46, 0.32, t_cliff, 0.34, 0, 0.16)
+        } elif code == 4 {
+          lt.water(wx, 0.04, wz, 1.18, 1.35, t)
+        } elif code == 5 {
+          lt.draw_fx(m_plane, wx, 0.05, wz, 0, 0, 0, 1.18, 1, 1.35, 1.0, 0.34, 0.08, -1, 0, 0, 0.85)
+        } elif code == 6 {
+          draw_vale_lantern(wx, 0, wz, mode_switches_lit > 0, gx + gy)
+        } elif code == 7 {
+          lt.draw_fx(p_chest, wx, 0, wz, 0, 0, 0, 0.95, 0.95, 0.95, 1.0, 0.86, 0.44, -1, 0.28, 0, 0.42)
+        } elif code == 11 {
+          lt.draw_char(23, wx, 0, wz, t * 2, 0, 0, 0, 0, 0, 0)
+        } elif code == 13 {
+          lt.arc3d(wx, 0.2, wz, 0.45, 0.68, 0, tau, 0.84, 0.42, 1.0, 0.85)
+        } elif code == 15 {
+          lt.draw_fx(p_brazier, wx, 0, wz, 0, 0, 0, 0.95, 0.95, 0.95, 1.0, 0.76, 0.32, -1, 0.28, 0, 0.42)
+        }
+      }
+    }
+  } else {
+    for xi in 0..2 {
+      let px2 = -6.8 + xi * 13.6
+      for zi in 0..2 {
+        let pz2 = -5.5 + zi * 11.0
+        lt.draw_fx(p_brazier, px2, 0, pz2, 0, 0, 0, 1.1, 1.1, 1.1, 1.0, 0.78, 0.36, -1, 0.3, 0, 0.35)
+      }
+    }
+  }
+}
+
+fn poll_host_commands_and_net() {
+  // Read lightweight host command slot (tool select 1..7, quick warp, online peers)
+  let cmd = lt.load_save("vale_cmd") ?? ""
+  if cmd != "" {
+    lt.save("vale_cmd", "")
+    if cmd == "tool_next" { cycle_tool(1) }
+    elif cmd == "tool_prev" { cycle_tool(-1) }
+    elif cmd == "tool_0" { select_tool(0) }
+    elif cmd == "tool_1" { select_tool(1) }
+    elif cmd == "tool_2" { select_tool(2) }
+    elif cmd == "tool_3" { select_tool(3) }
+    elif cmd == "tool_4" { select_tool(4) }
+    elif cmd == "tool_5" { select_tool(5) }
+    elif cmd == "tool_6" { select_tool(6) }
+    elif cmd == "warp_hub" { req_zone(3, 0.0, 4.2)  show_notice("Warped to Hearthhaven Online Hub!", 2.2) }
+    elif cmd == "warp_undervale" { req_zone(8, 0.0, 6.0)  show_notice("Warped to Ashen Undervale!", 2.2) }
+    elif cmd == "warp_arena" { req_zone(16, 0.0, 5.5)  show_notice("Entered Ember Arena!", 2.2) }
+    elif cmd == "net_on_coop" { net_enabled = true  net_role = 1  show_notice("Online 2-4P Co-op Active!", 2.2) }
+    elif cmd == "net_on_pvp" { net_enabled = true  net_role = 2  req_zone(16, 0.0, 5.5)  show_notice("Online PvP Ember Arena Active!", 2.4) }
+    elif cmd == "net_on_hub" { net_enabled = true  net_role = 3  req_zone(3, 0.0, 4.2)  show_notice("Connected to Hearthhaven Shared Hub!", 2.4) }
+    elif cmd == "net_off" { net_enabled = false  net_role = 0 }
+  }
+
+  // Parse remote peer states (up to 4 slots: vale_peer_0 .. vale_peer_3) when online!
+  if net_enabled {
+    net_tx_tick += 1
+    if net_tx_tick >= 3 {
+      net_tx_tick = 0
+      let tx = str(zone) + "," + str(round(px * 100) / 100) + "," + str(round(pz * 100) / 100) + "," + str(round(yaw * 100) / 100) + "," + str(round(move_spd * 100) / 100) + "," + str(round(slash_t * 100) / 100) + "," + str(round(dash_t * 100) / 100) + "," + str(hp) + "," + str(gems + pvp_score * 10)
+      lt.save("vale_net_tx", tx)
+    }
+    for pi in 0..4 {
+      let pk = "vale_peer_" + str(pi)
+      let p_act = lt.load_save(pk + "_on") ?? ""
+      if p_act == "1" {
+        net_peers[pi].active = true
+        net_peers[pi].zone = num(lt.load_save(pk + "_z") ?? "-1") ?? -1
+        net_peers[pi].x = num(lt.load_save(pk + "_x") ?? "0") ?? 0
+        net_peers[pi].z = num(lt.load_save(pk + "_pz") ?? "0") ?? 0
+        net_peers[pi].yaw = num(lt.load_save(pk + "_y") ?? "0") ?? 0
+        net_peers[pi].spd = num(lt.load_save(pk + "_s") ?? "0") ?? 0
+        net_peers[pi].swing = num(lt.load_save(pk + "_sw") ?? "0") ?? 0
+        net_peers[pi].walk += net_peers[pi].spd * 0.14
+      } else {
+        net_peers[pi].active = false
+      }
+    }
+  }
+}
+
+fn draw_online_peers() {
+  if not net_enabled { return }
+  for pi in 0..4 {
+    let p = net_peers[pi]
+    if not p.active or p.zone != zone { continue }
+    let py0 = ground_y(p.x, p.z)
+    lt.shadow(p.x, py0 + 0.04, p.z, 0.72, 0.42)
+    lt.draw_char(10 + (pi % 4), p.x, py0, p.z, p.yaw, p.walk, p.spd, p.swing, 0, 1, 0)
+  }
+}
+
+fn draw_extended_hud() {
+  // 3DS Quick-Equip Tool Badge (bottom-right above notice bar)
+  lt.panel9(302, 178, 92, 24, 1)
+  lt.caption("C: " + tool_name(cur_tool), 348, 186, 84, 8.5, 0.56, 0.96, 1.0, 1)
+
+  // Dialogue Banner (Hearthhaven NPCs)
+  if dialogue_t > 0 {
+    lt.panel9(26, 28, 348, 34, 2)
+    lt.caption(dialogue_speaker, 200, 32, 320, 8.5, 1.0, 0.86, 0.38, 1)
+    lt.caption(dialogue_line, 200, 44, 336, 8, 0.98, 0.96, 0.90, 1)
+  }
+
+  // Dungeon Boss Health Bar (Zones 9..15)
+  if zone >= 9 and zone <= 15 and d_boss_alive[zone - 9] and d_sw_a[zone - 9] and d_sw_b[zone - 9] {
+    let bname = dungeon_boss_name(zone - 9)
+    lt.caption(bname, 311, 6, 155, 10, 1.0, 0.80, 0.48, 1)
+    lt.rect(232, 19, 158, 5, 0.06, 0.03, 0.09, 0.86)
+    lt.rect(233, 20, 156 * clamp(d_boss_hp / max(1, d_boss_max), 0, 1), 3, 0.98, 0.26, 0.16, 1)
+  }
+
+  // Zone / Mode / Online badge (top-left)
+  if zone >= 3 or net_enabled or mode_active {
+    let badge = zone_display_name(zone)
+    if net_role == 1 { badge = badge + " [CO-OP]" }
+    elif net_role == 2 { badge = badge + " [PVP]" }
+    elif net_role == 3 { badge = badge + " [HUB]" }
+    lt.caption(badge, 110, 8, 204, 8.5, 1.0, 0.92, 0.68, 1)
+  }
+}

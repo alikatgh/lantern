@@ -1,0 +1,341 @@
+// world_ext.wick — Highvale 6-Region Overworld + Ashen Undervale Dual-Realm + Hearthhaven Hub
+// Includes: Bram's Tool Shop, Orin's Blacksmith, Elder Maren, 40 Ember Wisps, 16 Heart Shards,
+// Weathervane Fast-Travel, Hero Mode & Official Randomizer support.
+
+record Wisp {
+  id: num, zone: num, x: num, z: num, rescued: bool
+}
+
+record HeartShard {
+  id: num, zone: num, x: num, z: num, taken: bool
+}
+
+// Campaign completion state (core counters declared in mode_data.wick)
+let wisps: list<Wisp> = []
+let shards: list<HeartShard> = []
+let weathervanes = [true, false, false, false, false, false]       // Highvale & Undervale fast-travel points
+let shop_cursor = 0
+let shop_open = false
+
+fn init_campaign_collectibles() {
+  let w_empty: list<Wisp> = []
+  wisps = w_empty
+  let sh_empty: list<HeartShard> = []
+  shards = sh_empty
+  wisps_found = 0
+  heart_shards = 0
+  seals_count = 0
+  campaign_complete = false
+  for i in 0..7 { seals_done[i] = false }
+
+  // 40 Ember Wisps distributed across all 6 Highvale regions, Undervale & 7 Dungeons
+  let wz = [0,0,0, 3,3,3, 4,4,4,4, 5,5,5,5, 6,6,6,6, 7,7,7,7, 8,8,8,8, 9,9, 10,10, 11,11, 12,12, 13,13, 14,14, 15,15]
+  let wid = 0
+  for i in 0..len(wz) {
+    let ang = i * 2.39996 + (mode_seed % 17) * 0.19
+    let rad = 3.2 + (i % 5) * 1.15
+    let wx = clamp(cos(ang) * rad, -7.8, 7.6)
+    let zz = clamp(sin(ang) * rad, -7.6, 7.4)
+    if wz[i] == 0 { wx = clamp(wx, -7.8, 4.4) }
+    push(wisps, Wisp { id: wid, zone: wz[i], x: wx, z: zz, rescued: false })
+    wid += 1
+  }
+
+  // 16 Heart Shards across overworld & dungeons
+  let sz = [0, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 11, 13, 14]
+  for i in 0..len(sz) {
+    let ang = i * 1.91 + 0.65
+    let hx = clamp(cos(ang) * 6.2, -7.6, 7.4)
+    let hz = clamp(sin(ang) * 5.8, -7.4, 7.2)
+    if sz[i] == 0 { hx = -7.2  hz = 5.4 }
+    push(shards, HeartShard { id: i, zone: sz[i], x: hx, z: hz, taken: false })
+  }
+}
+
+fn npc_say(speaker: str, msg: str) {
+  dialogue_speaker = speaker
+  dialogue_line = msg
+  dialogue_t = 4.2
+  lt.tone(480, 0.08, 1, 0.14, 90)
+}
+
+fn interact_hearthhaven_npcs() {
+  // Bram's Hearthshop (-4.6, -2.0): buy/unlock all 7 tools!
+  if dist(px, pz, -4.6, -2.0) < 2.2 {
+    let bought = false
+    for ti in 1..7 {
+      if not owned_tools[ti] {
+        let cost = 10 + ti * 5
+        if gems >= cost {
+          gems -= cost
+          owned_tools[ti] = true
+          cur_tool = ti
+          bought = true
+          lt.sfx(5, 0.45)
+          spawn_sparks(px, py + 1.2, pz, 1.0, 0.85, 0.28, 16)
+          npc_say("Bram's Shop", "Bought " + tool_name(ti) + " for " + str(cost) + " gems! Press C to use.")
+          save_campaign_progress()
+          return
+        } else {
+          npc_say("Bram's Shop", tool_name(ti) + " costs " + str(cost) + " gems (you have " + str(gems) + "). Slay foes or open chests!")
+          return
+        }
+      }
+    }
+    if not bought {
+      npc_say("Bram's Shop", "You own every tool in Highvale! Rescue Ember Wisps to upgrade them to Lv.2.")
+    }
+    return
+  }
+  // Orin's Blacksmith Forge (4.8, -2.0): upgrade Sword Tier (Iron -> Ember -> Dawn) or Tool Lv.2 via Wisps!
+  if dist(px, pz, 4.8, -2.0) < 2.2 {
+    if sword_tier < 3 and gems >= 25 * sword_tier {
+      gems -= 25 * sword_tier
+      sword_tier += 1
+      has_sunblade = true
+      lt.sfx(5, 0.48)
+      spawn_sparks(px, py + 1.2, pz, 1.0, 0.62, 0.16, 18)
+      if sword_tier == 2 { npc_say("Orin the Smith", "Forged the Emberblade! +1 attack power.") }
+      else { npc_say("Orin the Smith", "Masterwork Dawnblade complete! Maximum strike power!") }
+      save_campaign_progress()
+      return
+    }
+    if wisps_found >= 5 {
+      for ti in 1..6 {
+        if owned_tools[ti] and tool_level[ti] < 2 {
+          tool_level[ti] = 2
+          lt.sfx(4, 0.48)
+          npc_say("Orin the Smith", "Your Ember Wisps empowered " + tool_name(ti) + " to Lv.2!")
+          return
+        }
+      }
+    }
+    npc_say("Orin the Smith", "Bring " + str(25 * sword_tier) + " gems to forge your blade, or 5+ Ember Wisps for tool upgrades!")
+    return
+  }
+  // Elder Maren (0.0, -5.6): Campaign guide + 100% progress
+  if dist(px, pz, 0.0, -5.6) < 2.3 {
+    npc_say("Elder Maren", "Seals: " + str(seals_count) + "/7 · Wisps: " + str(wisps_found) + "/40 · Shards: " + str(heart_shards) + "/16 (" + str(completion_percent()) + "%)")
+    return
+  }
+  // Online Hub Rift Gate (0.0, 6.2): jump into Arena / Custom Mode or host online
+  if dist(px, pz, 0.0, 6.2) < 2.2 {
+    req_zone(16, 0.0, 5.5)
+    show_notice("Entered Ember Arena / Online Mode Gate!", 2.5)
+    return
+  }
+}
+
+fn setup_extended_zone_physics() {
+  if zone == 3 {
+    // Hearthhaven Village cottages & plaza monuments
+    lt.phys_box(-5.2, -3.6, 2.0, 1.4)
+    lt.phys_box( 5.2, -3.6, 2.0, 1.4)
+    lt.phys_circle(0.0, 0.0, 1.05) // Central Hearth Fountain
+    lt.phys_circle(-7.2, 4.8, 0.8)
+    lt.phys_circle( 7.2, 4.8, 0.8)
+  } elif zone >= 4 and zone <= 8 {
+    // Overworld biome trees, cliffs, pillars & unbroken cracked walls
+    lt.phys_circle(-6.8, -5.5, 0.85)
+    lt.phys_circle( 6.8, -5.5, 0.85)
+    lt.phys_circle(-6.8,  5.5, 0.85)
+    lt.phys_circle( 6.8,  5.5, 0.85)
+    for ci in 0..len(cracked_walls) {
+      let cw = cracked_walls[ci]
+      if cw.zone == zone and not cw.broken { lt.phys_box(cw.x, cw.z, 1.2, 0.7) }
+    }
+  } elif zone >= 9 and zone <= 15 {
+    setup_dungeon_physics(zone)
+  } elif zone == 16 {
+    setup_mode_arena_physics()
+  }
+}
+
+fn check_extended_portals() {
+  // Zone 0 (Emerald Vale) -> Hearthhaven Village (West Trail) & Sunsteppe Crags (South Bridge)
+  if zone == 0 {
+    if px < -8.2 and pz > 1.0 and pz < 4.8 {
+      req_zone(3, 7.6, 2.0)
+      show_notice("Hearthhaven Village — Shop, Blacksmith & Online Rift Gate", 3.0)
+      return
+    }
+    if pz > 8.4 and abs(px) < 1.6 {
+      req_zone(5, 0.0, -7.2)
+      show_notice("Sunsteppe Crags — South-East Canyon & Brimstone Kiln", 2.8)
+      return
+    }
+  } elif zone == 3 {
+    // Hearthhaven exits: East -> Emerald Vale, North -> Whispering Weald, West -> Sapphire Marsh, South-East -> Frostspire
+    if px > 8.6 and abs(pz - 2.0) < 3.0 { req_zone(0, -7.4, 2.8)  return }
+    if pz < -8.6 and abs(px) < 2.6 { req_zone(4, 0.0, 7.4)  return }
+    if px < -8.6 and abs(pz) < 3.0 { req_zone(6, 7.4, 0.0)  return }
+    if pz > 8.6 and px > 3.0 { req_zone(7, 0.0, 7.4)  return }
+  } elif zone == 4 {
+    if pz > 8.6 and abs(px) < 2.8 { req_zone(3, 0.0, -7.4)  return }
+    if pz < -8.6 and abs(px) < 2.6 { req_zone(9, 0.0, 7.6)  return }
+  } elif zone == 5 {
+    if pz < -8.6 and abs(px) < 2.6 { req_zone(0, 0.0, 7.2)  return }
+    if pz > 8.6 and abs(px) < 2.6 { req_zone(10, 0.0, 7.6)  return }
+  } elif zone == 6 {
+    if px > 8.6 and abs(pz) < 3.0 { req_zone(3, -7.4, 0.0)  return }
+    if pz < -8.6 and abs(px) < 2.6 { req_zone(11, 0.0, 7.6)  return }
+  } elif zone == 7 {
+    if pz > 8.6 and abs(px) < 3.0 { req_zone(3, 4.5, 7.2)  return }
+    if pz < -8.6 and abs(px) < 2.6 { req_zone(14, 0.0, 7.6)  return }
+  } elif zone == 8 {
+    if px < -8.6 and abs(pz) < 2.8 { req_zone(12, 0.0, 7.6)  return }
+    if px > 8.6 and abs(pz) < 2.8 { req_zone(13, 0.0, 7.6)  return }
+    if pz < -8.6 and abs(px) < 2.6 {
+      if seals_count >= 3 or mode_active {
+        req_zone(15, 0.0, 7.6)
+      } else {
+        pz = -8.2
+        show_notice("Obsidian Citadel requires 3+ Hearth Seals (" + str(seals_count) + "/7)", 2.8)
+      }
+      return
+    }
+  } elif zone >= 9 and zone <= 15 {
+    if pz > 8.8 and abs(px) < 2.6 {
+      if zone == 9 { req_zone(4, 0.0, -7.2) }
+      elif zone == 10 { req_zone(5, 0.0, 7.2) }
+      elif zone == 11 { req_zone(6, 0.0, -7.2) }
+      elif zone == 12 { req_zone(8, -7.2, 0.0) }
+      elif zone == 13 { req_zone(8, 7.2, 0.0) }
+      elif zone == 14 { req_zone(7, 0.0, -7.2) }
+      else { req_zone(8, 0.0, -7.2) }
+      return
+    }
+  } elif zone == 16 and not mode_active {
+    if pz > 8.8 and abs(px) < 2.6 { req_zone(3, 0.0, 4.6)  return }
+  }
+}
+
+fn update_extended_world(dt: num) {
+  if dialogue_t > 0 { dialogue_t = max(0, dialogue_t - dt) }
+
+  // Collect Ember Wisps
+  for i in 0..len(wisps) {
+    let w = wisps[i]
+    if not w.rescued and w.zone == zone and dist(px, pz, w.x, w.z) < 1.35 {
+      w.rescued = true
+      wisps_found += 1
+      gems += 5
+      lt.sfx(1, 0.46)
+      spawn_sparks(w.x, 1.0, w.z, 1.0, 0.84, 0.30, 14)
+      show_notice("Rescued Ember Wisp (" + str(wisps_found) + "/40) +5 Gems!", 2.5)
+      save_campaign_progress()
+    }
+  }
+
+  // Collect Heart Shards (every 4 shards = +1 full Heart Container!)
+  for i in 0..len(shards) {
+    let s = shards[i]
+    if not s.taken and s.zone == zone and dist(px, pz, s.x, s.z) < 1.35 {
+      s.taken = true
+      heart_shards += 1
+      lt.sfx(5, 0.45)
+      spawn_sparks(s.x, 0.9, s.z, 1.0, 0.28, 0.45, 16)
+      if heart_shards % 4 == 0 {
+        max_hp = min(32, max_hp + 2)
+        hp = max_hp
+        show_notice("HEART CONTAINER FORMED! (" + str(heart_shards) + "/16 Shards)", 3.2)
+      } else {
+        show_notice("Heart Shard found! (" + str(heart_shards) + "/16)", 2.5)
+      }
+      save_campaign_progress()
+    }
+  }
+
+  if zone >= 9 and zone <= 15 { update_dungeon(dt, zone) }
+  elif zone == 16 { update_mode_arena(dt) }
+}
+
+fn draw_extended_world() {
+  // Biome lighting, sky & terrain for Zones 3..16
+  if zone == 3 {
+    // Hearthhaven Village (warm sunlit cobblestone town square!)
+    lt.sky(0.32, 0.66, 0.96, 0.78, 0.92, 0.98)
+    lt.hemi_light(0.42, 0.84, 0.34, 1.08, 0.98, 0.84, 0.28, 0.44, 0.56)
+    lt.toon(3, 0.34, 0.28)
+    lt.fog(26, 56, 0.72, 0.86, 0.96)
+    lt.point_light(0, 0.0, 1.8, 0.0, 9.0, 1.0, 0.76, 0.34)
+    lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.86, 0.82, 0.74, t_brick, 0.14, 0, 0)
+    lt.draw_fx(m_plane, 0, 0.02, 0, 0, 0, 0, 5.2, 1, 22, 0.92, 0.80, 0.60, t_dirt, 0.1, 0, 0)
+    // Bram's Shop & Orin's Smithy cottages
+    lt.draw_fx(p_cottage, -5.2, 0, -3.6, 0, 0.12, 0, 1.05, 1.05, 1.05, 0.92, 1.0, 0.88, -1, 0.34, 0, 0)
+    lt.draw_fx(p_cottage,  5.2, 0, -3.6, 0, -0.12, 0, 1.05, 1.05, 1.05, 1.0, 0.88, 0.82, -1, 0.34, 0, 0)
+    // Central Hearth Fountain & Online Rift Gate
+    lt.draw_fx(p_brazier, 0, 0, 0, 0, 0, 0, 1.4, 1.2, 1.4, 1.0, 0.84, 0.42, -1, 0.25, 0, 0.35)
+    lt.draw_fx(p_arch, 0, 0, 6.8, 0, 0, 0, 1.15, 1.15, 1.15, 0.72, 0.56, 1.0, -1, 0.28, 0, 0.35)
+    lt.arc3d(0, 0.18, 6.2, 0.9, 1.2, t * 2, t * 2 + 5.2, 0.45, 0.88, 1.0, 0.8)
+    // Village NPCs (Bram, Orin, Elder Maren)
+    lt.draw_char(20, -4.6, 0, -2.0, 0.25, t, 0, 0, 0, 0, 0)
+    lt.draw_char(21,  4.8, 0, -2.0, -0.25, t, 0, sin(t * 2) * 0.4 + 0.4, 0, 0, 0)
+    lt.draw_char(22,  0.0, 0, -5.6, 0.0, t, 0, 0, 0, 0, 0)
+    // Trees framing plaza
+    lt.draw_fx(p_oak, -7.2, 0, 4.8, 0, 0.5, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)
+    lt.draw_fx(p_oak,  7.2, 0, 4.8, 0, 1.9, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)
+  } elif zone >= 4 and zone <= 8 {
+    // Highvale Biomes (4=Weald, 5=Crags, 6=Marsh, 7=Frostspire) & 8=Ashen Undervale!
+    if zone == 4 {
+      lt.sky(0.24, 0.58, 0.48, 0.62, 0.86, 0.68)
+      lt.hemi_light(0.35, 0.85, 0.35, 0.96, 1.02, 0.82, 0.18, 0.42, 0.30)
+      lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.52, 0.86, 0.42, t_grass, 0.12, 0, 0)
+    } elif zone == 5 {
+      lt.sky(0.76, 0.46, 0.24, 0.96, 0.78, 0.52)
+      lt.hemi_light(0.50, 0.82, 0.28, 1.12, 0.90, 0.68, 0.42, 0.24, 0.18)
+      lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.92, 0.64, 0.42, t_cliff, 0.16, 0, 0)
+    } elif zone == 6 {
+      lt.sky(0.18, 0.46, 0.72, 0.52, 0.82, 0.92)
+      lt.hemi_light(0.35, 0.84, 0.38, 0.90, 0.98, 1.06, 0.16, 0.38, 0.52)
+      lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.42, 0.72, 0.68, t_grass, 0.14, 0, 0)
+      lt.water(0, 0.04, -1.0, 18, 5.2, t)
+    } elif zone == 7 {
+      lt.sky(0.54, 0.74, 0.94, 0.86, 0.94, 1.0)
+      lt.hemi_light(0.40, 0.86, 0.30, 0.96, 1.0, 1.08, 0.38, 0.52, 0.68)
+      lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.84, 0.92, 1.0, t_marble, 0.12, 0, 0)
+    } else {
+      // Zone 8: Ashen Undervale (mirrored twilight dimension!)
+      lt.sky(0.08, 0.06, 0.16, 0.26, 0.14, 0.34)
+      lt.hemi_light(-0.4, 0.78, -0.3, 0.78, 0.56, 1.02, 0.22, 0.10, 0.32)
+      lt.point_light(0, 0, 2.2, 0, 11.0, 0.86, 0.36, 1.0)
+      lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.46, 0.38, 0.62, t_rune, 0.18, 0, 0.06)
+    }
+    lt.toon(3, 0.38, 0.28)
+    lt.fog(22, 52, 0.28, 0.34, 0.48)
+    // Dungeon Entrance Archways
+    lt.draw_fx(p_arch, 0, 0, -9.2, 0, 0, 0, 1.25, 1.25, 1.25, 0.92, 0.84, 0.66, -1, 0.32, 0, 0.18)
+    if zone == 8 {
+      lt.draw_fx(p_arch, -9.2, 0, 0, 0, pi * 0.5, 0, 1.15, 1.15, 1.15, 0.54, 0.92, 1.0, -1, 0.32, 0, 0.22)
+      lt.draw_fx(p_arch,  9.2, 0, 0, 0, pi * 0.5, 0, 1.15, 1.15, 1.15, 1.0, 0.78, 0.34, -1, 0.32, 0, 0.22)
+    }
+    for xi in 0..2 {
+      let cx = -6.8 + xi * 13.6
+      for zi in 0..2 {
+        let cz = -5.5 + zi * 11.0
+        if zone == 4 { lt.draw_fx(p_oak, cx, 0, cz, 0, cx, 0, 1.2, 1.2, 1.2, 0.28, 0.78, 0.34, -1, 0.34, 0.04, 0) }
+        else { lt.draw_fx(p_pillar, cx, 0, cz, 0, 0, 0, 1.1, 1.2, 1.1, 0.72, 0.74, 0.82, -1, 0.32, 0, 0.08) }
+      }
+    }
+  } elif zone >= 9 and zone <= 15 {
+    draw_dungeon_world(zone)
+  } elif zone == 16 {
+    draw_mode_arena_world()
+  }
+
+  // Draw Ember Wisps & Heart Shards in current zone
+  for i in 0..len(wisps) {
+    let w = wisps[i]
+    if not w.rescued and w.zone == zone {
+      lt.draw_char(23, w.x, ground_y(w.x, w.z), w.z, t * 2.0, 0, 0, 0, 0, 0, 0)
+    }
+  }
+  for i in 0..len(shards) {
+    let s = shards[i]
+    if not s.taken and s.zone == zone {
+      let sy = ground_y(s.x, s.z) + 0.72 + sin(t * 4.2 + i) * 0.14
+      lt.draw_fx(m_sphere, s.x, sy, s.z, 0, t * 2.5, 0, 0.55, 0.55, 0.34, 1.0, 0.22, 0.38, -1, 0, 0, 0.72)
+      lt.arc3d(s.x, sy, s.z, 0.42, 0.54, 0, tau, 1.0, 0.52, 0.64, 0.65)
+    }
+  }
+}

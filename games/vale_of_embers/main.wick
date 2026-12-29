@@ -1,7 +1,8 @@
-// VALE OF EMBERS 4.3 — The Ember Relay, in Wick 0.7 + Lantern 1.2
-// Showcases: Articulated skeletal 3DS Hero & Boss rigs (lt.draw_char), solid circle-vs-AABB/cylinder
-// sliding physics (lt.phys_*), tactile hitstop & input buffering, 24-voice 48kHz orchestral & foley
-// synth with stereo hall reverb, hand-painted WebP textures + auto-Normal Maps, & 1024x1024 PCF shadows.
+// VALE OF EMBERS 5.0 — The Two Hearths (Full 3DS Campaign + Online Co-op/PvP/Hub + Mode Maker)
+// Modular Wick 0.7 + Lantern 1.3: 6 Highvale regions + Ashen Undervale dual-realm, 7 full puzzle dungeons,
+// 7 ALBW-style tools + Ember-Slip Wall-Weave, 40 Ember Wisps, 16 Heart Shards, Online & Custom Mode Packs.
+
+import "mode_data.wick"
 
 record Enemy {
   zone: num, kind: num, x: num, z: num, hx: num, hz: num,
@@ -275,6 +276,85 @@ fn spawn_sparks(x: num, y: num, z: num, r: num, g: num, b: num, count: num) {
   }
 }
 
+fn save_campaign_progress() {
+  let tbits = 0
+  let p = 1
+  for i in 0..7 {
+    if owned_tools[i] { tbits += p }
+    p *= 2
+  }
+  let sbits = 0
+  p = 1
+  for i in 0..7 {
+    if seals_done[i] { sbits += p }
+    p *= 2
+  }
+  let pack = str(zone) + "|" + str(gems) + "|" + str(max_hp) + "|" + str(sword_tier) + "|" + str(tunic_tier) + "|" + str(tbits) + "|" + str(sbits) + "|" + str(wisps_found) + "|" + str(heart_shards)
+  lt.save("vale_campaign_v5", pack)
+  if gems > best_gems {
+    best_gems = gems
+    lt.save("vale_best_gems", str(best_gems))
+  }
+}
+
+fn hurt_hero(dmg: num, kx: num, kz: num) {
+  if invuln > 0 or dash_t > 0 { return }
+  hp = max(0, hp - dmg)
+  hurt_t = 0.22
+  combo_window = 0
+  slash_t = 0
+  invuln = 1.15
+  shake = 0.28
+  hitstop_t = 0.055
+  lt.play(s_hit_flesh, 0.68, 0)
+  if hp <= 1 { react(iri_hurt_01, 0.44, 0.75) }
+  else { react(iri_hurt_02, 0.38, 0.65) }
+  lt.rumble(0.7, 0.4, 180)
+  spawn_sparks(px, py + 0.8, pz, 1.0, 0.28, 0.22, 10)
+  pvx = kx * 9.5
+  pvz = kz * 9.5
+  if hp <= 0 {
+    mode = "gameover"
+    if gems > best_gems {
+      best_gems = gems
+      lt.save("vale_best_gems", str(best_gems))
+    }
+  }
+}
+
+fn draw_vale_lantern(lx: num, ly: num, lz: num, lit: bool, phase: num) {
+  let cr = 0.36 let cg = 0.90 let cb = 0.88
+  if lit { cr = 1.0 cg = 0.65 cb = 0.16 }
+  lt.draw_fx(m_cyl, lx, ly + 0.035, lz, 0, 0, 0, 2.65, 0.09, 2.65, 0.43, 0.58, 0.49, t_marble, 0.12, 0, 0)
+  for j in 0..8 {
+    let a = j * tau / 8 + 0.39
+    lt.draw_fx(m_cube, lx + cos(a) * 1.06, ly + 0.10, lz + sin(a) * 1.06, 0, -a, 0, 0.37, 0.10, 0.25, 0.95, 0.79, 0.43, t_brick, 0.08, 0, 0)
+  }
+  lt.draw_fx(p_pedestal, lx, ly + 0.08, lz, 0, 0.39, 0, 0.82, 0.91, 0.82, 0.92, 1, 0.90, -1, 0.28, 0, 0)
+  lt.draw_fx(m_cyl, lx, ly + 1.49, lz, 0, 0, 0, 1.05, 0.15, 1.05, 0.82, 0.49, 0.16, t_wood, 0.13, 0, 0)
+  lt.draw_fx(m_cyl, lx, ly + 1.61, lz, 0, 0, 0, 0.86, 0.10, 0.86, 0.12, 0.31, 0.30, -1, 0.08, 0, 0)
+  for j in 0..4 {
+    let a = j * pi * 0.5 + pi * 0.25
+    lt.draw_fx(m_cyl, lx + cos(a) * 0.40, ly + 2.02, lz + sin(a) * 0.40, 0, 0, 0, 0.075, 0.85, 0.075, 0.92, 0.62, 0.23, -1, 0.06, 0, 0)
+  }
+  let flame = 0.91 + 0.09 * sin(t * 8 + phase)
+  lt.draw_fx(lamp_core, lx, ly + 1.94 - 1.61 * flame, lz, 0, t * 0.85, 0, 0.90, flame, 0.90, cr, cg, cb, -1, 0, 0, 0.76)
+  lt.draw_fx(m_cone, lx, ly + 2.42, lz, 0, pi * 0.25, 0, 1.25, 0.46, 1.25, 0.09, 0.43, 0.39, t_wood, 0.10, 0, 0)
+  lt.draw_fx(m_cyl, lx, ly + 2.24, lz, 0, 0, 0, 1.14, 0.09, 1.14, 0.95, 0.69, 0.28, -1, 0.06, 0, 0)
+  lt.draw_fx(m_sphere, lx, ly + 2.71, lz, 0, 0, 0, 0.15, 0.24, 0.15, 1, 0.74, 0.32, -1, 0.03, 0, 0.08)
+  lt.arc3d(lx, ly + 0.14, lz, 0.74, 0.80, 0, tau, cr, cg, cb, 0.68)
+  for j in 0..3 {
+    let a = t * 0.82 + j * tau / 3 + phase
+    lt.draw_fx(m_sphere, lx + cos(a) * 0.69, ly + 2.0 + sin(a * 2) * 0.44, lz + sin(a) * 0.69, 0, 0, 0, 0.055, 0.09, 0.055, cr, cg, cb, -1, 0, 0, 0.82)
+  }
+}
+
+import "dungeons_full.wick"
+import "tools_weave.wick"
+import "mode_hooks.wick"
+import "online_modes.wick"
+import "world_ext.wick"
+
 fn setup_zone_physics() {
   lt.phys_clear()
   if zone == 0 {
@@ -309,12 +389,14 @@ fn setup_zone_physics() {
     lt.phys_box(0.0, -1.8, 0.82, 0.56)
     lt.phys_box(-2.4, -9.8, 0.90, 0.90)
     lt.phys_box( 2.4, -9.8, 0.90, 0.90)
-  } else {
+  } elif zone == 2 {
     // Boss Sanctum 4 Corner Braziers
     for i in 0..4 {
       let a = i * (pi * 0.5) + 0.785
       lt.phys_circle(cos(a) * 8.4, sin(a) * 8.4, 0.72)
     }
+  } else {
+    setup_extended_zone_physics()
   }
 }
 
@@ -419,6 +501,19 @@ fn reset_world() {
   pickups = p_empty
   let s_empty: list<Spark> = []
   sparks = s_empty
+  let pr_empty: list<ToolProj> = []
+  projs = pr_empty
+  wall_weave = false
+  hook_pulling = false
+  cur_tool = 0
+  owned_tools = [true, false, false, false, false, false, false]
+  tool_level = [1, 1, 1, 1, 1, 1, 1]
+  sword_tier = 1
+  tunic_tier = 1
+  init_world_walls_and_props()
+  init_campaign_collectibles()
+  init_dungeons_state()
+  init_online_and_mode()
 
   cam_x = px
   cam_z = pz - 0.22
@@ -431,32 +526,6 @@ fn reset_world() {
     cam_zoom = dist(px, pz, boss_x, boss_z)
     cam_x = lerp(px, boss_x, 0.43)
     cam_z = lerp(pz, boss_z, 0.43)
-  }
-}
-
-fn hurt_hero(dmg: num, kx: num, kz: num) {
-  if invuln > 0 or dash_t > 0 { return }
-  hp = max(0, hp - dmg)
-  hurt_t = 0.22
-  combo_window = 0
-  slash_t = 0
-  invuln = 1.15
-  shake = 0.28
-  hitstop_t = 0.055
-  lt.play(s_hit_flesh, 0.68, 0)
-  if hp <= 1 { react(iri_hurt_01, 0.44, 0.75) }
-  else { react(iri_hurt_02, 0.38, 0.65) }
-  lt.rumble(0.7, 0.4, 180)
-  spawn_sparks(px, py + 0.8, pz, 1.0, 0.28, 0.22, 10)
-  // Smooth knockback impulse (resolved cleanly against walls in update!)
-  pvx = kx * 9.5
-  pvz = kz * 9.5
-  if hp <= 0 {
-    mode = "gameover"
-    if gems > best_gems {
-      best_gems = gems
-      lt.save("vale_best_gems", str(best_gems))
-    }
   }
 }
 
@@ -878,12 +947,20 @@ fn do_sword_hit() {
       }
     }
   }
+  if zone == 3 {
+    interact_hearthhaven_npcs()
+  } elif zone >= 9 and zone <= 15 {
+    on_dungeon_sword_hit(px + fx * 1.1, pz + fz * 1.1, reach, dmg + max(0, sword_tier - 1))
+  }
   if impact_sound >= 0 { lt.play(impact_sound, impact_gain, 0) }
 }
 
 fn enter_zone(next_z: num, nx: num, nz: num) {
+  wall_weave = false
+  hook_pulling = false
   zone = next_z
   setup_zone_physics()
+  if zone >= 9 and zone <= 15 { enter_dungeon_zone(zone) }
   px = nx
   pz = nz
   pvx = 0.0
@@ -1203,13 +1280,20 @@ fn update(dt: num) {
   }
 
   // Queue a sword press through its remaining recovery; dash edges stay crisp.
-  if lt.pressed("x") or lt.pressed("c") { dash_buf = 0.12 }
+  if lt.pressed("x") { dash_buf = 0.12 }
+  if lt.pressed("c") { use_active_tool() }
   let click_slash = lt.touch_pressed()
   if click_slash {
-    let cdx = lt.touch_x() - 200.0
-    let cdy = lt.touch_y() - 120.0
-    if sqrt(cdx * cdx + cdy * cdy) > 10.0 {
-      yaw = atan2(cdx, cdy)
+    // 3DS bottom-right tool wheel tap cycles equipped tool!
+    if lt.touch_x() >= 300 and lt.touch_y() >= 175 and lt.touch_y() <= 204 {
+      cycle_tool(1)
+      click_slash = false
+    } else {
+      let cdx = lt.touch_x() - 200.0
+      let cdy = lt.touch_y() - 120.0
+      if sqrt(cdx * cdx + cdy * cdy) > 10.0 {
+        yaw = atan2(cdx, cdy)
+      }
     }
   }
   if lt.pressed("z") or lt.pressed("space") or click_slash { slash_buf = max(0.16, slash_cd + 0.04) }
@@ -1271,14 +1355,18 @@ fn update(dt: num) {
     pvz *= drag
   }
 
-  px += pvx * dt
-  pz += pvz * dt
+  if not wall_weave and not hook_pulling {
+    px += pvx * dt
+    pz += pvz * dt
 
-  // Solid 2.5D/3D Circle-vs-AABB & Circle-vs-Cylinder Sliding Collision Resolution!
-  if lt.phys_resolve(px, pz, 0.44) {
-    px = lt.phys_x()
-    pz = lt.phys_z()
+    // Solid 2.5D/3D Circle-vs-AABB & Circle-vs-Cylinder Sliding Collision Resolution!
+    if lt.phys_resolve(px, pz, 0.44) {
+      px = lt.phys_x()
+      pz = lt.phys_z()
+    }
   }
+  update_tools_and_weave(dt, ix, iz)
+  poll_host_commands_and_net()
 
   // Advance articulated stride phase & trigger subtle rhythmic footstep foley!
   let cur_spd = sqrt(pvx * pvx + pvz * pvz)
@@ -1306,6 +1394,20 @@ fn update(dt: num) {
     else { pz = -9.1  show_notice("THE GATE NEEDS THE SUNBLADE FROM THE CHEST", 2.2) }
   } elif zone == 2 and pz > 9.3 and abs(px) < 2.2 and not boss_alive {
     enter_zone(1, 0.0, -8.0)
+  } else {
+    check_extended_portals()
+  }
+  update_extended_world(dt)
+  if req_phys_rebuild {
+    req_phys_rebuild = false
+    setup_zone_physics()
+  }
+  if next_zone_req >= 0 {
+    let tz = next_zone_req
+    let tx = next_zone_x
+    let tzz = next_zone_z
+    next_zone_req = -1
+    enter_zone(tz, tx, tzz)
   }
 
   // Keep hero off the east caustic riverbank cliff in Zone 0
@@ -1562,43 +1664,17 @@ fn draw_hero() {
   }
 
   let rig = 0
-  if ember_t > 0 or (zone == 0 and first_lamp != 0 and not gate_open) {
+  if wall_weave {
+    rig = 1
+    lt.point_light(3, px, py + 1.1, pz, 4.0, 1.0, 0.80, 0.25)
+  } elif ember_t > 0 or (zone == 0 and first_lamp != 0 and not gate_open) {
     rig = 3
     lt.point_light(3, px, py + 1.2, pz, 3.5, 1, 0.46, 0.08)
   }
   let facing = yaw
-  if swing_prog > 0 and dash_t <= 0 { facing = slash_dir }
+  if swing_prog > 0 and dash_t <= 0 and not wall_weave { facing = slash_dir }
   lt.draw_char(rig, px, py, pz, facing, walk_phase, move_spd, swing_prog, dash_prog, upg, hflash)
-}
-
-// Art is deterministic: a lantern's little fireflies never consume combat RNG.
-// Existing meshes and textures keep this hand-built dressing in the cartridge.
-fn draw_vale_lantern(lx: num, ly: num, lz: num, lit: bool, phase: num) {
-  let cr = 0.36 let cg = 0.90 let cb = 0.88
-  if lit { cr = 1.0 cg = 0.65 cb = 0.16 }
-  lt.draw_fx(m_cyl, lx, ly + 0.035, lz, 0, 0, 0, 2.65, 0.09, 2.65, 0.43, 0.58, 0.49, t_marble, 0.12, 0, 0)
-  for j in 0..8 {
-    let a = j * tau / 8 + 0.39
-    lt.draw_fx(m_cube, lx + cos(a) * 1.06, ly + 0.10, lz + sin(a) * 1.06, 0, -a, 0, 0.37, 0.10, 0.25, 0.95, 0.79, 0.43, t_brick, 0.08, 0, 0)
-  }
-  lt.draw_fx(p_pedestal, lx, ly + 0.08, lz, 0, 0.39, 0, 0.82, 0.91, 0.82, 0.92, 1, 0.90, -1, 0.28, 0, 0)
-  // Fluted bronze foot, four slender mullions and a patinated copper crown.
-  lt.draw_fx(m_cyl, lx, ly + 1.49, lz, 0, 0, 0, 1.05, 0.15, 1.05, 0.82, 0.49, 0.16, t_wood, 0.13, 0, 0)
-  lt.draw_fx(m_cyl, lx, ly + 1.61, lz, 0, 0, 0, 0.86, 0.10, 0.86, 0.12, 0.31, 0.30, -1, 0.08, 0, 0)
-  for j in 0..4 {
-    let a = j * pi * 0.5 + pi * 0.25
-    lt.draw_fx(m_cyl, lx + cos(a) * 0.40, ly + 2.02, lz + sin(a) * 0.40, 0, 0, 0, 0.075, 0.85, 0.075, 0.92, 0.62, 0.23, -1, 0.06, 0, 0)
-  }
-  let flame = 0.91 + 0.09 * sin(t * 8 + phase)
-  lt.draw_fx(lamp_core, lx, ly + 1.94 - 1.61 * flame, lz, 0, t * 0.85, 0, 0.90, flame, 0.90, cr, cg, cb, -1, 0, 0, 0.76)
-  lt.draw_fx(m_cone, lx, ly + 2.42, lz, 0, pi * 0.25, 0, 1.25, 0.46, 1.25, 0.09, 0.43, 0.39, t_wood, 0.10, 0, 0)
-  lt.draw_fx(m_cyl, lx, ly + 2.24, lz, 0, 0, 0, 1.14, 0.09, 1.14, 0.95, 0.69, 0.28, -1, 0.06, 0, 0)
-  lt.draw_fx(m_sphere, lx, ly + 2.71, lz, 0, 0, 0, 0.15, 0.24, 0.15, 1, 0.74, 0.32, -1, 0.03, 0, 0.08)
-  lt.arc3d(lx, ly + 0.14, lz, 0.74, 0.80, 0, tau, cr, cg, cb, 0.68)
-  for j in 0..3 {
-    let a = t * 0.82 + j * tau / 3 + phase
-    lt.draw_fx(m_sphere, lx + cos(a) * 0.69, ly + 2.0 + sin(a * 2) * 0.44, lz + sin(a) * 0.69, 0, 0, 0, 0.055, 0.09, 0.055, cr, cg, cb, -1, 0, 0, 0.82)
-  }
+  draw_online_peers()
 }
 
 fn draw_meadow_cluster(x: num, z: num, seed: num, scale: num) {
@@ -1888,7 +1964,7 @@ fn draw_world() {
     } else {
       lt.arc3d(0, 0.10, -9.2, 0.75, 1.75, 0, tau, 1.0, 0.46, 0.22, 0.78)
     }
-  } else {
+  } elif zone == 2 {
     // Zone 2: Sanctum of the Armored Obsidian Guardian (Hand-painted volcanic floor + braziers + Horned Golem!)
     lt.sky(0.10, 0.04, 0.13, 0.44, 0.14, 0.12)
     lt.fog(18, 38, 0.22, 0.09, 0.12)
@@ -1967,7 +2043,10 @@ fn draw_world() {
       lt.draw_fx(m_cone, 0, 1.5 + sin(t * 3) * 0.2, -2.5, 0, t * 2, 0, 1.1, 1.3, 1.1, 1.0, 0.86, 0.22, -1, 0, 0, 0.72)
       lt.arc3d(0, 0.10, -2.5, 0.85, 1.9, 0, tau, 1.0, 0.88, 0.32, 0.85)
     }
+  } else {
+    draw_extended_world()
   }
+  draw_tools_and_world_props()
 
   if mode != "title" { draw_encounter() }
 
@@ -2240,12 +2319,17 @@ fn draw() {
     lt.camera_oblique(ex, ey + 9.0 + lift, cam_z + 4.9 + lift * 0.45, cam_x, 1.22 + boss_rise * 0.38, cam_z, 38, 3)
   } elif zone == 1 {
     lt.camera_oblique(ex, ey + 11.0 + cam_zoom * 3.2, cam_z + 5.0 + cam_zoom * 1.3, cam_x, 0.82, cam_z, 35, 3)
+  } elif zone >= 3 {
+    lt.camera_oblique(ex, ey + 11.2, cam_z + 5.1, cam_x, cam_y + 0.75, cam_z, 36, 3)
   } else {
     lt.camera_oblique(ex, ey + 10.8 + cam_zoom * 1.4, cam_z + 4.7 + cam_zoom * 0.65, cam_x, cam_y + 0.7, cam_z, 34, 2)
   }
   draw_world()
   draw_hero()
-  if mode == "play" { draw_hud() }
+  if mode == "play" {
+    draw_hud()
+    draw_extended_hud()
+  }
 
   if mode == "pause" {
     lt.panel9(42, 58, 316, 122, 2)

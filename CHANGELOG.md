@@ -6,6 +6,13 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Vale of Embers 5.0: The Two Hearths — Full 3DS Campaign, Online Bridge & Mode Pack Support
+
+- Expand `games/vale_of_embers` into a modular multi-file Wick 0.7 campaign (`main.wick`, `mode_data.wick`, `mode_hooks.wick`, `tools_weave.wick`, `world_ext.wick`, `dungeons_full.wick`, `online_modes.wick`, `782 KB` `.lant`) while retaining 100% backwards-compatibility with `tests/vale_ember_relay_test.mjs`.
+- Add 6 Highvale overworld regions (`Emerald Vale`, `Hearthhaven Village`, `Whispering Weald`, `Sunsteppe Crags`, `Sapphire Marsh`, `Frostspire Ridge`), the mirrored `Ashen Undervale` dual-realm, 7 full puzzle dungeons (`Hollow Root Sanctum` through the 3-phase `Obsidian Citadel` finale), 40 Ember Wisps, 16 Heart Shards, Bram's Shop, and Orin's Blacksmith.
+- Add the 7-tool kit (`Ember-Slip Cloak` wall-weave mural gliding + dual-realm Ember Rift crossing, `Gale Boomerang`, `Lantern Fire-Rod`, `Spark Bombs`, `Grapple Hookshot`, `Gust Rod`, and `Hearth Bell` fast-travel).
+- Add `valemode.v1` Mode Pack execution (`mode_data.wick` + `mode_hooks.wick`) and the 20 Hz online peer/hub sync bridge (`vale_net_tx` / `vale_peer_0..3`), verified end-to-end by `tests/vale_two_hearths_test.mjs`.
+
 ### Windows package and path portability
 
 - Address the four MinGW 13.1.0 issues reported by
