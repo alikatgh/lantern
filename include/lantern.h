@@ -154,6 +154,50 @@ void   lt_phys_circle(float cx, float cz, float radius);
 int    lt_phys_resolve(float x, float z, float radius);
 float  lt_phys_x(void);
 float  lt_phys_z(void);
+
+/* Lantern 1.3 Deterministic Motion Core (2-Bone Leg IK, World Foot Locking,
+ * 2nd-Order Springs, Inertialization, Gaze Tracking & Impact Hitstop/Recoil) */
+#define LT_MOTION_V1 1
+int    lt_actor_create(int archetype, float scale);
+void   lt_actor_destroy(int actor);
+void   lt_actor_config_spring(int actor, int channel, float freq, float damp, float resp);
+void   lt_actor_ground(int actor, float ground_y, float normal_x, float normal_z);
+void   lt_actor_look(int actor, float tx, float ty, float tz, float weight);
+void   lt_actor_impulse(int actor, float ix, float iy, float iz, float hitstop_sec);
+int    lt_actor_step(int actor, float dt, float x, float y, float z, float yaw,
+                     float speed, float swing_prog, float dash_prog, int flags);
+void   lt_actor_draw(int actor, int kind, int equipment, float flash);
+float  lt_actor_bone_x(int actor, int bone);
+float  lt_actor_bone_y(int actor, int bone);
+float  lt_actor_bone_z(int actor, int bone);
+
+/* Lantern 1.4 Data-Driven Skeletons (up to 24 bones) & Linear-Blend Skinning */
+#define LT_SKELETON_V1 1
+int    lt_skel_create(int bone_count);
+int    lt_skel_bone(int skel, int bone_idx, int parent_idx, float bx, float by, float bz);
+int    lt_skel_bind_mesh(int skel, const float* verts20, int vert_count);
+int    lt_skel_set_bone(int skel, int bone_idx,
+                        float px, float py, float pz,
+                        float rx, float ry, float rz,
+                        float sx, float sy, float sz);
+void   lt_skel_draw(int skel, int tex,
+                    float x, float y, float z,
+                    float rx, float ry, float rz,
+                    float sx, float sy, float sz,
+                    float r, float g, float b, float glow);
+
+/* Lantern 1.3 / Wick 0.8 Native & Portable WASM Extension Registry (App Store safe) */
+#define LT_EXT_V1 1
+typedef double (*LtExtCallFn)(const double* args, int argc);
+typedef struct LtExtEntry {
+    const char* name;
+    LtExtCallFn fn;
+} LtExtEntry;
+void   lt_register_module(const char* mod_name, const LtExtEntry* entries, int count);
+int    lt_ext_load_wasm(const char* mod_name, const unsigned char* bytes, int len);
+int    lt_ext_load_wasm_file(const char* mod_name, const char* path);
+int    lt_ext_call(const char* mod_name, const char* fn_name,
+                   const double* args, int argc, double* out);
 /* Wavefront OBJ (v/vt/vn/f, fan-triangulated). Missing normals get flat
  * face normals. Materials are ignored — texture via lt_draw_mesh.        */
 int    lt_mesh_load_obj(const char* path);

@@ -6,6 +6,9 @@
 #include "audio.hpp"
 #include "gpu_tap.hpp"
 #include "physics.hpp"
+#include "motion.hpp"
+#include "skeleton.hpp"
+#include "wasm_ext.hpp"
 #include "gfx.hpp"
 #include "obj.hpp"
 #include "platform.hpp"
@@ -210,6 +213,9 @@ void lt_resources_reset(void) {
     E.scoreCue = E.scorePlaying = 0;
     lt::gpuTapResetAll();
     lt::physWorld().clear();
+    lt::motionWorld().clear();
+    lt::skeletonWorld().clear();
+    lt::extRegistry().clearWasm();
     E.gfx.reset();
     E.swSphere = E.swCube = E.swPlane = -1;
     lt::audioReset();
@@ -458,6 +464,189 @@ void lt_draw_char(int kind, float x, float y, float z, float yaw,
 
 void lt_phys_clear(void) { lt::physWorld().clear(); }
 void lt_phys_box(float cx, float cz, float half_w, float half_d) { lt::physWorld().addBox(cx, cz, half_w, half_d); }
+
+/* ---- Lantern 1.3 Motion Core ---- */
+int lt_actor_create(int archetype, float scale) {
+    return lt::motionWorld().create(archetype, scale);
+}
+void lt_actor_destroy(int actor) {
+    lt::motionWorld().destroy(actor);
+}
+void lt_actor_config_spring(int actor, int channel, float freq, float damp, float resp) {
+    lt::motionWorld().configSpring(actor, channel, freq, damp, resp);
+}
+void lt_actor_ground(int actor, float ground_y, float normal_x, float normal_z) {
+    lt::motionWorld().setGround(actor, ground_y, normal_x, normal_z);
+}
+void lt_actor_look(int actor, float tx, float ty, float tz, float weight) {
+    lt::motionWorld().setLook(actor, tx, ty, tz, weight);
+}
+void lt_actor_impulse(int actor, float ix, float iy, float iz, float hitstop_sec) {
+    lt::motionWorld().addImpulse(actor, ix, iy, iz, hitstop_sec);
+}
+int lt_actor_step(int actor, float dt, float x, float y, float z, float yaw,
+                  float speed, float swing_prog, float dash_prog, int flags) {
+    return lt::motionWorld().step(actor, dt, x, y, z, yaw, speed, swing_prog, dash_prog, flags);
+}
+float lt_actor_bone_x(int actor, int bone) { return lt::motionWorld().boneCoord(actor, bone, 0); }
+float lt_actor_bone_y(int actor, int bone) { return lt::motionWorld().boneCoord(actor, bone, 1); }
+float lt_actor_bone_z(int actor, int bone) { return lt::motionWorld().boneCoord(actor, bone, 2); }
+
+void lt_actor_draw(int actor, int kind, int equipment, float flash) {
+    auto* a = lt::motionWorld().get(actor);
+    if (!a) return;
+    lt::gpuTap().has3ds = true;
+    a->pose.f[0]  = (float)kind;
+    a->pose.f[31] = (float)equipment;
+    a->pose.f[32] = flash;
+    auto& cmds = lt::gpuTap().cmds;
+    cmds.push_back((float)lt::GPU_ACTOR_POSE);
+    cmds.insert(cmds.end(), a->pose.f.begin(), a->pose.f.end());
+
+    if (!lt::gpuTap().skipSw) {
+        // Software/native CPU renderer uses the exact solved IK legs, torso lean/bank/twist,
+        // head gaze, and cloth lag from Motion Core!
+        if (E.swSphere < 0) E.swSphere = E.gfx.makeSphere(6);
+        if (E.swCube < 0) E.swCube = E.gfx.makeCube();
+        const auto& f = a->pose.f;
+        const float x = f[1], y = f[2], z = f[3], yaw = f[4], sc = f[5];
+        const float pDrop = f[6], squashY = f[8];
+        const float tPitch = f[9], tYaw = f[10], tRoll = f[11];
+        const float hYaw = f[12], hPitch = f[13];
+        const float cPitch = f[15], cYaw = f[16];
+        const float swing = f[28], dash = f[29];
+        const float roll = dash * 6.2831853f;
+        const auto root = lt::mul(
+            trs(x, y + 0.85f * sc - pDrop + 0.3f * std::sin(roll * 0.5f), z,
+                roll, yaw, 0, sc, sc * squashY, sc),
+            lt::translate(0, -0.85f, 0));
+        auto partM = [&](int mesh, const lt::Mat4& m, float r, float g, float b) {
+            E.gfx.drawMesh(mesh, -1, m, r + flash * 0.5f, g + flash * 0.5f, b + flash * 0.5f);
+        };
+        if (kind == 2 || (kind >= 30 && kind <= 35)) {
+            const auto torso = lt::mul(root, trs(0, 1.55f, 0, tPitch, tYaw, tRoll, 2.0f, 2.1f, 1.5f));
+            partM(E.swCube, torso, .25f, .18f, .40f);
+            partM(E.swCube, lt::mul(root, trs(0, 2.0f, 0.78f, tPitch, tYaw, tRoll, 1.4f, 0.2f, 0.1f)), 1.0f, .55f, .15f);
+            for (float side : {-1.f, 1.f}) {
+                const float sl = std::sin(swing * 3.14159265f) * 0.65f;
+                partM(E.swCube, lt::mul(root, trs(side * 1.36f, 1.1f + sl * 0.4f, 0.4f + sl * 0.5f, -sl, 0, side * 0.15f, 0.84f, 1.2f, 0.9f)), .38f, .29f, .52f);
+            }
+        } else {
+            // 2-bone IK legs
+            for (int li = 0; li < 2; ++li) {
+                const float side = li == 0 ? -1.f : 1.f;
+                const float hp = f[li == 0 ? 20 : 24];
+                const float hr = f[li == 0 ? 21 : 25];
+                const float kb = f[li == 0 ? 22 : 26];
+                const auto hip = lt::mul(root, trs(side * 0.15f, 0.665f, 0, hp, 0, hr, 1, 1, 1));
+                partM(E.swCube, lt::mul(hip, trs(0, -0.15f, 0, 0, 0, 0, 0.19f, 0.30f, 0.20f)), .60f, .55f, .40f);
+                const auto knee = lt::mul(hip, trs(0, -0.295f, 0, kb, 0, 0, 1, 1, 1));
+                partM(E.swCube, lt::mul(knee, trs(0, -0.18f, 0.04f, 0, 0, 0, 0.20f, 0.37f, 0.28f)), .27f, .15f, .10f);
+            }
+            const auto torso = lt::mul(root, trs(0, 0.68f, 0, tPitch, tYaw, tRoll, 1, 1, 1));
+            partM(E.swCube, lt::mul(torso, trs(0, 0.22f, 0, 0, 0, 0, 0.55f, 0.68f, 0.48f)), .05f, .34f, .43f);
+            const auto head = lt::mul(torso, trs(0, 0.65f, 0.01f, hPitch, hYaw, 0, 1, 1, 1));
+            partM(E.swSphere, lt::mul(head, trs(0, 0.18f, 0, 0, 0, 0, 0.68f, 0.64f, 0.66f)), .93f, .61f, .36f);
+            partM(E.swCube, lt::mul(torso, trs(0, 0.42f, -0.26f, cPitch, cYaw, 0, 0.66f, 0.48f, 0.12f)), .86f, .48f, .12f);
+            const bool sunblade = (equipment & 1) != 0;
+            const float sw = std::sin(swing * 3.14159265f);
+            partM(E.swCube, lt::mul(torso, trs(0.41f - 0.45f * sw, 0.20f, 0.58f + 0.28f * sw, 0, -0.5f + sw * 1.4f, 0, 0.13f, 0.14f, 1.15f)),
+                  sunblade ? 1.f : .58f, .86f, sunblade ? .15f : 1.f);
+        }
+    }
+}
+
+/* ---- Lantern 1.4 Data-Driven Skeletons & Linear-Blend Skinning ---- */
+int lt_skel_create(int bone_count) {
+    return lt::skeletonWorld().create(bone_count);
+}
+int lt_skel_bone(int skel, int bone_idx, int parent_idx, float bx, float by, float bz) {
+    return lt::skeletonWorld().defineBone(skel, bone_idx, parent_idx, bx, by, bz) ? 1 : 0;
+}
+int lt_skel_bind_mesh(int skel, const float* verts20, int vert_count) {
+    if (!lt::skeletonWorld().bindMesh(skel, verts20, vert_count)) return 0;
+    lt::gpuTap().has3ds = true;
+    auto& res = lt::gpuTap().resCmds;
+    res.push_back((float)lt::GPU_SKEL_MESH_REG);
+    res.push_back((float)skel);
+    res.push_back((float)vert_count);
+    res.insert(res.end(), verts20, verts20 + vert_count * 20);
+    return 1;
+}
+int lt_skel_set_bone(int skel, int bone_idx,
+                     float px, float py, float pz,
+                     float rx, float ry, float rz,
+                     float sx, float sy, float sz) {
+    return lt::skeletonWorld().setBonePose(skel, bone_idx, px, py, pz, rx, ry, rz, sx, sy, sz) ? 1 : 0;
+}
+void lt_skel_draw(int skel, int tex,
+                  float x, float y, float z,
+                  float rx, float ry, float rz,
+                  float sx, float sy, float sz,
+                  float r, float g, float b, float glow) {
+    auto* s = lt::skeletonWorld().get(skel);
+    if (!s || s->mesh.empty()) return;
+    lt::skeletonWorld().solveMatrices(*s);
+    lt::gpuTap().has3ds = true;
+    auto& cmds = lt::gpuTap().cmds;
+    cmds.push_back((float)lt::GPU_SKEL_DRAW);
+    cmds.push_back((float)skel);
+    cmds.push_back((float)tex);
+    cmds.push_back(x); cmds.push_back(y); cmds.push_back(z);
+    cmds.push_back(rx); cmds.push_back(ry); cmds.push_back(rz);
+    cmds.push_back(sx); cmds.push_back(sy); cmds.push_back(sz);
+    cmds.push_back(r); cmds.push_back(g); cmds.push_back(b);
+    cmds.push_back(glow);
+    cmds.push_back((float)s->boneCount);
+    for (int i = 0; i < s->boneCount; ++i) {
+        cmds.insert(cmds.end(), s->skin[(size_t)i].m, s->skin[(size_t)i].m + 16);
+    }
+    if (!lt::gpuTap().skipSw) {
+        static std::vector<float> tmpVerts;
+        lt::skeletonWorld().skinToBuffer(*s, tmpVerts);
+        const int meshId = E.gfx.makeMesh(tmpVerts.data(), (int)s->mesh.size());
+        if (meshId >= 0) {
+            E.gfx.drawMesh(meshId, tex, trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
+        }
+    }
+}
+
+/* ---- Lantern 1.3 / Wick 0.8 Native & WASM Extension Registry ---- */
+void lt_register_module(const char* mod_name, const LtExtEntry* entries, int count) {
+    if (!mod_name || !entries || count <= 0) return;
+    for (int i = 0; i < count; ++i) {
+        if (entries[i].name && entries[i].fn) {
+            lt::extRegistry().registerNative(mod_name, entries[i].name, entries[i].fn);
+        }
+    }
+}
+int lt_ext_load_wasm(const char* mod_name, const unsigned char* bytes, int len) {
+    if (!mod_name || !bytes || len < 8) return 0;
+    std::string err;
+    return lt::extRegistry().loadWasmBytes(mod_name, bytes, (size_t)len, err) ? 1 : 0;
+}
+int lt_ext_load_wasm_file(const char* mod_name, const char* path) {
+    if (!mod_name || !path || !*path) return 0;
+    if (lt::extRegistry().hasWasm(mod_name, "") ) return 1;
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return 0;
+    std::fseek(f, 0, SEEK_END);
+    long sz = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (sz < 8 || sz > 2 * 1024 * 1024) { std::fclose(f); return 0; }
+    std::vector<uint8_t> buf((size_t)sz);
+    size_t got = std::fread(buf.data(), 1, buf.size(), f);
+    std::fclose(f);
+    if (got != buf.size()) return 0;
+    std::string err;
+    return lt::extRegistry().loadWasmBytes(mod_name, buf.data(), buf.size(), err) ? 1 : 0;
+}
+int lt_ext_call(const char* mod_name, const char* fn_name,
+                const double* args, int argc, double* out) {
+    if (!mod_name || !fn_name || !out) return 0;
+    std::string err;
+    return lt::extRegistry().call(mod_name, fn_name, args, argc, *out, err) ? 1 : 0;
+}
 void lt_phys_circle(float cx, float cz, float radius) { lt::physWorld().addCircle(cx, cz, radius); }
 int  lt_phys_resolve(float x, float z, float radius) { return lt::physWorld().resolve(x, z, radius) ? 1 : 0; }
 float lt_phys_x(void) { return lt::physWorld().lastX; }

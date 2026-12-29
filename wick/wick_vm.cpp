@@ -76,9 +76,15 @@ void reset(VM* vm) {
     vm->gByName.clear();
     vm->records.clear();
     vm->recByName.clear();
+    vm->externs.clear();
+    vm->extByName.clear();
     vm->stack.clear();
     vm->rerr.clear();
     collect(vm); // consts/globals emptied: everything unreferenced dies
+}
+
+void setExternHandler(VM* vm, ExternHandler fn) {
+    if (vm) vm->externHandler = fn;
 }
 
 // ---------------------------------------------------- native registration
@@ -315,6 +321,25 @@ bool run(VM& vm, int protoIdx, const Value* args, int argc, Value& out,
             Value r = n.fn(vm, st.data() + (st.size() - nargs), nargs);
             st.resize(st.size() - nargs);
             if (!vm.rerr.empty()) return rt(vm.rerr, LINE);
+            st.push_back(r);
+            break;
+        }
+        case OP_ECALL: {
+            uint16_t ei = u16();
+            uint8_t nargs = code[fr.ip++];
+            ExternDecl& ex = vm.externs[ei];
+            if (!vm.externHandler) {
+                st.resize(st.size() - nargs);
+                return rt("no extern module runtime installed for '" + ex.modName + "::" + ex.fnName + "'", LINE);
+            }
+            Value r = Value::nil();
+            std::string eerr;
+            bool ok = vm.externHandler(vm, ex.modName, ex.fnName,
+                                       st.data() + (st.size() - nargs), nargs, r, eerr);
+            st.resize(st.size() - nargs);
+            if (!ok) return rt(eerr.empty() ? ("extern call failed: " + ex.fnName) : eerr, LINE);
+            if (ex.ret.k == Type::BOOL && r.tag == Value::NUM) r = Value::boolean(r.d != 0.0);
+            else if (ex.ret.k == Type::VOID) r = Value::nil();
             st.push_back(r);
             break;
         }

@@ -35,6 +35,9 @@ enum GpuCmdOp : int {
     GPU_CAPTION       = 25, // 10 floats: strOff,strLen,cx,y,width,size,r,g,b,a
     GPU_UI_FRAME      = 26, // 9 floats: texId,index,cols,rows,x,y,w,h,a
     GPU_CHAR_RIG      = 24, // 11 floats: kind, x,y,z, yaw, walkPhase, speed, swingProg, dashProg, upgrade, flash
+    GPU_ACTOR_POSE    = 27, // 34 floats: solved Lantern 1.3 ActorPose (IK, springs, gaze, cloth, recoil)
+    GPU_SKEL_MESH_REG = 28, // variable: skelId, vertCount, then 20*vertCount floats (pos3,norm3,uv2,rgba4,j4,w4)
+    GPU_SKEL_DRAW     = 29, // variable: skelId,tex,x,y,z,rx,ry,rz,sx,sy,sz,r,g,b,glow,boneCount, then 16*boneCount floats
 };
 
 struct GpuTapState {

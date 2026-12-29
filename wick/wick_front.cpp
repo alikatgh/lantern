@@ -29,7 +29,7 @@ enum TokKind {
     T_EOF, T_NUM, T_STR, T_IDENT,
     T_LET, T_FN, T_IF, T_ELIF, T_ELSE, T_WHILE, T_FOR, T_IN, T_BREAK,
     T_CONT, T_RETURN, T_TRUE, T_FALSE, T_NIL, T_AND, T_OR, T_NOT,
-    T_RECORD,
+    T_RECORD, T_EXTERN,
     T_LP, T_RP, T_LB, T_RB, T_LBRACE, T_RBRACE,
     T_COMMA, T_COLON, T_DOT, T_DOTDOT, T_QQ, T_QMARK,
     T_ASSIGN, T_PLUS_EQ, T_MINUS_EQ, T_STAR_EQ, T_SLASH_EQ,
@@ -196,7 +196,7 @@ struct Compiler {
             t.text = src.substr(s, pos - s);
             static const struct { const char* w; TokKind k; } kw[] = {
                 {"let", T_LET}, {"fn", T_FN}, {"if", T_IF}, {"elif", T_ELIF},
-                {"record", T_RECORD},
+                {"record", T_RECORD}, {"extern", T_EXTERN},
                 {"else", T_ELSE}, {"while", T_WHILE}, {"for", T_FOR},
                 {"in", T_IN}, {"break", T_BREAK}, {"continue", T_CONT},
                 {"return", T_RETURN}, {"true", T_TRUE}, {"false", T_FALSE},
@@ -738,6 +738,30 @@ struct Compiler {
         return ret;
     }
 
+    Type callExtern(int extIdx, int callLine) {
+        std::vector<Type> params = vm.externs[extIdx].params;
+        Type ret = vm.externs[extIdx].ret;
+        std::string ename = vm.externs[extIdx].fnName;
+        advance(); // '('
+        int argc = 0;
+        if (cur.kind != T_RP) {
+            do {
+                Type a = expression();
+                if (argc < (int)params.size()) {
+                    std::string what = "argument " + std::to_string(argc + 1) + " of extern " + ename;
+                    checkAssign(params[(size_t)argc], a, what.c_str());
+                }
+                argc++;
+            } while (accept(T_COMMA));
+        }
+        expect(T_RP, "')'");
+        if (argc != (int)params.size())
+            fail("extern " + ename + "() takes " + std::to_string(params.size()) + " arguments", callLine);
+        emit2(OP_ECALL, (uint16_t)extIdx);
+        emit((uint8_t)argc);
+        return ret;
+    }
+
     Type parsePrimary() {
         switch (cur.kind) {
         case T_NUM: {
@@ -909,6 +933,8 @@ struct Compiler {
             if (genericBuiltin(name, out)) return out;
             auto ni = vm.natByName.find(name);
             if (ni != vm.natByName.end()) return callNative(ni->second, nameLine);
+            auto ei = vm.extByName.find(name);
+            if (ei != vm.extByName.end()) return callExtern(ei->second, nameLine);
             auto fi = vm.fnByName.find(name);
             if (fi != vm.fnByName.end()) return callFunction(fi->second);
             fail("unknown function '" + name +
@@ -1428,12 +1454,75 @@ struct Compiler {
         vm.recByName[name] = id;
     }
 
+    // Wick 0.8: extern "ext/module.wasm" { fn foo(a: num, b: num): num }
+    void externStmt() {
+        advance(); // extern
+        if (inFn || scopeDepth > 0) {
+            fail("extern blocks can't nest inside a function");
+            return;
+        }
+        if (cur.kind != T_STR || cur.text.empty()) {
+            fail("expected a module string after extern (e.g. extern \"ext/motion.wasm\" { ... })");
+            return;
+        }
+        std::string modName = cur.text;
+        advance();
+        if (!expect(T_LBRACE, "'{'")) return;
+        int count = 0;
+        while (cur.kind == T_FN && !failed) {
+            advance(); // fn
+            if (cur.kind != T_IDENT) { fail("expected extern function name"); return; }
+            std::string fname = cur.text;
+            advance();
+            if (vm.extByName.count(fname) || vm.fnByName.count(fname) ||
+                vm.natByName.count(fname) || vm.recByName.count(fname)) {
+                fail("'" + fname + "' already defined");
+                return;
+            }
+            if (!expect(T_LP, "'('")) return;
+            ExternDecl decl;
+            decl.modName = modName;
+            decl.fnName = fname;
+            if (cur.kind != T_RP) {
+                do {
+                    if (cur.kind != T_IDENT) { fail("expected parameter name"); return; }
+                    advance();
+                    if (!expect(T_COLON, "':'")) return;
+                    Type pt;
+                    if (!parseType(pt)) return;
+                    if (pt.opt || (pt.k != Type::NUM && pt.k != Type::BOOL)) {
+                        fail("extern parameters must be num or bool");
+                        return;
+                    }
+                    decl.params.push_back(pt);
+                } while (accept(T_COMMA));
+            }
+            if (!expect(T_RP, "')'")) return;
+            if (accept(T_COLON)) {
+                if (!parseType(decl.ret)) return;
+                if (decl.ret.opt || (decl.ret.k != Type::NUM && decl.ret.k != Type::BOOL && decl.ret.k != Type::VOID)) {
+                    fail("extern return type must be num, bool, or void");
+                    return;
+                }
+            } else {
+                decl.ret = {Type::VOID};
+            }
+            int idx = (int)vm.externs.size();
+            vm.externs.push_back(std::move(decl));
+            vm.extByName[fname] = idx;
+            count++;
+        }
+        if (!expect(T_RBRACE, "'}'")) return;
+        if (count == 0) fail("extern block must declare at least one fn");
+    }
+
     void statement() {
         DepthGuard guard(*this);
         if (!guard.ok) return;
         switch (cur.kind) {
         case T_LET: letStmt(); return;
         case T_RECORD: recordStmt(); return;
+        case T_EXTERN: externStmt(); return;
         case T_FN:
             if (inFn) { fail("fn declarations can't nest"); return; }
             fnStmt();

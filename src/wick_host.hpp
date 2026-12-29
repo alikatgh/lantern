@@ -19,3 +19,4 @@ int runWickHost(const std::string& gameDir);
 bool wickHostInit(const std::string& gameDir); // after lt_boot
 void wickHostFrame();                          // one whole frame
 void wickHostShutdown();                       // before lt_shutdown
+const char* wickHostError();                   // empty string if healthy

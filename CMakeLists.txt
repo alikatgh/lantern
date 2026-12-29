@@ -232,3 +232,11 @@ add_test(NAME frame_scene
     COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/frame_scene_test.py
         --binary $<TARGET_FILE:lantern_frame_scene_test> --scratch ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(frame_scene PROPERTIES TIMEOUT 60 LABELS renderer)
+
+# Lantern 1.3 Motion Core + Lantern 1.4 Skeleton Skinning + Wick 0.8 extern (Native & WASM).
+add_executable(lantern_motion_ext_test tests/motion_ext_test.cpp)
+target_include_directories(lantern_motion_ext_test PRIVATE include src wick)
+target_link_libraries(lantern_motion_ext_test lantern_core wick)
+target_compile_options(lantern_motion_ext_test PRIVATE -Wall -Wextra)
+add_test(NAME motion_ext COMMAND lantern_motion_ext_test)
+set_tests_properties(motion_ext PROPERTIES TIMEOUT 20 LABELS motion)

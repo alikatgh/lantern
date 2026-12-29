@@ -1,6 +1,6 @@
 id=com.aulenor.vale_of_embers
-title=Vale of Embers 5.0
-version=5.0.1
+title=Vale of Embers 5.1
+version=5.1.0
 author=Aulenor / Lantern
 entry=main.wick
-engine=1.2
+engine=1.3

@@ -54,6 +54,7 @@ enum Op : uint8_t {
     OP_ISNIL,                      // pop, push bool(top is nil)
     OP_CALL,                       // u16 proto idx, u8 argc
     OP_NCALL,                      // u16 native idx, u8 argc
+    OP_ECALL,                      // u16 extern idx, u8 argc (Wick 0.8 extern)
     OP_RET,                        // return nil (void)
     OP_RETV,                       // return top of stack
     OP_LIST,                       // u8 n: build list from top n values
@@ -89,6 +90,13 @@ struct Native {
     NativeFn fn = nullptr;
 };
 
+struct ExternDecl {
+    std::string modName;           // e.g. "ext/locomotion.wasm" or "motion_ext"
+    std::string fnName;            // exported function name
+    std::vector<Type> params;
+    Type ret{Type::NUM};
+};
+
 // ---- heap objects ---------------------------------------------------------
 struct Obj {
     enum K : uint8_t { STR, LIST, MAP, REC } k = STR;
@@ -113,10 +121,13 @@ struct VM {
     std::unordered_map<std::string, int> gByName;
     std::vector<RecordDef> records;
     std::unordered_map<std::string, int> recByName;
+    std::vector<ExternDecl> externs;
+    std::unordered_map<std::string, int> extByName;
     // environment (survives reset)
     std::vector<Native> natives;
     std::unordered_map<std::string, int> natByName;
     std::unordered_map<std::string, double> numConsts; // "lt.W" -> 400
+    ExternHandler externHandler = nullptr;
     // heap
     Obj* objects = nullptr;
     std::vector<Value> stack;

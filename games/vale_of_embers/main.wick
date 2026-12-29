@@ -84,6 +84,20 @@ fn react(sample: num, gain: num, gap: num) {
   voice_wait = gap
 }
 
+// Lantern 1.3 Deterministic Motion Core Actors (2-bone IK, foot locking, 2nd-order springs, gaze)
+let a_hero = lt.actor_create(0, 1.12)
+lt.actor_spring(a_hero, lt.SPRING_TORSO, 5.2, 0.66, 0.48)
+lt.actor_spring(a_hero, lt.SPRING_CLOTH, 3.3, 0.42, 0.90)
+lt.actor_spring(a_hero, lt.SPRING_HEAD, 6.4, 0.76, 0.65)
+lt.actor_spring(a_hero, lt.SPRING_PELVIS, 7.8, 0.54, 0.35)
+let a_boss = lt.actor_create(1, 1.18)
+lt.actor_spring(a_boss, lt.SPRING_TORSO, 3.2, 0.58, 0.35)
+let a_dboss = lt.actor_create(1, 1.16)
+let a_npc_bram = lt.actor_create(0, 1.06)
+let a_npc_orin = lt.actor_create(0, 1.14)
+let a_npc_maren = lt.actor_create(0, 0.98)
+let a_title = lt.actor_create(0, 1.12)
+
 // Blooming wildflower clumps scattered across Emerald Vale
 let flw_x = [-2.4, -3.9, 2.2, 3.8, -1.9, 2.7, -5.2, 4.1, -3.1, 1.8]
 let flw_z = [ 5.5,  0.6, 5.1, 1.4, -2.8, -3.5, 4.8, -4.8, -7.2, -5.8]
@@ -310,6 +324,7 @@ fn hurt_hero(dmg: num, kx: num, kz: num) {
   if hp <= 1 { react(iri_hurt_01, 0.44, 0.75) }
   else { react(iri_hurt_02, 0.38, 0.65) }
   lt.rumble(0.7, 0.4, 180)
+  lt.actor_impulse(a_hero, kx * 2.6, -0.6, kz * 2.6, 0.055)
   spawn_sparks(px, py + 0.8, pz, 1.0, 0.28, 0.22, 10)
   pvx = kx * 9.5
   pvz = kz * 9.5
@@ -419,6 +434,8 @@ fn reset_world() {
   yaw = pi
   walk_phase = 0.0
   move_spd = 0.0
+  lt.actor_ground(a_hero, py, 0.0, 0.0)
+  lt.actor_step(a_hero, 1.0 / 60.0, px, py, pz, yaw, 0.0, 0.0, 0.0, 0)
   last_step_n = 0
   hitstop_t = 0.0
   slash_buf = 0.0
@@ -883,6 +900,7 @@ fn do_sword_hit() {
         if e.kind == 1 { impact_sound = s_hit_plate }
         impact_gain = max(impact_gain, 0.56 + slash_combo * 0.025)
         lt.rumble(0.35, 0.2, 80)
+        lt.actor_impulse(a_hero, -sin(slash_dir) * 1.4, -0.18, -cos(slash_dir) * 1.4, hitstop_t * 0.65)
         spawn_sparks(e.x, ground_y(e.x, e.z) + 0.7, e.z, 0.98, 0.78, 0.32, 9)
         if e.hp <= 0 {
           e.alive = false
@@ -928,6 +946,8 @@ fn do_sword_hit() {
       impact_sound = s_hit_plate
       impact_gain = 0.68
       lt.rumble(0.5, 0.4, 110)
+      lt.actor_impulse(a_hero, -sin(slash_dir) * 2.0, -0.25, -cos(slash_dir) * 2.0, 0.050)
+      lt.actor_impulse(a_boss, sin(slash_dir) * 3.0, -0.45, cos(slash_dir) * 3.0, 0.045)
       spawn_sparks(boss_x, boss_y + 0.5, boss_z, 1.0, 0.55, 0.22, 12)
       if boss_hp <= 0 {
         boss_alive = false
@@ -1316,6 +1336,7 @@ fn update(dt: num) {
     pvx = dash_dx * 11.2
     pvz = dash_dz * 11.2
     lt.play(s_dash, 0.60, 0)
+    lt.actor_impulse(a_hero, dash_dx * 1.9, -0.5, dash_dz * 1.9, 0.0)
     react(iri_dash_01, 0.34, 1.25)
     spawn_sparks(px, py + 0.35, pz, 0.82, 0.65, 1.0, 7)
   }
@@ -1552,6 +1573,61 @@ fn update(dt: num) {
 
   update_boss(dt)
 
+  // Step Lantern 1.3 Motion Core for Iri (terrain-normal foot-locking, gaze tracking & dust)
+  let gx1 = ground_y(px + 0.28, pz)
+  let gx0 = ground_y(px - 0.28, pz)
+  let gz1 = ground_y(px, pz + 0.28)
+  let gz0 = ground_y(px, pz - 0.28)
+  lt.actor_ground(a_hero, py, (gx1 - gx0) / 0.56, (gz1 - gz0) / 0.56)
+  // Upper-body gaze tracks nearest active threat, boss, or village elder
+  let look_w = 0.0
+  let look_x = px + sin(yaw) * 4.0
+  let look_y = py + 1.35
+  let look_z = pz + cos(yaw) * 4.0
+  let best_d = 9.5
+  for ei in 0..len(enemies) {
+    let en = enemies[ei]
+    if en.alive and en.zone == zone {
+      let ed = dist(px, pz, en.x, en.z)
+      if ed < best_d {
+        best_d = ed
+        look_x = en.x
+        look_y = ground_y(en.x, en.z) + 0.9
+        look_z = en.z
+        look_w = 0.92
+      }
+    }
+  }
+  if zone == 2 and boss_alive {
+    look_x = boss_x  look_y = boss_y + 1.1  look_z = boss_z  look_w = 1.0
+  } elif zone == 3 and dist(px, pz, 0.0, -5.6) < 6.5 {
+    look_x = 0.0  look_y = 1.4  look_z = -5.6  look_w = 0.85
+  }
+  lt.actor_look(a_hero, look_x, look_y, look_z, look_w)
+  let sw_p = 0.0
+  if slash_t > 0 { sw_p = clamp(1.0 - slash_t / slash_duration, 0.01, 1.0) }
+  let ds_p = 0.0
+  if dash_t > 0 { ds_p = clamp(1.0 - dash_t / 0.24, 0.01, 1.0) }
+  let h_face = yaw
+  if sw_p > 0 and dash_t <= 0 and not wall_weave { h_face = slash_dir }
+  let ww_flag = 0
+  if wall_weave { ww_flag = 1 }
+  let step_ev = lt.actor_step(a_hero, dt, px, py, pz, h_face, move_spd, sw_p, ds_p, ww_flag)
+  if (step_ev % 2 == 1) and move_spd > 0.35 and not wall_weave {
+    spawn_sparks(lt.actor_bone_x(a_hero, lt.BONE_FOOT_L), lt.actor_bone_y(a_hero, lt.BONE_FOOT_L) + 0.06, lt.actor_bone_z(a_hero, lt.BONE_FOOT_L), 0.78, 0.76, 0.62, 1)
+  }
+  if (floor(step_ev / 2) % 2 == 1) and move_spd > 0.35 and not wall_weave {
+    spawn_sparks(lt.actor_bone_x(a_hero, lt.BONE_FOOT_R), lt.actor_bone_y(a_hero, lt.BONE_FOOT_R) + 0.06, lt.actor_bone_z(a_hero, lt.BONE_FOOT_R), 0.78, 0.76, 0.62, 1)
+  }
+  if zone == 2 and boss_alive {
+    let b_yaw = atan2(px - boss_x, pz - boss_z)
+    let b_sw = 0.0
+    if boss_state == 2 { b_sw = clamp(1.0 - boss_timer / 1.15, 0.01, 1.0) }
+    lt.actor_ground(a_boss, 0.0, 0.0, 0.0)
+    lt.actor_look(a_boss, px, py + 1.25, pz, 1.0)
+    lt.actor_step(a_boss, dt, boss_x, boss_y - 0.55, boss_z, b_yaw, 0.85, b_sw, 0.0, 0)
+  }
+
   for i in 0..len(pickups) {
     let p = pickups[i]
     if not p.alive or p.zone != zone { continue }
@@ -1679,7 +1755,7 @@ fn draw_hero() {
   }
   let facing = yaw
   if swing_prog > 0 and dash_t <= 0 and not wall_weave { facing = slash_dir }
-  lt.draw_char(rig, px, py, pz, facing, walk_phase, move_spd, swing_prog, dash_prog, upg, hflash)
+  lt.actor_draw(a_hero, rig, upg, hflash)
   draw_online_peers()
 }
 
@@ -2028,8 +2104,8 @@ fn draw_world() {
       elif boss_state == 1 { bflash = 0.55 }
       elif boss_state == 3 { bflash = 0.35 }
       let boss_yaw = atan2(px - boss_x, pz - boss_z)
-      // Articulated Sculpted Armored Horned Obsidian Guardian Golem Rig!
-      lt.draw_char(2, boss_x, boss_y - 0.55, boss_z, boss_yaw, t, 1.0, 0, 0, 0, bflash)
+      // Articulated Sculpted Armored Horned Obsidian Guardian Golem Rig (Lantern 1.3 Motion Core!)
+      lt.actor_draw(a_boss, 2, 0, bflash)
       lt.arc3d(boss_x, 0.12, boss_z, 1.35, 1.85, 0, tau, 1.0, 0.44, 0.16, 0.62)
       let armor = 4
       if boss_hp <= 12 { armor = 2 }

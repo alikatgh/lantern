@@ -311,7 +311,10 @@ fn draw_dungeon_world(z: num) {
     lt.shadow(d_boss_x, 0.05, d_boss_z, 1.8, 0.52)
     let swp = 0.0
     if d_boss_state == 2 { swp = 0.5 }
-    lt.draw_char(dungeon_boss_rig(idx), d_boss_x, by, d_boss_z, atan2(px - d_boss_x, pz - d_boss_z), t * 2, 0.6, swp, 0, 0, d_boss_hurt * 2.5)
+    lt.actor_ground(a_dboss, 0, 0, 0)
+    lt.actor_look(a_dboss, px, py + 1.3, pz, 1.0)
+    lt.actor_step(a_dboss, 1.0 / 60.0, d_boss_x, by, d_boss_z, atan2(px - d_boss_x, pz - d_boss_z), 0.6, swp, 0, 0)
+    lt.actor_draw(a_dboss, dungeon_boss_rig(idx), 0, d_boss_hurt * 2.5)
     if d_wave_on {
       lt.arc3d(d_boss_x, 0.22, d_boss_z, max(0.1, d_wave_r - 0.55), d_wave_r, 0, tau, 1.0, 0.62, 0.18, 0.88)
     }

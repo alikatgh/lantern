@@ -350,6 +350,105 @@ static Value wPhysCircle(VM&, const Value* a, int) { lt_phys_circle(NARG(0), NAR
 static Value wPhysResolve(VM&, const Value* a, int) { return Value::boolean(lt_phys_resolve(NARG(0), NARG(1), NARG(2)) != 0); }
 static Value wPhysX(VM&, const Value*, int) { return Value::num(lt_phys_x()); }
 static Value wPhysZ(VM&, const Value*, int) { return Value::num(lt_phys_z()); }
+
+// Lantern 1.3 Motion Core natives
+static Value wActorCreate(VM&, const Value* a, int) {
+    return Value::num(lt_actor_create((int)a[0].d, NARG(1)));
+}
+static Value wActorDestroy(VM&, const Value* a, int) {
+    lt_actor_destroy((int)a[0].d);
+    return Value::nil();
+}
+static Value wActorSpring(VM&, const Value* a, int) {
+    lt_actor_config_spring((int)a[0].d, (int)a[1].d, NARG(2), NARG(3), NARG(4));
+    return Value::nil();
+}
+static Value wActorGround(VM&, const Value* a, int) {
+    lt_actor_ground((int)a[0].d, NARG(1), NARG(2), NARG(3));
+    return Value::nil();
+}
+static Value wActorLook(VM&, const Value* a, int) {
+    lt_actor_look((int)a[0].d, NARG(1), NARG(2), NARG(3), NARG(4));
+    return Value::nil();
+}
+static Value wActorImpulse(VM&, const Value* a, int) {
+    lt_actor_impulse((int)a[0].d, NARG(1), NARG(2), NARG(3), NARG(4));
+    return Value::nil();
+}
+static Value wActorStep(VM&, const Value* a, int) {
+    return Value::num(lt_actor_step((int)a[0].d, NARG(1), NARG(2), NARG(3), NARG(4),
+                                    NARG(5), NARG(6), NARG(7), NARG(8), (int)a[9].d));
+}
+static Value wActorDraw(VM&, const Value* a, int) {
+    lt_actor_draw((int)a[0].d, (int)a[1].d, (int)a[2].d, NARG(3));
+    return Value::nil();
+}
+static Value wActorBoneX(VM&, const Value* a, int) { return Value::num(lt_actor_bone_x((int)a[0].d, (int)a[1].d)); }
+static Value wActorBoneY(VM&, const Value* a, int) { return Value::num(lt_actor_bone_y((int)a[0].d, (int)a[1].d)); }
+static Value wActorBoneZ(VM&, const Value* a, int) { return Value::num(lt_actor_bone_z((int)a[0].d, (int)a[1].d)); }
+
+// Lantern 1.4 Data-Driven Skeleton & Skinning natives
+static Value wSkelCreate(VM&, const Value* a, int) {
+    return Value::num(lt_skel_create((int)a[0].d));
+}
+static Value wSkelBone(VM&, const Value* a, int) {
+    return Value::boolean(lt_skel_bone((int)a[0].d, (int)a[1].d, (int)a[2].d,
+                                       NARG(3), NARG(4), NARG(5)) != 0);
+}
+static Value wSkelBindMesh(VM& vm, const Value* a, int) {
+    int n = wick::listLen(a[1]);
+    if (n == 0 || n % 20 != 0) {
+        wick::setError(vm, "lt.skel_bind_mesh: list length must be a multiple of 20 (pos3 norm3 uv2 rgba4 j4 w4)");
+        return Value::boolean(false);
+    }
+    std::vector<float> v((size_t)n);
+    for (int i = 0; i < n; ++i) v[(size_t)i] = (float)wick::listGet(a[1], i).d;
+    return Value::boolean(lt_skel_bind_mesh((int)a[0].d, v.data(), n / 20) != 0);
+}
+static Value wSkelSetBone(VM&, const Value* a, int) {
+    return Value::boolean(lt_skel_set_bone((int)a[0].d, (int)a[1].d,
+                                           NARG(2), NARG(3), NARG(4),
+                                           NARG(5), NARG(6), NARG(7),
+                                           NARG(8), NARG(9), NARG(10)) != 0);
+}
+static Value wSkelDraw(VM&, const Value* a, int) {
+    lt_skel_draw((int)a[0].d, (int)a[13].d,
+                 NARG(1), NARG(2), NARG(3),
+                 NARG(4), NARG(5), NARG(6),
+                 NARG(7), NARG(8), NARG(9),
+                 NARG(10), NARG(11), NARG(12), NARG(14));
+    return Value::nil();
+}
+
+// Wick 0.8 extern dispatcher: tries static native C++ modules first, then lazy-loads
+// sandboxed .wasm modules from the game directory / .lant package.
+static bool wExternDispatch(VM& vm, const std::string& modName, const std::string& fnName,
+                            const Value* args, int argc, Value& out, std::string& err) {
+    double dargs[16];
+    const int n = argc > 16 ? 16 : argc;
+    for (int i = 0; i < n; ++i) {
+        dargs[i] = (args[i].tag == Value::BOOL) ? (args[i].b ? 1.0 : 0.0) : args[i].d;
+    }
+    double res = 0.0;
+    if (lt_ext_call(modName.c_str(), fnName.c_str(), dargs, n, &res)) {
+        out = Value::num(res);
+        return true;
+    }
+    if (modName.size() > 5 && modName.substr(modName.size() - 5) == ".wasm") {
+        std::string resolved;
+        if (!resolvePath(vm, modName, resolved)) {
+            err = "extern wasm path refused: " + modName;
+            return false;
+        }
+        if (lt_ext_load_wasm_file(modName.c_str(), resolved.c_str()) &&
+            lt_ext_call(modName.c_str(), fnName.c_str(), dargs, n, &res)) {
+            out = Value::num(res);
+            return true;
+        }
+    }
+    err = "unresolved extern '" + modName + "::" + fnName + "'";
+    return false;
+}
 static Value wScreenshot(VM& vm, const Value* a, int) {
     std::string out, err;
     if (!lt::pathResolveScreenshot(g_dir, wick::getStr(a[0]), out, err)) {
@@ -407,6 +506,22 @@ static bool registerLT(VM* vm, std::string& err) {
         {"phys_resolve(num, num, num): bool", wPhysResolve},
         {"phys_x(): num", wPhysX},
         {"phys_z(): num", wPhysZ},
+        {"actor_create(num=0, num=1.12): num", wActorCreate},
+        {"actor_destroy(num)", wActorDestroy},
+        {"actor_spring(num, num, num, num, num=0.5)", wActorSpring},
+        {"actor_ground(num, num, num=0, num=0)", wActorGround},
+        {"actor_look(num, num, num, num, num=1)", wActorLook},
+        {"actor_impulse(num, num, num, num, num=0)", wActorImpulse},
+        {"actor_step(num, num, num, num, num, num, num=0, num=0, num=0, num=0): num", wActorStep},
+        {"actor_draw(num, num=0, num=0, num=0)", wActorDraw},
+        {"actor_bone_x(num, num): num", wActorBoneX},
+        {"actor_bone_y(num, num): num", wActorBoneY},
+        {"actor_bone_z(num, num): num", wActorBoneZ},
+        {"skel_create(num): num", wSkelCreate},
+        {"skel_bone(num, num, num, num, num, num): bool", wSkelBone},
+        {"skel_bind_mesh(num, list): bool", wSkelBindMesh},
+        {"skel_set_bone(num, num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1): bool", wSkelSetBone},
+        {"skel_draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1, num=0)", wSkelDraw},
         {"mesh(list): num", wMesh},
         {"load_mesh(str): num", wLoadMesh},
         {"draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1)", wDraw},
@@ -469,6 +584,23 @@ static bool registerLT(VM* vm, std::string& err) {
     wick::addConst(vm, "lt", "SFX", LT_BUS_SFX);
     wick::addConst(vm, "lt", "MUSIC", LT_BUS_MUSIC);
     wick::addConst(vm, "lt", "SPEECH", LT_BUS_SPEECH);
+    wick::addConst(vm, "lt", "SPRING_TORSO", 0);
+    wick::addConst(vm, "lt", "SPRING_HEAD", 1);
+    wick::addConst(vm, "lt", "SPRING_CLOTH", 2);
+    wick::addConst(vm, "lt", "SPRING_WEAPON", 3);
+    wick::addConst(vm, "lt", "SPRING_PELVIS", 4);
+    wick::addConst(vm, "lt", "BONE_ROOT", 0);
+    wick::addConst(vm, "lt", "BONE_PELVIS", 1);
+    wick::addConst(vm, "lt", "BONE_TORSO", 2);
+    wick::addConst(vm, "lt", "BONE_HEAD", 3);
+    wick::addConst(vm, "lt", "BONE_FOOT_L", 4);
+    wick::addConst(vm, "lt", "BONE_FOOT_R", 5);
+    wick::addConst(vm, "lt", "BONE_HAND_L", 6);
+    wick::addConst(vm, "lt", "BONE_HAND_R", 7);
+    wick::addConst(vm, "lt", "BONE_WEAPON_TIP", 8);
+    wick::addConst(vm, "lt", "BONE_CAPE_TIP", 9);
+    wick::addConst(vm, "lt", "BONE_LANTERN", 10);
+    wick::setExternHandler(vm, wExternDispatch);
     return true;
 }
 
@@ -594,6 +726,10 @@ void wickHostFrame() {
 void wickHostShutdown() {
     if (g_vm) wick::destroy(g_vm);
     g_vm = nullptr;
+}
+
+const char* wickHostError() {
+    return g_error.c_str();
 }
 
 int runWickHost(const std::string& gameDir) {

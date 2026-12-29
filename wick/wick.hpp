@@ -57,6 +57,14 @@ bool addNative(VM* vm, const char* ns, const char* sig, NativeFn fn,
 // A compile-time numeric constant, e.g. lt.W = 400.
 void addConst(VM* vm, const char* ns, const char* name, double v);
 
+// Wick 0.8 external module resolver (native C ABI plugins or sandboxed .wasm).
+// Invoked by `extern "mod_path" { fn name(a: num, ...): num }` declarations at runtime.
+using ExternHandler = bool (*)(VM& vm, const std::string& modName,
+                               const std::string& fnName,
+                               const Value* args, int argc,
+                               Value& out, std::string& err);
+void setExternHandler(VM* vm, ExternHandler fn);
+
 // Compile-only validation. A fresh temporary VM uses the environment's native
 // signatures and numeric constants, never its program or heap. No Wick code or
 // native is executed, and the environment (or process RNG) is not modified.
