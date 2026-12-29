@@ -504,17 +504,22 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
     cmds.insert(cmds.end(), a->pose.f.begin(), a->pose.f.end());
 
     if (!lt::gpuTap().skipSw) {
-        // Software/native CPU renderer uses the exact solved IK legs, torso lean/bank/twist,
-        // head gaze, and cloth lag from Motion Core!
-        if (E.swSphere < 0) E.swSphere = E.gfx.makeSphere(6);
+        // Native macOS/desktop CPU renderer uses all 40 solved pose floats from Motion Core 1.3:
+        // pelvis weight-shift + Trendelenburg roll, 2-bone IK thighs/shins/ankle-pitched boots,
+        // leaning/banking torso, gaze-tracked head + eyes + hair tail, 2-stage fluttering scarf,
+        // bronze shield with brace, glowing lantern, 3-hit combo blade arc, and sculpted Boss rig!
+        if (E.swSphere < 0) E.swSphere = E.gfx.makeSphere(8);
         if (E.swCube < 0) E.swCube = E.gfx.makeCube();
         const auto& f = a->pose.f;
         const float x = f[1], y = f[2], z = f[3], yaw = f[4], sc = f[5];
         const float pDrop = f[6], squashY = f[8];
         const float tPitch = f[9], tYaw = f[10], tRoll = f[11];
-        const float hYaw = f[12], hPitch = f[13];
-        const float cPitch = f[15], cYaw = f[16];
-        const float swing = f[28], dash = f[29];
+        const float hYaw = f[12], hPitch = f[13], hRoll = f[14];
+        const float cPitch = f[15], cYaw = f[16], wRecoil = f[17];
+        const float swing = f[28], dash = f[29], spd = f[30];
+        const float pShiftX = f[34], pRoll = f[35];
+        const float lAnkP = f[36], rAnkP = f[37];
+        const float cTipP = f[38], cTipY = f[39];
         const float roll = dash * 6.2831853f;
         const auto root = lt::mul(
             trs(x, y + 0.85f * sc - pDrop + 0.3f * std::sin(roll * 0.5f), z,
@@ -524,34 +529,81 @@ void lt_actor_draw(int actor, int kind, int equipment, float flash) {
             E.gfx.drawMesh(mesh, -1, m, r + flash * 0.5f, g + flash * 0.5f, b + flash * 0.5f);
         };
         if (kind == 2 || (kind >= 30 && kind <= 35)) {
-            const auto torso = lt::mul(root, trs(0, 1.55f, 0, tPitch, tYaw, tRoll, 2.0f, 2.1f, 1.5f));
-            partM(E.swCube, torso, .25f, .18f, .40f);
-            partM(E.swCube, lt::mul(root, trs(0, 2.0f, 0.78f, tPitch, tYaw, tRoll, 1.4f, 0.2f, 0.1f)), 1.0f, .55f, .15f);
+            const float slam = std::sin(swing * 3.14159265f);
+            const float telegraph = (swing > 0.01f && swing < 0.30f) ? (swing / 0.30f) : 0.0f;
+            const auto torso = lt::mul(root, trs(pShiftX * 0.5f, 1.50f - telegraph * 0.22f, 0,
+                                                 tPitch + slam * 0.34f - telegraph * 0.20f, tYaw, tRoll, 1, 1, 1));
+            // Obsidian armored chest + glowing volcanic furnace core
+            partM(E.swCube, lt::mul(torso, trs(0, 0, 0, 0, 0, 0, 1.95f, 2.05f, 1.45f)), .22f, .16f, .36f);
+            partM(E.swSphere, lt::mul(torso, trs(0, 0.08f, 0.62f, 0, 0, 0, 0.78f, 0.72f, 0.42f)), 1.0f, .44f, .12f);
+            // Glowing visor + horned obsidian crown
+            partM(E.swCube, lt::mul(torso, trs(0, 0.56f, 0.76f, hPitch * 0.4f, hYaw * 0.5f, 0, 1.38f, 0.22f, 0.14f)), 1.0f, .64f, .18f);
             for (float side : {-1.f, 1.f}) {
-                const float sl = std::sin(swing * 3.14159265f) * 0.65f;
-                partM(E.swCube, lt::mul(root, trs(side * 1.36f, 1.1f + sl * 0.4f, 0.4f + sl * 0.5f, -sl, 0, side * 0.15f, 0.84f, 1.2f, 0.9f)), .38f, .29f, .52f);
+                // Curved twin golden horns
+                partM(E.swCube, lt::mul(torso, trs(side * 0.82f, 1.24f, 0.06f, 0.18f, 0, side * -0.34f, 0.30f, 0.86f, 0.34f)), .88f, .62f, .18f);
+                // Pauldrons + articulated heavy smash gauntlets
+                partM(E.swSphere, lt::mul(torso, trs(side * 1.18f, 0.62f, 0.02f, 0, 0, side * 0.2f, 0.68f, 0.58f, 0.68f)), .30f, .22f, .46f);
+                const float gPitch = -0.35f - telegraph * 1.05f + slam * 1.45f;
+                const auto arm = lt::mul(torso, trs(side * 1.34f, 0.36f, 0.16f, gPitch, 0, side * 0.16f, 1, 1, 1));
+                partM(E.swCube, lt::mul(arm, trs(0, -0.58f, 0.18f, 0, 0, 0, 0.76f, 1.12f, 0.84f)), .38f, .29f, .52f);
+                partM(E.swCube, lt::mul(arm, trs(0, -1.04f, 0.34f, 0, 0, 0, 0.82f, 0.34f, 0.62f)), .96f, .46f, .16f);
             }
         } else {
-            // 2-bone IK legs
+            const auto pelvis = lt::mul(root, trs(pShiftX, 0.665f, 0, 0, 0, pRoll, 1, 1, 1));
+            // 2-bone analytical IK legs with ankle pitch (heel-strike / flat-plant / toe-off!)
             for (int li = 0; li < 2; ++li) {
                 const float side = li == 0 ? -1.f : 1.f;
                 const float hp = f[li == 0 ? 20 : 24];
                 const float hr = f[li == 0 ? 21 : 25];
                 const float kb = f[li == 0 ? 22 : 26];
-                const auto hip = lt::mul(root, trs(side * 0.15f, 0.665f, 0, hp, 0, hr, 1, 1, 1));
-                partM(E.swCube, lt::mul(hip, trs(0, -0.15f, 0, 0, 0, 0, 0.19f, 0.30f, 0.20f)), .60f, .55f, .40f);
+                const float ank = li == 0 ? lAnkP : rAnkP;
+                const auto hip = lt::mul(pelvis, trs(side * 0.15f, 0.0f, 0, hp, 0, hr, 1, 1, 1));
+                partM(E.swCube, lt::mul(hip, trs(0, -0.15f, 0, 0, 0, 0, 0.19f, 0.31f, 0.21f)), .58f, .52f, .38f);
                 const auto knee = lt::mul(hip, trs(0, -0.295f, 0, kb, 0, 0, 1, 1, 1));
-                partM(E.swCube, lt::mul(knee, trs(0, -0.18f, 0.04f, 0, 0, 0, 0.20f, 0.37f, 0.28f)), .27f, .15f, .10f);
+                partM(E.swCube, lt::mul(knee, trs(0, -0.15f, 0.01f, 0, 0, 0, 0.17f, 0.29f, 0.19f)), .30f, .18f, .12f);
+                const auto ankle = lt::mul(knee, trs(0, -0.295f, 0.03f, ank, 0, 0, 1, 1, 1));
+                partM(E.swCube, lt::mul(ankle, trs(0, -0.04f, 0.06f, 0, 0, 0, 0.21f, 0.13f, 0.32f)), .24f, .14f, .09f);
             }
-            const auto torso = lt::mul(root, trs(0, 0.68f, 0, tPitch, tYaw, tRoll, 1, 1, 1));
-            partM(E.swCube, lt::mul(torso, trs(0, 0.22f, 0, 0, 0, 0, 0.55f, 0.68f, 0.48f)), .05f, .34f, .43f);
-            const auto head = lt::mul(torso, trs(0, 0.65f, 0.01f, hPitch, hYaw, 0, 1, 1, 1));
-            partM(E.swSphere, lt::mul(head, trs(0, 0.18f, 0, 0, 0, 0, 0.68f, 0.64f, 0.66f)), .93f, .61f, .36f);
-            partM(E.swCube, lt::mul(torso, trs(0, 0.42f, -0.26f, cPitch, cYaw, 0, 0.66f, 0.48f, 0.12f)), .86f, .48f, .12f);
+            // Counter-balanced leaning/banking torso + teal tunic & leather belt
+            const auto torso = lt::mul(pelvis, trs(0, 0.02f, 0, tPitch, tYaw, tRoll - pRoll * 0.65f, 1, 1, 1));
+            partM(E.swCube, lt::mul(torso, trs(0, 0.24f, 0, 0, 0, 0, 0.56f, 0.68f, 0.46f)), .05f, .35f, .44f);
+            partM(E.swCube, lt::mul(torso, trs(0, 0.02f, 0, 0, 0, 0, 0.59f, 0.11f, 0.49f)), .36f, .21f, .10f);
+            // Ochre travel collar + 2-stage coupled flowing scarf/cape chain!
+            partM(E.swCube, lt::mul(torso, trs(0, 0.54f, 0.01f, 0, 0, 0, 0.72f, 0.15f, 0.60f)), .96f, .56f, .10f);
+            const auto scarf1 = lt::mul(torso, trs(0, 0.48f, -0.24f, cPitch, cYaw, 0, 1, 1, 1));
+            partM(E.swCube, lt::mul(scarf1, trs(0, -0.18f, -0.04f, 0, 0, 0, 0.54f, 0.38f, 0.10f)), .92f, .50f, .10f);
+            const auto scarf2 = lt::mul(scarf1, trs(0, -0.35f, -0.05f, cTipP - cPitch * 0.45f, cTipY - cYaw * 0.4f, 0, 1, 1, 1));
+            partM(E.swCube, lt::mul(scarf2, trs(0, -0.16f, -0.02f, 0, 0, 0, 0.42f, 0.34f, 0.08f)), .84f, .42f, .08f);
+
+            // Horizon-stabilized gaze head + hair cap + secondary-motion ponytail + eyes
+            const auto head = lt::mul(torso, trs(0, 0.65f, 0.01f, hPitch, hYaw, hRoll, 1, 1, 1));
+            partM(E.swSphere, lt::mul(head, trs(0, 0.19f, 0, 0, 0, 0, 0.68f, 0.64f, 0.66f)), .93f, .62f, .38f);
+            partM(E.swSphere, lt::mul(head, trs(0, 0.34f, -0.06f, 0, 0, 0, 0.76f, 0.50f, 0.72f)), .68f, .18f, .06f);
+            partM(E.swSphere, lt::mul(head, trs(0, 0.46f, -0.24f, cPitch * 0.6f, cYaw * 0.6f, 0, 0.34f, 0.32f, 0.38f)), .54f, .11f, .04f);
+            for (float side : {-1.f, 1.f}) {
+                partM(E.swSphere, lt::mul(head, trs(side * 0.14f, 0.21f, 0.30f, 0, 0, 0, 0.09f, 0.12f, 0.06f)), .09f, .11f, .16f);
+            }
+
+            // Left arm: shield brace + bronze buckler + hip/hand glowing ember lantern
+            const float armSwing = std::sin(f[20] * 1.4f) * (0.25f + spd * 0.35f);
+            const float brace = swing > 0.01f ? std::sin(swing * 3.14159265f) * 0.55f : 0.0f;
+            const auto lArm = lt::mul(torso, trs(-0.35f, 0.46f, 0.02f, -armSwing - brace, brace * 0.4f, -0.14f, 1, 1, 1));
+            partM(E.swSphere, lt::mul(lArm, trs(0, -0.18f, 0.04f, 0, 0, 0, 0.21f, 0.40f, 0.21f)), .10f, .49f, .57f);
+            partM(E.swCube, lt::mul(lArm, trs(-0.08f, -0.22f, 0.16f, 0, 0.25f, 0, 0.09f, 0.42f, 0.36f)), .78f, .56f, .22f);
+            // Hip/back ember lantern (bright gold when carrying flame in rig kind 3!)
+            partM(E.swCube, lt::mul(torso, trs(-0.20f, 0.14f, -0.32f, cPitch * 0.4f, 0, 0, 0.20f, 0.30f, 0.18f)),
+                  1.0f, kind == 3 ? 0.92f : 0.58f, kind == 3 ? 0.22f : 0.10f);
+
+            // Right arm: full 3-hit combo blade arc + spring recoil!
             const bool sunblade = (equipment & 1) != 0;
+            const int combo = (equipment >> 1) & 3;
             const float sw = std::sin(swing * 3.14159265f);
-            partM(E.swCube, lt::mul(torso, trs(0.41f - 0.45f * sw, 0.20f, 0.58f + 0.28f * sw, 0, -0.5f + sw * 1.4f, 0, 0.13f, 0.14f, 1.15f)),
-                  sunblade ? 1.f : .58f, .86f, sunblade ? .15f : 1.f);
+            const float swYaw = (combo == 1) ? (0.65f - sw * 1.9f) : (-0.65f + sw * 1.85f);
+            const float swPitch = (combo == 2) ? (-0.95f + sw * 1.85f) : (-0.25f + sw * 0.55f);
+            const auto rArm = lt::mul(torso, trs(0.36f, 0.46f, 0.04f, armSwing + swPitch + wRecoil * 0.4f, swYaw, 0.14f, 1, 1, 1));
+            partM(E.swSphere, lt::mul(rArm, trs(0, -0.18f, 0.04f, 0, 0, 0, 0.21f, 0.40f, 0.21f)), .10f, .49f, .57f);
+            partM(E.swCube, lt::mul(rArm, trs(0.02f, -0.26f, 0.54f, 0, 0, 0, 0.11f, 0.12f, 1.12f)),
+                  sunblade ? 1.f : .62f, sunblade ? .84f : .88f, sunblade ? .16f : 1.f);
         }
     }
 }
@@ -640,6 +692,11 @@ int lt_ext_load_wasm_file(const char* mod_name, const char* path) {
     if (got != buf.size()) return 0;
     std::string err;
     return lt::extRegistry().loadWasmBytes(mod_name, buf.data(), buf.size(), err) ? 1 : 0;
+}
+int lt_ext_available(const char* mod_name, const char* fn_name) {
+    if (!mod_name || !fn_name || !*mod_name || !*fn_name) return 0;
+    return (lt::extRegistry().hasNative(mod_name, fn_name) ||
+            lt::extRegistry().hasWasm(mod_name, fn_name)) ? 1 : 0;
 }
 int lt_ext_call(const char* mod_name, const char* fn_name,
                 const double* args, int argc, double* out) {

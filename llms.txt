@@ -1,4 +1,4 @@
-# Famemu Ecosystem — Developer & AI Agent Specification (Wick 0.7 + Lantern 1.2)
+# Famemu Ecosystem — Developer & AI Agent Specification (Wick 0.8 + Lantern 1.4)
 # Canonical URL: https://play.famemu.aulenor.com/llms.txt
 # Mirror URL:    https://famemu.aulenor.com/llms.txt
 # Repo (Public): https://github.com/alikatgh/lantern (zlib license)
@@ -71,6 +71,18 @@ When any 3DS GPU call is used (`camera_oblique`, `hemi_light`, `toon`, `prop`, `
   - `lt.draw(mesh, x, y, z, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1, r=1, g=1, b=1, tex=-1)`
   - `lt.shadow(x, y, z, radius, alpha=0.35)` — soft grounding contact shadow disc
   - `lt.arc3d(x, y, z, rIn, rOut, a0, a1, r=1, g=1, b=1, a=0.85)` — additive glowing 3D sword slash / shockwave arc
+
+### Lantern 1.3 Motion Core, Lantern 1.4 24-Bone GPU Skinning & Wick 0.8 C++ Extensions
+- **Motion Core 1.3 (`lt.actor_*`)**: Persistent per-actor 40-float biomechanical solver (world-space foot locking, 2-bone analytical leg IK with heel-strike/toe-off ankle pitch, pelvis lateral weight-shift & Trendelenburg hip roll, 2-stage coupled cloth chain, turn-in-place pivot stepping, gaze tracking, and combat hitstop/recoil):
+  - `lt.actor_create(archetype=0, scale=1.12): num`, `lt.actor_destroy(actor)`
+  - `lt.actor_spring(actor, channel, freq, damp, resp=0.5)` (`lt.SPRING_TORSO`, `SPRING_HEAD`, `SPRING_CLOTH`, `SPRING_WEAPON`, `SPRING_PELVIS`)
+  - `lt.actor_ground(actor, groundY, normalX=0, normalZ=0)`, `lt.actor_look(actor, tx, ty, tz, weight=1)`, `lt.actor_impulse(actor, ix, iy, iz, hitstopSec=0)`
+  - `lt.actor_step(actor, dt, x, y, z, yaw, speed=0, swing=0, dash=0, flags=0): num` (returns contact bitmask: `1` left foot, `2` right foot, `4` hitstop)
+  - `lt.actor_draw(actor, kind=0, equipment=0, flash=0)` and world bone queries `lt.actor_bone_x/y/z(actor, bone)` (`lt.BONE_FOOT_L/R`, `BONE_TORSO`, `BONE_HEAD`, `BONE_HAND_L/R`, `BONE_CAPE_TIP`, etc.)
+- **Skeleton Skinning 1.4 (`lt.skel_*`)**: Data-driven 24-bone Linear-Blend Skinning (WebGL2 GPU + native CPU):
+  - `lt.skel_create(boneCount): num`, `lt.skel_bone(skel, idx, parentIdx, bx, by, bz): bool`, `lt.skel_bind_mesh(skel, verts20List): bool`, `lt.skel_set_bone(skel, idx, px, py, pz, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1): bool`, `lt.skel_draw(skel, x, y, z, rx=0, ry=0, rz=0, sx=1, sy=1, sz=1, r=1, g=1, b=1, tex=-1, glow=0)`
+- **Wick 0.8 C++ / WASM Extensibility (`extern`, `lt.ext_available`)**:
+  - Compile portable freestanding C++ to `.wasm` via `famemu ext my_ext.cpp -o assets/my_ext.wasm`, pack into `.lant`, probe via `lt.ext_available("my_ext.wasm", "fn")`, and call with compile-time type safety via `extern "my_ext.wasm" { fn step_curve(a: num, b: num): num }` (zero JIT — runs identically on Web, macOS, iOS App Store, and Android!).
 
 ### Engine-Level 2.5D/3D Solid Physics & Sliding Collision
 - `lt.phys_clear()` — clears static solid colliders when entering a new room/zone

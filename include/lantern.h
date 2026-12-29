@@ -196,6 +196,7 @@ typedef struct LtExtEntry {
 void   lt_register_module(const char* mod_name, const LtExtEntry* entries, int count);
 int    lt_ext_load_wasm(const char* mod_name, const unsigned char* bytes, int len);
 int    lt_ext_load_wasm_file(const char* mod_name, const char* path);
+int    lt_ext_available(const char* mod_name, const char* fn_name);
 int    lt_ext_call(const char* mod_name, const char* fn_name,
                    const double* args, int argc, double* out);
 /* Wavefront OBJ (v/vt/vn/f, fan-triangulated). Missing normals get flat

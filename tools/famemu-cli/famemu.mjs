@@ -22,7 +22,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_STORE = 'https://play.famemu.aulenor.com';
-const RUNTIME_SHA = '36c133abf1cf82c3eda92bb215f63d01eae4e4329faf564f21bd2f77f269d9eb';
+const RUNTIME_SHA = '58733144c0aaf7ab4088ddda73d145dfe3c5ae01a5e06d7fafb5156803ade411';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const MAX_CART = 4 * 1024 * 1024;
 const MAX_ART = 1500 * 1024;
@@ -78,7 +78,7 @@ function packLant(files) {
 }
 
 // ---- Project Scanner ----
-const ALLOWED_PACK_EXTS = new Set(['.wick', '.webp', '.png', '.jpg', '.jpeg', '.bmp', '.obj', '.wav', '.txt']);
+const ALLOWED_PACK_EXTS = new Set(['.wick', '.webp', '.png', '.jpg', '.jpeg', '.bmp', '.obj', '.wav', '.txt', '.wasm']);
 
 function parseGameInfo(text) {
   const info = {};

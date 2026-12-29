@@ -160,8 +160,22 @@ fn check_results(): num {
     CHECK(ok);
     double outCheck = 0.0;
     const double args2[2] = {3.5, 4.0};
+    CHECK(lt_ext_available("native_motion", "bank_curve") == 1);
+    CHECK(lt_ext_available("ext/math_demo.wasm", "add_scaled") == 1);
+    CHECK(lt_ext_available("ext/math_demo.wasm", "nonexistent") == 0);
     CHECK(lt_ext_call("ext/math_demo.wasm", "add_scaled", args2, 2, &outCheck) == 1);
     CHECK(std::fabs(outCheck - 11.5) < 1e-6);
+    // Verify 40-float extended biomechanics (pelvis lateral shift, ankle pitch, 2-stage cloth tip, pivot stepping)
+    auto* aCheck = lt::motionWorld().get(hero);
+    CHECK(aCheck != nullptr);
+    CHECK(aCheck->pose.f.size() == 40);
+    CHECK(std::isfinite(aCheck->pose.f[34]) && std::isfinite(aCheck->pose.f[38]));
+    // Test in-place pivot stepping (> 35 deg turn while idle triggers step)
+    int pivotSteps = 0;
+    for (int i = 0; i < 45; ++i) {
+        pivotSteps |= lt_actor_step(hero, 1.0f / 60.0f, x, 0.0f, z, yaw + 1.25f, 0.0f, 0.0f, 0.0f, 0);
+    }
+    CHECK(pivotSteps != 0);
     wick::destroy(vm);
 
     std::printf("motion_ext_test passed (Motion 1.3 IK/Springs/Hitstop + Skeleton 1.4 LBS + Wick 0.8 Native & WASM extern)\n");

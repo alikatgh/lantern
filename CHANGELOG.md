@@ -6,12 +6,12 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
-### Lantern 1.3 Motion Core, Lantern 1.4 24-Bone Skinning, Wick 0.8 C++ Extensions & Vale of Embers 5.1.0
+### Lantern 1.3 Motion Core, Lantern 1.4 24-Bone Skinning, Wick 0.8 C++ Extensions & Vale of Embers 5.2.0
 
-- **Lantern 1.3 Deterministic Motion Core (`src/motion.hpp`, `lt_actor_*`)**: Added world-space foot locking, 2-bone analytical leg IK, semi-implicit 2nd-order spring-damper dynamics (acceleration lean, turn-banking roll, pelvis suspension, real world-velocity cloth/hair follow-through), quintic inertialization blending, upper-body gaze tracking (`lt_actor_look`), combat hitstop/recoil (`lt_actor_impulse`), and queryable world-space bones (`lt_actor_bone_x/y/z`).
+- **Lantern 1.3 Deterministic Motion Core (`src/motion.hpp`, `lt_actor_*`, 40-float pose)**: Added world-space foot locking, 2-bone analytical leg IK with heel-strike/flat-plant/toe-off ankle pitch, lateral pelvis weight-shift and Trendelenburg hip roll, 2-stage coupled cloth/scarf/hair pendulum chain, in-place pivot stepping (>33° turn while idle), stop-deceleration brace, uphill/downhill slope posture, quintic inertialization, upper-body gaze tracking (`lt_actor_look`), combat hitstop/recoil (`lt_actor_impulse`), queryable world-space bones (`lt_actor_bone_x/y/z`), and 1200×720 sculpted native CPU/macOS renderer parity (`src/engine.cpp`).
 - **Lantern 1.4 Data-Driven Skeletons & Linear-Blend Skinning (`src/skeleton.hpp`, `lt_skel_*`)**: Added up to 24-bone custom skeletal hierarchies with CPU linear-blend skinning and WebGL2 GPU vertex-skinning opcodes (`GPU_SKEL_MESH_REG`, `GPU_SKEL_DRAW`).
-- **Wick 0.8 Extensibility (`extern`, `src/wasm_ext.hpp`, `sdk/lantern_ext.h`, `tools/build_ext.py`)**: Added compile-time typed `extern "module" { fn ... }` blocks, App-Store-safe zero-JIT WebAssembly MVP executor for bundled `.wasm` extensions, static native C ABI registration (`lt_register_module`), and `examples/cpp_ext/locomotion_ext.cpp` (`527` B `.wasm`).
-- **Vale of Embers 5.1.0**: Upgraded Iri, Obsidian Guardian, 6 Dungeon Bosses, and Hearthhaven NPCs to run on Lantern 1.3 Motion Core with terrain-normal foot locking, target gaze tracking, footstep dust events, and hitstop/recoil.
+- **Wick 0.8 Extensibility (`extern`, `lt.ext_available`, `src/wasm_ext.hpp`, `sdk/lantern_ext.h`, `tools/build_ext.py`)**: Added compile-time typed `extern "module" { fn ... }` blocks, App-Store-safe zero-JIT WebAssembly MVP executor for bundled `.wasm` extensions, static native C ABI registration (`lt_register_module`), native multi-file `import "..."` expansion in `src/wick_host.cpp`, and `examples/cpp_ext/locomotion_ext.cpp` (`792` B `.wasm` exporting `stride_cadence`, `bank_curve`, `slash_envelope`, `wind_lean`, `banner_wave`).
+- **Vale of Embers 5.2.0**: Upgraded Iri (including title screen), Obsidian Guardian, 6 Dungeon Bosses, and Hearthhaven NPCs to run on Lantern 1.3 Motion Core, bundled live `assets/locomotion.wasm` inside the `.lant` cartridge, and added twin 5-bone GPU/CPU skinned Sun-Crest banners driven every frame by `banner_wave(...)`.
 
 ### Vale of Embers 5.0.1 · Camera and Ember Atlas
 

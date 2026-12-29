@@ -27,3 +27,18 @@ LANTERN_EXPORT double slash_envelope(double progress) {
     double u = (t - 0.22) / 0.78;
     return lt_ext_sin(u * 3.14159265358979323846);
 }
+
+// Crosswind resistance lean (radians) for mountain/exposed environments.
+LANTERN_EXPORT double wind_lean(double gust, double facing_delta) {
+    double g = lt_ext_clamp(gust, 0.0, 2.0);
+    return g * 0.16 * lt_ext_sin(facing_delta);
+}
+
+// Traveling cloth-wave angle (radians) for multi-bone GPU-skinned banners.
+LANTERN_EXPORT double banner_wave(double time_sec, double bone_idx, double wind) {
+    double w = lt_ext_clamp(wind, 0.1, 3.0);
+    double amp = (0.08 + bone_idx * 0.055) * w;
+    double primary = lt_ext_sin(time_sec * (3.1 + w * 0.7) - bone_idx * 0.85);
+    double flutter = 0.32 * lt_ext_sin(time_sec * 6.8 - bone_idx * 1.65);
+    return amp * (primary + flutter);
+}

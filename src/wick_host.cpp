@@ -31,6 +31,13 @@ static bool resolvePath(VM& vm, const std::string& rel, std::string& out) {
         wick::setError(vm, "path refused: " + err);
         return false;
     }
+    struct stat st{};
+    if (stat(out.c_str(), &st) != 0 && rel.find('/') == std::string::npos) {
+        std::string alt, altErr;
+        if (lt::pathResolveUnder(g_dir, "assets/" + rel, alt, altErr) && stat(alt.c_str(), &st) == 0) {
+            out = alt;
+        }
+    }
     return true;
 }
 
@@ -420,8 +427,27 @@ static Value wSkelDraw(VM&, const Value* a, int) {
     return Value::nil();
 }
 
+static Value wExtAvailable(VM& vm, const Value* a, int) {
+    const std::string modName = wick::getStr(a[0]);
+    const std::string fnName = wick::getStr(a[1]);
+    if (lt_ext_available(modName.c_str(), fnName.c_str())) return Value::boolean(true);
+    if (modName.size() > 5 && modName.substr(modName.size() - 5) == ".wasm") {
+        std::string resolved;
+        if (resolvePath(vm, modName, resolved) && lt_ext_load_wasm_file(modName.c_str(), resolved.c_str())) {
+            return Value::boolean(lt_ext_available(modName.c_str(), fnName.c_str()) != 0);
+        }
+        if (modName.find('/') == std::string::npos) {
+            std::string alt;
+            if (resolvePath(vm, "assets/" + modName, alt) && lt_ext_load_wasm_file(modName.c_str(), alt.c_str())) {
+                return Value::boolean(lt_ext_available(modName.c_str(), fnName.c_str()) != 0);
+            }
+        }
+    }
+    return Value::boolean(false);
+}
+
 // Wick 0.8 extern dispatcher: tries static native C++ modules first, then lazy-loads
-// sandboxed .wasm modules from the game directory / .lant package.
+// sandboxed .wasm modules from the game directory / assets/ / .lant package.
 static bool wExternDispatch(VM& vm, const std::string& modName, const std::string& fnName,
                             const Value* args, int argc, Value& out, std::string& err) {
     double dargs[16];
@@ -436,14 +462,20 @@ static bool wExternDispatch(VM& vm, const std::string& modName, const std::strin
     }
     if (modName.size() > 5 && modName.substr(modName.size() - 5) == ".wasm") {
         std::string resolved;
-        if (!resolvePath(vm, modName, resolved)) {
-            err = "extern wasm path refused: " + modName;
-            return false;
-        }
-        if (lt_ext_load_wasm_file(modName.c_str(), resolved.c_str()) &&
+        if (resolvePath(vm, modName, resolved) &&
+            lt_ext_load_wasm_file(modName.c_str(), resolved.c_str()) &&
             lt_ext_call(modName.c_str(), fnName.c_str(), dargs, n, &res)) {
             out = Value::num(res);
             return true;
+        }
+        if (modName.find('/') == std::string::npos) {
+            std::string alt;
+            if (resolvePath(vm, "assets/" + modName, alt) &&
+                lt_ext_load_wasm_file(modName.c_str(), alt.c_str()) &&
+                lt_ext_call(modName.c_str(), fnName.c_str(), dargs, n, &res)) {
+                out = Value::num(res);
+                return true;
+            }
         }
     }
     err = "unresolved extern '" + modName + "::" + fnName + "'";
@@ -522,6 +554,7 @@ static bool registerLT(VM* vm, std::string& err) {
         {"skel_bind_mesh(num, list): bool", wSkelBindMesh},
         {"skel_set_bone(num, num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1): bool", wSkelSetBone},
         {"skel_draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1, num=0)", wSkelDraw},
+        {"ext_available(str, str): bool", wExtAvailable},
         {"mesh(list): num", wMesh},
         {"load_mesh(str): num", wLoadMesh},
         {"draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1)", wDraw},
@@ -639,15 +672,58 @@ static bool readFile(const std::string& path, std::string& out) {
 
 static std::string g_error;
 
+static bool expandWickImports(const std::string& relPath, std::vector<std::string>& stack,
+                              std::string& out, std::string& err) {
+    if (stack.size() > 16) { err = "import nesting exceeded 16 levels"; return false; }
+    for (const auto& s : stack) {
+        if (s == relPath) { err = "circular import: " + relPath; return false; }
+    }
+    std::string full, perr;
+    if (!lt::pathResolveUnder(g_dir, relPath, full, perr)) {
+        err = "import path refused: " + perr;
+        return false;
+    }
+    std::string src;
+    if (!readFile(full, src)) {
+        err = "cannot read imported wick file: " + relPath;
+        return false;
+    }
+    stack.push_back(relPath);
+    std::size_t pos = 0;
+    while (pos < src.size()) {
+        std::size_t nl = src.find('\n', pos);
+        if (nl == std::string::npos) nl = src.size();
+        std::string line = src.substr(pos, nl - pos);
+        pos = (nl < src.size()) ? nl + 1 : nl;
+        std::size_t lead = line.find_first_not_of(" \t\r");
+        if (lead != std::string::npos && line.compare(lead, 7, "import ") == 0) {
+            std::size_t q0 = line.find('"', lead + 7);
+            std::size_t q1 = (q0 != std::string::npos) ? line.find('"', q0 + 1) : std::string::npos;
+            if (q0 != std::string::npos && q1 != std::string::npos && q1 > q0 + 1) {
+                std::string target = line.substr(q0 + 1, q1 - q0 - 1);
+                out += "// --- import " + target + " ---\n";
+                if (!expandWickImports(target, stack, out, err)) return false;
+                out += "\n";
+                continue;
+            }
+        }
+        out += line;
+        out += '\n';
+    }
+    stack.pop_back();
+    return true;
+}
+
 static void loadWickGame(VM* vm, const std::string& mainWick) {
     lt_resources_reset();
     wick::reset(vm);
-    std::string src;
-    if (!readFile(mainWick, src)) {
-        g_error = "cannot read " + mainWick;
+    std::string src, err;
+    std::vector<std::string> stack;
+    if (!expandWickImports("main.wick", stack, src, err)) {
+        g_error = err;
+        std::fprintf(stderr, "wick: %s\n", err.c_str());
         return;
     }
-    std::string err;
     if (!wick::load(vm, src, mainWick, err)) {
         g_error = err;
         std::fprintf(stderr, "wick: %s\n", err.c_str());

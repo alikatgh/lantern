@@ -1,8 +1,11 @@
-// motion.hpp — Lantern 1.3 Deterministic Procedural Motion, 2-Bone Leg IK,
-// World-Space Foot Locking, 2nd-Order Spring Dynamics, Inertialization,
-// Gaze Tracking, and Impact Hitstop/Recoil.
-// Header-only C++20 so native (macOS/iOS/Android/Linux) and WASM share the
-// exact same 60 Hz deterministic solver with zero external dependencies.
+// motion.hpp — Lantern 1.3+ Deterministic Procedural Motion Core (Rounds 1–4):
+//   - World-Space Foot Locking + Predictive Stride + In-Place Pivot Stepping
+//   - Analytical 2-Bone Leg IK + Heel-Strike / Flat-Plant / Toe-Off Ankle Pitch
+//   - Lateral Pelvis Weight-Shift & Trendelenburg Hip Roll
+//   - 2nd-Order Spring-Damper Dynamics (Pelvis, Torso, Head, 2-Stage Coupled Cloth/Hair, Weapon)
+//   - Stop-Deceleration Brace, Uphill/Downhill Slope Posture & Living Idle Micro-Sway
+//   - Quintic Inertialization Blending, Upper-Body Gaze Tracking & Combat Hitstop/Recoil
+// Header-only C++20 shared identically across Web WASM, macOS, iOS, and Android.
 #pragma once
 
 #include <algorithm>
@@ -14,14 +17,14 @@
 namespace lt {
 
 constexpr int MAX_ACTORS = 128;
-constexpr int ACTOR_POSE_FLOATS = 34;
+constexpr int ACTOR_POSE_FLOATS = 40;
 
 enum ActorArchetype : int {
-    ARCH_BIPED    = 0,
-    ARCH_GUARDIAN = 1,
+    ARCH_BIPED     = 0,
+    ARCH_GUARDIAN  = 1,
     ARCH_QUADRUPED = 2,
-    ARCH_SPIRIT   = 3,
-    ARCH_CUSTOM   = 4,
+    ARCH_SPIRIT    = 3,
+    ARCH_CUSTOM    = 4,
 };
 
 enum SpringChannel : int {
@@ -90,9 +93,7 @@ struct Spring1D {
         init = true;
     }
 
-    void impulse(float dv) {
-        yd += dv;
-    }
+    void impulse(float dv) { yd += dv; }
 
     float step(float dt, float x) {
         if (!init) { reset(x); return y; }
@@ -103,7 +104,6 @@ struct Spring1D {
         const float k3 = r * z / (2.0f * kPi * f);
         const float xd = (x - xp) / dt;
         xp = x;
-        // Clamp k2 for unconditional stability at any frame step.
         const float k2Stable = std::max(k2, std::max(dt * dt * 0.5f + dt * k1 * 0.5f, dt * k1));
         y += dt * yd;
         yd += dt * (x + k3 * xd - y - k1 * yd) / k2Stable;
@@ -130,8 +130,6 @@ struct Spring3D {
     }
 };
 
-// Quintic inertialization offset: decays a pose discontinuity smoothly to 0
-// with C2 continuity so idle->run->attack->dash transitions never snap.
 struct InertialScalar {
     float x0 = 0.0f;
     float v0 = 0.0f;
@@ -149,7 +147,6 @@ struct InertialScalar {
         if (t >= dur) return 0.0f;
         t = std::min(dur, t + dt);
         const float u = 1.0f - (t / dur);
-        // Smoothstep-weighted damped linear projection: exact 0 at u=0, C1/C2 smooth.
         const float u3 = u * u * u;
         const float w = u3 * (1.0f + 3.0f * (1.0f - u) + 6.0f * (1.0f - u) * (1.0f - u));
         return (x0 + v0 * t * 0.35f) * w;
@@ -163,8 +160,6 @@ struct FootIKResult {
     float anklePitch = 0.0f;
 };
 
-// Analytical 2-bone leg IK in actor local space (+Z forward, +Y up, +X right).
-// Hip sits at (hipX, hipY, 0). Thigh length L1, shin length L2.
 inline FootIKResult solve2BoneLegIK(float localX, float localY, float localZ,
                                      float hipX, float hipY,
                                      float L1, float L2) {
@@ -173,62 +168,46 @@ inline FootIKResult solve2BoneLegIK(float localX, float localY, float localZ,
     const float dy = localY - hipY;
     const float dz = localZ;
 
-    // Slight lateral roll so feet plant naturally on uneven slopes/turns.
-    out.hipRoll = clampf(std::atan2(dx, std::max(0.18f, -dy)), -0.32f, 0.32f);
+    out.hipRoll = clampf(std::atan2(dx, std::max(0.18f, -dy)), -0.34f, 0.34f);
 
-    // Distance in sagittal plane (YZ) with soft upper bound to avoid knee snap.
     const float maxReach = (L1 + L2) * 0.992f;
     const float minReach = std::fabs(L1 - L2) + 0.05f;
     float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
     dist = clampf(dist, minReach, maxReach);
 
-    // Law of cosines for knee interior bend (0 = straight, + = natural knee bend backward-shin).
     float cosKnee = (L1 * L1 + L2 * L2 - dist * dist) / (2.0f * L1 * L2);
     cosKnee = clampf(cosKnee, -1.0f, 1.0f);
     const float kneeInterior = std::acos(cosKnee);
-    // In char-rig.js, shin rotates around +X: positive angle bends shin backward (+kneeBend).
-    out.kneeBend = clampf(3.14159265f - kneeInterior, 0.05f, 2.05f);
+    out.kneeBend = clampf(3.14159265f - kneeInterior, 0.05f, 2.08f);
 
-    // Hip angle from straight-down (-Y) toward target (+Z forward gives negative RX in char-rig
-    // or positive? Let's verify char-rig convention:
-    // In char-rig.js m4TRS: rotX(a) maps (0,-1,0) -> (0, -cos(a), -sin(a))!
-    // Wait: m4TRS has r12 = -sin(rx), r21 = sin(rx) (when ry=rz=0):
-    //   y' = y*cos(rx) - z*sin(rx)
-    //   z' = y*sin(rx) + z*cos(rx)
-    // So for (0, -L, 0): y' = -L*cos(rx), z' = -L*sin(rx).
-    // Thus positive dz (+Z forward) corresponds to NEGATIVE rx!
-    // And bending the shin BACKWARD (-Z) corresponds to POSITIVE rx on the knee!
     float cosAlpha = (L1 * L1 + dist * dist - L2 * L2) / (2.0f * L1 * dist);
     cosAlpha = clampf(cosAlpha, -1.0f, 1.0f);
     const float alpha = std::acos(cosAlpha);
 
-    // Base target angle from -Y toward +Z: atan2(dz, -dy) > 0 when foot is forward (+Z).
     const float targetFwd = std::atan2(dz, std::max(0.05f, -dy));
-    // Knee bends forward (+Z), so thigh swings MORE forward than target by +alpha:
-    // forwardAngle = targetFwd + alpha -> RX = -(targetFwd + alpha).
     out.hipPitch = clampf(-(targetFwd + alpha), -1.35f, 1.15f);
-    // Keep foot sole parallel to ground: anklePitch cancels hipPitch + kneeBend.
     out.anklePitch = clampf(-(out.hipPitch + out.kneeBend), -0.85f, 0.85f);
     return out;
 }
 
 struct FootTrack {
-    float wx = 0.0f, wy = 0.0f, wz = 0.0f;       // current foot world pos
+    float wx = 0.0f, wy = 0.0f, wz = 0.0f;
     float startX = 0.0f, startY = 0.0f, startZ = 0.0f;
     float goalX = 0.0f, goalY = 0.0f, goalZ = 0.0f;
-    float stepProg = 1.0f;                        // 1.0 = planted, [0..1) = stepping
+    float stepProg = 1.0f;
     float stepDur  = 0.20f;
+    float ankleRoll = 0.0f; // toe-off (+) / heel-strike (-)
     bool  planted  = true;
     bool  init     = false;
 };
 
 struct ActorPose {
-    // Packed into GPU_ACTOR_POSE (34 floats):
+    // Packed into GPU_ACTOR_POSE (40 floats):
     // [0]  kind
     // [1]  x, [2] y, [3] z, [4] yaw
     // [5]  scale
     // [6]  pelvisDrop, [7] pelvisBounce, [8] squashY
-    // [9]  torsoPitch (accel lean), [10] torsoYaw (twist), [11] torsoRoll (turn bank)
+    // [9]  torsoPitch (accel + slope lean), [10] torsoYaw (twist), [11] torsoRoll (turn bank)
     // [12] headYaw, [13] headPitch, [14] eyeYaw
     // [15] clothPitch, [16] clothYaw, [17] clothRoll
     // [18] hairPitch, [19] hairYaw
@@ -236,6 +215,9 @@ struct ActorPose {
     // [24] rHipPitch, [25] rHipRoll, [26] rKneeBend, [27] rFootPlant
     // [28] swingProg, [29] dashProg, [30] speed
     // [31] equipment, [32] flash, [33] recoil
+    // [34] pelvisShiftX (lateral weight shift), [35] pelvisRoll (Trendelenburg hip drop)
+    // [36] lAnklePitch (heel-strike / toe-off), [37] rAnklePitch
+    // [38] capeTipPitch (2nd-stage cloth wave), [39] capeTipYaw
     std::array<float, ACTOR_POSE_FLOATS> f{};
 };
 
@@ -244,37 +226,38 @@ struct ActorState {
     int archetype = ARCH_BIPED;
     float scale = 1.12f;
 
-    // World kinematics
     bool hasPrev = false;
     float x = 0.0f, y = 0.0f, z = 0.0f;
     float vx = 0.0f, vy = 0.0f, vz = 0.0f;
     float yaw = 0.0f, angVel = 0.0f;
+    float pivotYaw = 0.0f; // tracks foot orientation for in-place turn stepping
     float speed = 0.0f;
+    float prevSpeed = 0.0f;
     float swingProg = 0.0f;
     float dashProg = 0.0f;
-    int   stateCode = 0; // 0=idle, 1=move, 2=attack, 3=dash
+    int   stateCode = 0;
 
-    // Ground & terrain normal
     float groundY = 0.0f;
     float groundNx = 0.0f;
     float groundNz = 0.0f;
     bool  hasGround = false;
     bool  wasAirborne = false;
 
-    // Gaze / Look-At target
     float lookX = 0.0f, lookY = 1.4f, lookZ = 4.0f;
     float lookWeight = 0.0f;
 
-    // Hitstop & impact impulse
     float hitstopTimer = 0.0f;
     float timeAcc = 0.0f;
 
     // 2nd-Order Springs
-    Spring3D torsoSpring;   // (pitch lean, yaw twist, roll bank)
-    Spring3D headSpring;    // (yaw, pitch, eyeYaw)
-    Spring3D clothSpring;   // (local-space velocity lag x, y, z)
-    Spring1D pelvisSpring;  // vertical suspension & landing squash
-    Spring1D weaponSpring;  // slash overshoot & hit recoil
+    Spring3D torsoSpring;     // (pitch lean, yaw twist, roll bank)
+    Spring3D headSpring;      // (yaw, pitch, eyeYaw)
+    Spring3D clothSpring;     // 1st-stage upper cape/scarf
+    Spring3D capeTipSpring;   // 2nd-stage trailing scarf/hair chain (90ms wave lag)
+    Spring1D pelvisSpring;    // vertical suspension & landing squash
+    Spring1D pelvisLatSpring; // lateral weight-shift over planted foot
+    Spring1D pelvisRollSpring;// Trendelenburg hip tilt
+    Spring1D weaponSpring;    // slash overshoot & impact recoil
 
     // Inertialization offsets
     InertialScalar inertPitch;
@@ -284,9 +267,8 @@ struct ActorState {
     // Foot locking
     FootTrack footL;
     FootTrack footR;
-    int lastFootMoved = 1; // alternate L/R
+    int lastFootMoved = 1;
 
-    // Solved world bones & latest packed pose
     std::array<std::array<float, 3>, BONE_COUNT> bones{};
     ActorPose pose{};
 
@@ -295,16 +277,21 @@ struct ActorState {
         active = true;
         archetype = arch;
         scale = clampf(sc, 0.25f, 4.0f);
-        // Tuned natural feel (Zelda ALBW / Overgrowth inspired)
         torsoSpring.config(4.8f, 0.68f, 0.45f);
         headSpring.config(6.2f, 0.78f, 0.65f);
-        clothSpring.config(3.2f, 0.42f, 0.85f);
+        clothSpring.config(3.3f, 0.44f, 0.85f);
+        capeTipSpring.config(2.3f, 0.34f, 1.18f);
         pelvisSpring.config(7.5f, 0.55f, 0.35f);
+        pelvisLatSpring.config(5.4f, 0.72f, 0.40f);
+        pelvisRollSpring.config(5.6f, 0.70f, 0.35f);
         weaponSpring.config(9.0f, 0.48f, 1.15f);
         torsoSpring.reset(0, 0, 0);
         headSpring.reset(0, 0, 0);
         clothSpring.reset(0, 0, 0);
+        capeTipSpring.reset(0, 0, 0);
         pelvisSpring.reset(0);
+        pelvisLatSpring.reset(0);
+        pelvisRollSpring.reset(0);
         weaponSpring.reset(0);
     }
 };
@@ -319,7 +306,7 @@ class MotionWorld {
         for (int i = 0; i < MAX_ACTORS; ++i) {
             if (!actors_[i].active) {
                 actors_[i].reset(archetype, scale);
-                return i + 1; // 1-based handle
+                return i + 1;
             }
         }
         return -1;
@@ -341,7 +328,10 @@ class MotionWorld {
         switch (channel) {
             case SPRING_TORSO:  a->torsoSpring.config(freq, damp, resp); break;
             case SPRING_HEAD:   a->headSpring.config(freq, damp, resp); break;
-            case SPRING_CLOTH:  a->clothSpring.config(freq, damp, resp); break;
+            case SPRING_CLOTH:
+                a->clothSpring.config(freq, damp, resp);
+                a->capeTipSpring.config(std::max(1.2f, freq * 0.72f), std::max(0.22f, damp * 0.78f), resp * 1.25f);
+                break;
             case SPRING_WEAPON: a->weaponSpring.config(freq, damp, resp); break;
             case SPRING_PELVIS: a->pelvisSpring.config(freq, damp, resp); break;
             default: break;
@@ -370,12 +360,13 @@ class MotionWorld {
         auto* a = get(handle);
         if (!a) return;
         const float cy = std::cos(a->yaw), sy = std::sin(a->yaw);
-        // Project world impulse into actor local frame (+Z forward, +X right)
         const float localFwd   =  ix * sy + iz * cy;
         const float localRight =  ix * cy - iz * sy;
         a->torsoSpring.impulse(-localFwd * 2.4f, localRight * 1.8f, -localRight * 2.2f);
         a->pelvisSpring.impulse(iy * 2.2f - std::fabs(localFwd) * 0.8f);
+        a->pelvisLatSpring.impulse(localRight * 0.35f);
         a->clothSpring.impulse(-localRight * 3.8f, iy * 1.4f, -localFwd * 4.2f);
+        a->capeTipSpring.impulse(-localRight * 5.2f, iy * 1.8f, -localFwd * 5.6f);
         const float mag = std::hypot(localFwd, localRight);
         const float sign = localFwd < -0.05f ? -1.0f : 1.0f;
         a->weaponSpring.impulse(clampf(sign * std::max(mag, std::fabs(iy)) * 3.8f, -10.0f, 10.0f));
@@ -391,7 +382,6 @@ class MotionWorld {
         dt = clampf(dt, 1e-4f, 0.05f);
         int events = 0;
 
-        // Hitstop freezes limb progression while allowing tiny vibration recoil.
         if (a->hitstopTimer > 0.0f) {
             a->hitstopTimer = std::max(0.0f, a->hitstopTimer - dt);
             a->weaponSpring.step(dt, 0.0f);
@@ -400,10 +390,10 @@ class MotionWorld {
         }
         a->timeAcc += dt;
 
-        // 1. World velocity, acceleration & turn rate
+        // 1. World kinematics & teleport guard
         float ax = 0.0f, az = 0.0f;
         if (!a->hasPrev) {
-            a->x = x; a->y = y; a->z = z; a->yaw = yaw;
+            a->x = x; a->y = y; a->z = z; a->yaw = yaw; a->pivotYaw = yaw;
             a->vx = a->vy = a->vz = 0.0f;
             a->angVel = 0.0f;
             a->hasPrev = true;
@@ -411,9 +401,8 @@ class MotionWorld {
             const float nvx = (x - a->x) / dt;
             const float nvy = (y - a->y) / dt;
             const float nvz = (z - a->z) / dt;
-            // Teleport guard (>3.5 units in one frame resets springs/feet cleanly)
             if (std::fabs(x - a->x) + std::fabs(z - a->z) > 3.5f) {
-                a->x = x; a->y = y; a->z = z; a->yaw = yaw;
+                a->x = x; a->y = y; a->z = z; a->yaw = yaw; a->pivotYaw = yaw;
                 a->vx = a->vy = a->vz = 0.0f;
                 a->angVel = 0.0f;
                 a->footL.init = false;
@@ -421,7 +410,6 @@ class MotionWorld {
             } else {
                 ax = clampf((nvx - a->vx) / dt, -28.0f, 28.0f);
                 az = clampf((nvz - a->vz) / dt, -28.0f, 28.0f);
-                // Mild low-pass on velocity for crisp yet jitter-free IK prediction
                 const float alpha = clampf(dt * 18.0f, 0.0f, 1.0f);
                 a->vx += (nvx - a->vx) * alpha;
                 a->vy += (nvy - a->vy) * alpha;
@@ -437,14 +425,24 @@ class MotionWorld {
         const bool airborne = (y - groundY) > 0.14f;
         if (a->wasAirborne && !airborne) {
             events |= EVENT_LANDED;
-            a->pelvisSpring.impulse(-3.4f);
-            a->torsoSpring.impulse(1.6f, 0.0f, 0.0f);
-            a->clothSpring.impulse(0.0f, -2.5f, -1.2f);
+            a->pelvisSpring.impulse(-3.6f);
+            a->torsoSpring.impulse(1.8f, 0.0f, 0.0f);
+            a->clothSpring.impulse(0.0f, -2.5f, -1.5f);
+            a->capeTipSpring.impulse(0.0f, -3.4f, -2.2f);
         }
         a->wasAirborne = airborne;
 
         const float worldSpd = std::sqrt(a->vx * a->vx + a->vz * a->vz);
         const float effSpeed = std::max(clampf(speed, 0.0f, 1.5f), clampf(worldSpd / 5.2f, 0.0f, 1.4f));
+
+        // Round 3: Stop-deceleration forward brace & settle when halting from a run!
+        if (a->prevSpeed > 0.45f && effSpeed < 0.16f && !airborne) {
+            a->pelvisSpring.impulse(-1.45f);
+            a->torsoSpring.impulse(-1.1f, 0.0f, 0.0f);
+            a->clothSpring.impulse(0.0f, 0.8f, 2.6f); // cloak swings forward on abrupt stop!
+            a->capeTipSpring.impulse(0.0f, 1.2f, 3.8f);
+        }
+        a->prevSpeed = effSpeed;
         a->speed = effSpeed;
         a->swingProg = clampf(swingProg, 0.0f, 1.0f);
         a->dashProg  = clampf(dashProg, 0.0f, 1.0f);
@@ -454,25 +452,27 @@ class MotionWorld {
                             : (a->swingProg > 0.01f) ? 2
                             : (effSpeed > 0.12f) ? 1 : 0;
         if (nextState != a->stateCode) {
-            // Smoothly absorb state transition deltas over 140-180ms
             a->inertPitch.trigger(a->torsoSpring.x.y * 0.25f, a->torsoSpring.x.yd * 0.15f, 0.16f);
             a->inertTwist.trigger(a->torsoSpring.y.y * 0.25f, a->torsoSpring.y.yd * 0.15f, 0.14f);
             a->inertRoll.trigger(a->torsoSpring.z.y * 0.25f, a->torsoSpring.z.yd * 0.15f, 0.16f);
             if (nextState == 3) {
                 a->pelvisSpring.impulse(-2.2f);
-                a->clothSpring.impulse(0.0f, 1.0f, -4.5f);
+                a->clothSpring.impulse(0.0f, 1.2f, -4.5f);
+                a->capeTipSpring.impulse(0.0f, 2.0f, -6.2f);
             }
             a->stateCode = nextState;
         }
 
-        // Local basis: forward = (sin(yaw), 0, cos(yaw)), right = (cos(yaw), 0, -sin(yaw))
         const float sy = std::sin(yaw), cy = std::cos(yaw);
         const float localVx = a->vx * cy - a->vz * sy;
         const float localVz = a->vx * sy + a->vz * cy;
         const float localAx = ax * cy - az * sy;
         const float localAz = ax * sy + az * cy;
+        // Forward & lateral terrain slope projection
+        const float slopeFwd  = a->groundNx * sy + a->groundNz * cy;
+        const float slopeSide = a->groundNx * cy - a->groundNz * sy;
 
-        // 3. World-Space Foot Locking + Predictive Stride + 2-Bone Analytical Leg IK
+        // 3. World-Space Foot Locking + Predictive Stride + In-Place Pivot Stepping + 2-Bone IK
         const float sc = a->scale;
         const float hipHalfW = 0.145f * sc;
         const float L1 = 0.295f * sc;
@@ -488,21 +488,21 @@ class MotionWorld {
             f.startY = f.goalY = f.wy;
             f.startZ = f.goalZ = f.wz;
             f.stepProg = 1.0f;
+            f.ankleRoll = 0.0f;
             f.planted = true;
             f.init = true;
         };
         if (!a->footL.init) initFoot(a->footL, -1.0f);
         if (!a->footR.init) initFoot(a->footR,  1.0f);
 
-        // Ideal rest/predicted foot positions in world space
-        const float leadT = clampf(0.11f + effSpeed * 0.045f, 0.08f, 0.17f);
+        // Speed-scaled stride prediction: short crisp steps at walk, wide athletic stride at sprint
+        const float leadT = clampf(0.09f + effSpeed * 0.062f, 0.08f, 0.19f);
         auto idealFoot = [&](float side, float& ox, float& oy, float& oz) {
-            const float stanceW = hipHalfW * (1.0f + 0.14f * std::min(1.0f, effSpeed));
+            const float stanceW = hipHalfW * (1.0f + 0.16f * std::min(1.0f, effSpeed));
             const float rx = cy * (side * stanceW);
             const float rz = -sy * (side * stanceW);
-            ox = x + rx + clampf(a->vx * leadT, -0.42f * sc, 0.42f * sc);
-            oz = z + rz + clampf(a->vz * leadT, -0.42f * sc, 0.42f * sc);
-            // Approximate local terrain slope around character
+            ox = x + rx + clampf(a->vx * leadT, -0.46f * sc, 0.46f * sc);
+            oz = z + rz + clampf(a->vz * leadT, -0.46f * sc, 0.46f * sc);
             oy = groundY - (ox - x) * a->groundNx - (oz - z) * a->groundNz;
         };
 
@@ -512,8 +512,9 @@ class MotionWorld {
 
         const float distL = std::hypot(idealLx - a->footL.wx, idealLz - a->footL.wz);
         const float distR = std::hypot(idealRx - a->footR.wx, idealRz - a->footR.wz);
-        const float stepThresh = (effSpeed > 0.15f ? 0.24f : 0.16f) * sc;
-        const float stepDur = clampf(0.24f - effSpeed * 0.08f, 0.13f, 0.26f);
+        const float stepThresh = (effSpeed > 0.15f ? (0.21f + effSpeed * 0.055f) : 0.15f) * sc;
+        const float stepDur = clampf(0.25f - effSpeed * 0.085f, 0.125f, 0.27f);
+        const float pivotDiff = std::fabs(wrapAngle(yaw - a->pivotYaw));
 
         auto startStep = [&](FootTrack& f, float gx, float gy, float gz, int which) {
             f.startX = f.wx; f.startY = f.wy; f.startZ = f.wz;
@@ -522,13 +523,14 @@ class MotionWorld {
             f.stepDur = stepDur;
             f.planted = false;
             a->lastFootMoved = which;
+            a->pivotYaw = yaw;
         };
 
         if (!rolling && !airborne && a->archetype != ARCH_SPIRIT) {
-            // Only lift one foot at a time so at least one boot grips the ground!
             if (a->footL.planted && a->footR.planted) {
-                const bool wantL = distL > stepThresh;
-                const bool wantR = distR > stepThresh;
+                const bool pivotStep = (effSpeed <= 0.15f && pivotDiff > 0.56f);
+                const bool wantL = distL > stepThresh || (pivotStep && a->lastFootMoved == 1);
+                const bool wantR = distR > stepThresh || (pivotStep && a->lastFootMoved == 0);
                 if (wantL && wantR) {
                     if (a->lastFootMoved == 1 || distL > distR * 1.15f)
                         startStep(a->footL, idealLx, idealLy, idealLz, 0);
@@ -542,7 +544,6 @@ class MotionWorld {
             }
             auto advanceFoot = [&](FootTrack& f, float gx, float gy, float gz, int evtBit) {
                 if (!f.planted) {
-                    // Continuously refine landing target while foot is in mid-air
                     f.goalX += (gx - f.goalX) * clampf(dt * 12.0f, 0.0f, 1.0f);
                     f.goalY += (gy - f.goalY) * clampf(dt * 12.0f, 0.0f, 1.0f);
                     f.goalZ += (gz - f.goalZ) * clampf(dt * 12.0f, 0.0f, 1.0f);
@@ -550,20 +551,23 @@ class MotionWorld {
                     if (f.stepProg >= 1.0f) {
                         f.stepProg = 1.0f;
                         f.planted = true;
+                        f.ankleRoll = 0.0f;
                         f.wx = f.goalX; f.wy = f.goalY; f.wz = f.goalZ;
                         events |= evtBit;
-                        // Subtle physical weight transfer into pelvis on boot contact
-                        a->pelvisSpring.impulse(-0.42f * std::min(1.0f, effSpeed));
+                        a->pelvisSpring.impulse(-0.46f * std::min(1.0f, effSpeed));
                     } else {
                         const float u = f.stepProg;
                         const float s = u * u * (3.0f - 2.0f * u);
-                        const float lift = std::sin(u * 3.14159265f) * (0.14f + 0.11f * std::min(1.0f, effSpeed)) * sc;
+                        const float lift = std::sin(u * 3.14159265f) * (0.14f + 0.12f * std::min(1.0f, effSpeed)) * sc;
                         f.wx = f.startX + (f.goalX - f.startX) * s;
                         f.wz = f.startZ + (f.goalZ - f.startZ) * s;
                         f.wy = f.startY + (f.goalY - f.startY) * s + lift;
+                        // Round 1: Toe-off push (+0.28) early, Heel-strike dorsiflexion (-0.24) late!
+                        if (u < 0.35f) f.ankleRoll = 0.28f * std::sin((u / 0.35f) * 3.14159265f);
+                        else if (u > 0.62f) f.ankleRoll = -0.24f * std::sin(((u - 0.62f) / 0.38f) * 3.14159265f);
+                        else f.ankleRoll = 0.0f;
                     }
                 } else {
-                    // Planted foot stays locked in world space, clamping extreme leash drift
                     const float maxLeash = 0.62f * sc;
                     const float dx = f.wx - x, dz = f.wz - z;
                     const float d = std::hypot(dx, dz);
@@ -573,17 +577,33 @@ class MotionWorld {
                         f.wz = z + dz * k;
                     }
                     f.wy = groundY - (f.wx - x) * a->groundNx - (f.wz - z) * a->groundNz;
+                    f.ankleRoll = clampf(slopeFwd * 0.45f, -0.35f, 0.35f);
                 }
             };
             advanceFoot(a->footL, idealLx, idealLy, idealLz, EVENT_LEFT_STEP);
             advanceFoot(a->footR, idealRx, idealRy, idealRz, EVENT_RIGHT_STEP);
         } else {
-            // Rolling / airborne: keep feet tucked beneath root
-            a->footL.wx = idealLx; a->footL.wy = y + 0.12f * sc; a->footL.wz = idealLz; a->footL.planted = false;
-            a->footR.wx = idealRx; a->footR.wy = y + 0.12f * sc; a->footR.wz = idealRz; a->footR.planted = false;
+            a->footL.wx = idealLx; a->footL.wy = y + 0.14f * sc; a->footL.wz = idealLz; a->footL.planted = false; a->footL.ankleRoll = 0.25f;
+            a->footR.wx = idealRx; a->footR.wy = y + 0.14f * sc; a->footR.wz = idealRz; a->footR.planted = false; a->footR.ankleRoll = 0.25f;
         }
 
-        // Convert world feet into actor local space and run 2-bone IK
+        // Round 1: Lateral Pelvis Weight-Shift & Trendelenburg Hip Roll over supporting foot!
+        float tgtShiftX = 0.0f;
+        float tgtPelvisRoll = 0.0f;
+        if (a->footL.planted && !a->footR.planted) {
+            tgtShiftX = -0.052f * sc;
+            tgtPelvisRoll = -0.068f; // right (swing) hip drops slightly
+        } else if (a->footR.planted && !a->footL.planted) {
+            tgtShiftX =  0.052f * sc;
+            tgtPelvisRoll =  0.068f; // left (swing) hip drops slightly
+        } else {
+            // Subtle living idle weight-shift breathing sway
+            tgtShiftX = std::sin(a->timeAcc * 0.88f) * 0.016f * sc;
+            tgtPelvisRoll = std::sin(a->timeAcc * 0.88f) * 0.022f - slopeSide * 0.15f;
+        }
+        const float pelvisShiftX = a->pelvisLatSpring.step(dt, tgtShiftX);
+        const float pelvisRoll   = a->pelvisRollSpring.step(dt, tgtPelvisRoll);
+
         auto worldToLocal = [&](float wx, float wy, float wz, float& lx, float& ly, float& lz) {
             const float dx = wx - x, dy = wy - y, dz = wz - z;
             lx = dx * cy - dz * sy;
@@ -594,7 +614,6 @@ class MotionWorld {
         worldToLocal(a->footL.wx, a->footL.wy, a->footL.wz, lLx, lLy, lLz);
         worldToLocal(a->footR.wx, a->footR.wy, a->footR.wz, rLx, rLy, rLz);
 
-        // Pelvis lowers naturally when feet are wide apart or on slopes
         const float minFootY = std::min(lLy, rLy);
         const float strideSpan = std::hypot(lLx - rLx, lLz - rLz);
         const float targetPelvisDrop = clampf(
@@ -603,20 +622,20 @@ class MotionWorld {
         const float pelvisDyn = a->pelvisSpring.step(dt, targetPelvisDrop);
 
         const float solvedHipY = hipY - pelvisDyn;
-        FootIKResult ikL = solve2BoneLegIK(lLx, lLy, lLz, -hipHalfW, solvedHipY, L1, L2);
-        FootIKResult ikR = solve2BoneLegIK(rLx, rLy, rLz,  hipHalfW, solvedHipY, L1, L2);
+        FootIKResult ikL = solve2BoneLegIK(lLx - pelvisShiftX, lLy, lLz, -hipHalfW, solvedHipY, L1, L2);
+        FootIKResult ikR = solve2BoneLegIK(rLx - pelvisShiftX, rLy, rLz,  hipHalfW, solvedHipY, L1, L2);
+        ikL.anklePitch = clampf(ikL.anklePitch + a->footL.ankleRoll, -0.95f, 0.95f);
+        ikR.anklePitch = clampf(ikR.anklePitch + a->footR.ankleRoll, -0.95f, 0.95f);
 
-        // 4. Torso Acceleration Lean, Turn-Banking Roll, & Stride Counter-Twist
+        // 4. Torso Lean (acceleration + slope posture), Turn Banking, & Counter-Twist
         const float strideDiffZ = (lLz - rLz) / std::max(0.2f, sc);
         const float targetPitch = clampf(
-            0.10f * std::min(1.0f, effSpeed) + localAz * 0.014f + clampf(localVz * 0.012f, -0.05f, 0.14f),
-            -0.24f, 0.36f);
-        // Lean into turns: turning left (angVel > 0) banks body inward!
+            0.10f * std::min(1.0f, effSpeed) + localAz * 0.015f + clampf(localVz * 0.012f, -0.05f, 0.14f) + slopeFwd * 0.26f,
+            -0.28f, 0.40f);
         const float targetRoll = clampf(
-            -a->angVel * std::min(1.2f, effSpeed) * 0.065f - localAx * 0.011f - strideDiffZ * 0.07f,
-            -0.34f, 0.34f);
-        // Natural hip-shoulder counter-rotation during gait
-        const float targetTwist = clampf(strideDiffZ * 0.24f, -0.28f, 0.28f);
+            -a->angVel * std::min(1.2f, effSpeed) * 0.072f - localAx * 0.012f - strideDiffZ * 0.075f - pelvisRoll * 0.55f,
+            -0.38f, 0.38f);
+        const float targetTwist = clampf(strideDiffZ * 0.26f, -0.32f, 0.32f);
         a->torsoSpring.step(dt, targetPitch, targetTwist, targetRoll);
 
         const float torsoPitch = a->torsoSpring.x.y + a->inertPitch.step(dt);
@@ -631,31 +650,38 @@ class MotionWorld {
             const float dz = a->lookZ - z;
             const float horiz = std::max(0.05f, std::hypot(dx, dz));
             const float relYaw = wrapAngle(std::atan2(dx, dz) - yaw);
-            const float relPitch = clampf(-std::atan2(dy, horiz), -0.45f, 0.45f);
-            // Smoothly fall off when target is directly behind
+            const float relPitch = clampf(-std::atan2(dy, horiz), -0.48f, 0.48f);
             const float frontMask = clampf(1.0f - std::max(0.0f, std::fabs(relYaw) - 1.65f) / 1.2f, 0.0f, 1.0f);
             const float w = a->lookWeight * frontMask;
-            tgtHeadYaw   = clampf(relYaw * 0.62f, -0.95f, 0.95f) * w;
-            tgtHeadPitch = relPitch * 0.72f * w;
-            tgtEyeYaw    = clampf(relYaw * 0.28f, -0.35f, 0.35f) * w;
+            tgtHeadYaw   = clampf(relYaw * 0.64f, -0.98f, 0.98f) * w;
+            tgtHeadPitch = relPitch * 0.74f * w;
+            tgtEyeYaw    = clampf(relYaw * 0.30f, -0.38f, 0.38f) * w;
         } else {
-            // Subtle natural anticipation into turns even without an explicit look target
-            tgtHeadYaw = clampf(a->angVel * 0.08f, -0.45f, 0.45f);
-            tgtEyeYaw  = clampf(a->angVel * 0.04f, -0.20f, 0.20f);
+            // Subtle ambient glance + turn anticipation when idle or cruising
+            const float ambientLook = (effSpeed < 0.12f) ? std::sin(a->timeAcc * 0.65f) * 0.11f : 0.0f;
+            tgtHeadYaw = clampf(a->angVel * 0.09f + ambientLook, -0.48f, 0.48f);
+            tgtEyeYaw  = clampf(a->angVel * 0.05f + ambientLook * 0.45f, -0.22f, 0.22f);
         }
         a->headSpring.step(dt, tgtHeadYaw, tgtHeadPitch, tgtEyeYaw);
 
-        // 6. Real World-Velocity Cloth / Scarf / Hair Follow-Through Spring
-        const float windX = std::sin(a->timeAcc * 2.1f + x * 0.4f) * 0.14f;
-        const float windZ = std::cos(a->timeAcc * 1.7f + z * 0.4f) * 0.10f;
-        const float tgtClothPitch = clampf(0.08f + localVz * 0.095f + windZ * 0.4f, -0.35f, 0.72f);
-        const float tgtClothYaw   = clampf(-a->angVel * 0.11f - localVx * 0.07f + windX * 0.5f, -0.65f, 0.65f);
-        const float tgtClothRoll  = clampf(-localVx * 0.055f + a->angVel * 0.06f, -0.45f, 0.45f);
+        // 6. Round 2: 2-Stage Coupled World-Velocity Cloth / Scarf / Hair Chain
+        const float windX = std::sin(a->timeAcc * 2.1f + x * 0.4f) * 0.16f;
+        const float windZ = std::cos(a->timeAcc * 1.7f + z * 0.4f) * 0.12f;
+        const float spinFlare = std::min(0.45f, std::fabs(a->angVel) * 0.09f);
+        const float tgtClothPitch = clampf(0.08f + localVz * 0.098f + windZ * 0.42f + spinFlare, -0.38f, 0.78f);
+        const float tgtClothYaw   = clampf(-a->angVel * 0.12f - localVx * 0.075f + windX * 0.55f, -0.72f, 0.72f);
+        const float tgtClothRoll  = clampf(-localVx * 0.06f + a->angVel * 0.068f, -0.50f, 0.50f);
         a->clothSpring.step(dt, tgtClothPitch, tgtClothYaw, tgtClothRoll);
+        // 2nd stage chases 1st stage with lower frequency & slight overshoot for real S-curve whip!
+        const float flutter = std::sin(a->timeAcc * 6.4f + x * 0.7f) * (0.04f + effSpeed * 0.075f);
+        a->capeTipSpring.step(dt,
+            clampf(a->clothSpring.x.y * 1.12f + flutter, -0.55f, 1.05f),
+            clampf(a->clothSpring.y.y * 1.24f - torsoYaw * 0.32f + flutter * 0.8f, -0.95f, 0.95f),
+            clampf(a->clothSpring.z.y * 1.18f, -0.75f, 0.75f));
 
         const float recoil = a->weaponSpring.step(dt, 0.0f);
 
-        // 7. Pack deterministic 34-float pose & update queryable world bone positions
+        // 7. Pack deterministic 40-float pose & update queryable world bone positions
         auto& pf = a->pose.f;
         pf[1]  = x;
         pf[2]  = y;
@@ -663,8 +689,8 @@ class MotionWorld {
         pf[4]  = yaw;
         pf[5]  = sc;
         pf[6]  = pelvisDyn;
-        pf[7]  = std::sin(a->timeAcc * 2.5f) * 0.009f; // breathing micro-motion
-        pf[8]  = clampf(1.0f - pelvisDyn * 0.22f, 0.86f, 1.14f); // squashY
+        pf[7]  = std::sin(a->timeAcc * 2.5f) * 0.010f;
+        pf[8]  = clampf(1.0f - pelvisDyn * 0.24f, 0.84f, 1.16f);
         pf[9]  = torsoPitch;
         pf[10] = torsoYaw;
         pf[11] = torsoRoll;
@@ -674,8 +700,8 @@ class MotionWorld {
         pf[15] = a->clothSpring.x.y;
         pf[16] = a->clothSpring.y.y;
         pf[17] = a->clothSpring.z.y;
-        pf[18] = clampf(-0.12f - a->clothSpring.x.y * 0.65f, -0.75f, 0.35f);
-        pf[19] = clampf(a->clothSpring.y.y * 0.72f - torsoYaw * 0.25f, -0.65f, 0.65f);
+        pf[18] = clampf(-0.12f - a->capeTipSpring.x.y * 0.62f, -0.85f, 0.38f);
+        pf[19] = clampf(a->capeTipSpring.y.y * 0.72f - torsoYaw * 0.25f, -0.78f, 0.78f);
         pf[20] = ikL.hipPitch;
         pf[21] = ikL.hipRoll;
         pf[22] = ikL.kneeBend;
@@ -688,12 +714,17 @@ class MotionWorld {
         pf[29] = a->dashProg;
         pf[30] = effSpeed;
         pf[33] = clampf(recoil, -1.5f, 1.5f);
+        pf[34] = pelvisShiftX;
+        pf[35] = pelvisRoll;
+        pf[36] = ikL.anklePitch;
+        pf[37] = ikR.anklePitch;
+        pf[38] = a->capeTipSpring.x.y;
+        pf[39] = a->capeTipSpring.y.y;
 
-        // Populate queryable world bone positions for Wick hitboxes, dust, & lights
         a->bones[BONE_ROOT]   = {x, y, z};
-        a->bones[BONE_PELVIS] = {x, y + solvedHipY, z};
-        a->bones[BONE_TORSO]  = {x + sy * torsoPitch * 0.25f, y + (0.95f * sc) - pelvisDyn, z + cy * torsoPitch * 0.25f};
-        a->bones[BONE_HEAD]   = {x + sy * torsoPitch * 0.38f, y + (1.42f * sc) - pelvisDyn, z + cy * torsoPitch * 0.38f};
+        a->bones[BONE_PELVIS] = {x + cy * pelvisShiftX, y + solvedHipY, z - sy * pelvisShiftX};
+        a->bones[BONE_TORSO]  = {x + cy * pelvisShiftX + sy * torsoPitch * 0.25f, y + (0.95f * sc) - pelvisDyn, z - sy * pelvisShiftX + cy * torsoPitch * 0.25f};
+        a->bones[BONE_HEAD]   = {x + cy * pelvisShiftX + sy * torsoPitch * 0.38f, y + (1.42f * sc) - pelvisDyn, z - sy * pelvisShiftX + cy * torsoPitch * 0.38f};
         a->bones[BONE_FOOT_L] = {a->footL.wx, a->footL.wy, a->footL.wz};
         a->bones[BONE_FOOT_R] = {a->footR.wx, a->footR.wy, a->footR.wz};
         a->bones[BONE_HAND_L] = {x - cy * 0.34f * sc, y + (0.86f * sc) - pelvisDyn, z + sy * 0.34f * sc};
@@ -704,9 +735,9 @@ class MotionWorld {
         a->bones[BONE_WEAPON_TIP] = {a->bones[BONE_HAND_R][0] + std::sin(swAng) * 1.15f * sc,
                                      a->bones[BONE_HAND_R][1] + 0.08f * sc,
                                      a->bones[BONE_HAND_R][2] + std::cos(swAng) * 1.15f * sc};
-        a->bones[BONE_CAPE_TIP] = {x - sy * (0.48f + a->clothSpring.x.y * 0.45f) * sc,
+        a->bones[BONE_CAPE_TIP] = {x - sy * (0.48f + a->capeTipSpring.x.y * 0.52f) * sc,
                                    y + (0.62f * sc) - pelvisDyn,
-                                   z - cy * (0.48f + a->clothSpring.x.y * 0.45f) * sc};
+                                   z - cy * (0.48f + a->capeTipSpring.x.y * 0.52f) * sc};
         a->bones[BONE_LANTERN] = {x - cy * 0.28f * sc - sy * 0.24f * sc,
                                   y + (0.72f * sc) - pelvisDyn,
                                   z + sy * 0.28f * sc - cy * 0.24f * sc};
