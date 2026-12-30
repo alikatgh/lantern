@@ -161,7 +161,7 @@ fn draw_skinned_banner(bx: num, by: num, bz: num, time_now: num, phase: num, win
     if b == 0 { py0 = 0.0 }
     lt.skel_set_bone(skel_banner, b, 0.0, py0, 0.0, ang, ang * 0.25, 0.0, 1.0, 1.0, 1.0)
   }
-  lt.skel_draw(skel_banner, -1, bx, by, bz, 0, 0, 0, 1, 1, 1, 1.0, 0.92, 0.72, 0.14)
+  lt.skel_draw(skel_banner, bx, by, bz, 0, 0, 0, 1, 1, 1, 1.0, 0.92, 0.72, -1, 0.14)
 }
 
 // Lantern 1.4 Live Studio .glb 14-Bone Skinned Ancient Sun Sentinel (driven by Motion Core!)
@@ -174,7 +174,7 @@ fn draw_glb_sentinel(sx: num, sy: num, sz: num, base_yaw: num, lx: num, ly: num,
   lt.actor_step(a_sentinel_glb, 1.0 / 60.0, sx, sy, sz, base_yaw, 0, 0, 0, 0)
   lt.actor_drive_skel(a_sentinel_glb, skel_sentinel)
   lt.shadow(sx, sy + 0.04, sz, 0.76, 0.42)
-  lt.skel_draw(skel_sentinel, -1, sx, sy, sz, 0, base_yaw, 0, 1.12, 1.12, 1.12, 1.0, 0.96, 0.88, 0.14)
+  lt.skel_draw(skel_sentinel, sx, sy, sz, 0, base_yaw, 0, 1.12, 1.12, 1.12, 1.0, 0.96, 0.88, -1, 0.14)
 }
 
 // Blooming wildflower clumps scattered across Emerald Vale
@@ -923,7 +923,17 @@ fn do_sword_hit() {
         b.cut = true
         if impact_sound < 0 { impact_sound = s_hit_flesh }
         impact_gain = max(impact_gain, 0.30)
-        spawn_sparks(b.x, ground_y(b.x, b.z) + 0.5, b.z, 0.35, 0.90, 0.36, 9)
+        let by = ground_y(b.x, b.z) + 0.5
+        spawn_sparks(b.x, by, b.z, 0.35, 0.90, 0.36, 9)
+        // Deterministic tumbling ruby berries + bright lime leaf petals (zero RNG perturbation)
+        for bi in 0..4 {
+          let ba = bi * 1.5708 + b.x
+          push(sparks, Spark {
+            x: b.x, y: by + 0.12, z: b.z,
+            vx: cos(ba) * 2.4, vy: 3.6 + (bi % 2) * 0.9, vz: sin(ba) * 2.4,
+            life: 0.58, r: 1.0, g: 0.20, b: 0.14
+          })
+        }
         let drop_kind = 0
         if hp < max_hp and rand() < 0.42 { drop_kind = 1 }
         push(pickups, Pickup { zone: zone, kind: drop_kind, x: b.x, z: b.z, age: 0, alive: true })
@@ -1093,6 +1103,7 @@ fn enter_zone(next_z: num, nx: num, nz: num) {
     show_notice("CHECKPOINT. STRIKE WEST CRYSTAL TO CARRY FIRE", 4.5)
   } elif zone == 2 {
     show_notice("WATCH THE SLAM. DASH INTO ITS GOLDEN WAVE!", 4.2)
+    npc_say("Obsidian Guardian", "WHO DARES BRING THE HEARTH-FLAME INTO MY SANCTUM?")
   }
 }
 
@@ -1574,6 +1585,7 @@ fn update(dt: num) {
       lt.play(s_gate_bell, 0.66, 0)
       spawn_sparks(target_x, 1.8, 2, 0.52, 1, 0.94, 16)
       show_notice("The sun gate opens. Follow the path north.", 4)
+      npc_say("Elder Maren", "The Sun Gate answers! Venture north and claim the Sunblade.")
     }
   }
   if gate_open { gate_lift = min(1, gate_lift + dt * 1.35) }

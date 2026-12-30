@@ -27,8 +27,8 @@ fn update(dt: num) {
 }
 
 fn draw() {
-  // Pass tex = -1 to automatically bind the embedded .glb baseColor texture
-  lt.skel_draw(skel, -1, x, y, z, 0, yaw, 0, 1.12, 1.12, 1.12, 1, 1, 1, 0)
+  // Pass tex = -1 (14th arg) to automatically bind the embedded .glb baseColor texture
+  lt.skel_draw(skel, x, y, z, 0, yaw, 0, 1.12, 1.12, 1.12, 1, 1, 1, -1, 0)
 }
 ```
 

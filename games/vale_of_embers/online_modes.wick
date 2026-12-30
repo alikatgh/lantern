@@ -295,12 +295,18 @@ fn draw_extended_hud() {
   lt.panel9(302, 178, 92, 24, 1)
   lt.caption("C: " + tool_name(cur_tool), 348, 186, 84, 8.5, 0.56, 0.96, 1.0, 1)
 
-  // Tier 5: Cinematic Dialogue Card with Illustrated Cast Portrait Medallion!
+  // Tier 5: Animated Story Dialogue Card with Portrait Talk-Bounce & Progress Accent!
   if dialogue_t > 0 {
-    lt.panel9(22, 24, 356, 42, 2)
-    lt.draw_frame(npc_portraits, dialogue_speaker_id, 4, 1, 26, 25, 38, 38)
-    lt.caption(dialogue_speaker, 222, 29, 290, 9.0, 1.0, 0.86, 0.38, 1)
-    lt.caption(dialogue_line, 222, 43, 304, 8.0, 0.98, 0.96, 0.90, 1)
+    let elapsed = max(0, 4.2 - dialogue_t)
+    let slide = (1.0 - smoothstep(0.0, 0.22, elapsed)) * 18.0
+    let talk_bob = 0.0
+    if elapsed < 1.35 { talk_bob = abs(sin(elapsed * 18.0)) * 2.0 }
+    let dy = 24.0 - slide
+    lt.panel9(22, dy, 356, 42, 2)
+    lt.draw_frame(npc_portraits, dialogue_speaker_id, 4, 1, 26, dy + 2 - talk_bob, 38, 38)
+    lt.caption(dialogue_speaker, 222, dy + 5, 290, 9.0, 1.0, 0.86, 0.38, 1)
+    lt.caption(dialogue_line, 222, dy + 19, 304, 8.0, 0.98, 0.96, 0.90, 1)
+    lt.rect(68, dy + 38, 302 * clamp(dialogue_t / 4.2, 0, 1), 1.5, 0.98, 0.78, 0.30, 0.78)
   }
 
   // Dungeon Boss Health Bar (Zones 9..15)

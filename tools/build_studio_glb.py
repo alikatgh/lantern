@@ -35,16 +35,28 @@ def make_png_rgba(w: int, h: int, pixel_fn) -> bytes:
 
 
 def build_sentinel_texture() -> bytes:
-    # Crisp 64x64 gilded-obsidian & cerulean ancient guardian enamel texture
+    # Crisp 128x128 gilded-bronze & deep cerulean ancient Sun-Sentinel armor enamel
     def px(x, y, w, h):
         u, v = x / w, y / h
-        if v < 0.14 or v > 0.88:
-            return (232, 178, 68, 255)  # antique gold trim band
-        if abs(u - 0.5) < 0.08 and 0.28 < v < 0.72:
-            return (74, 232, 224, 255)  # glowing cerulean hearth rune stripe
-        shade = 0.85 + 0.15 * math.sin(v * math.pi * 6.0)
-        return (int(48 * shade), int(86 * shade), int(106 * shade), 255)
-    return make_png_rgba(64, 64, px)
+        # Visor & luminous golden eyes across head band (v in 0.06..0.16, front u ~ 0.50)
+        if 0.07 < v < 0.145 and abs(u - 0.50) < 0.16:
+            if 0.092 < v < 0.125 and 0.035 < abs(u - 0.50) < 0.115:
+                return (255, 224, 96, 255)  # blazing golden visor eyes
+            return (14, 18, 28, 255)        # recessed dark obsidian visor slit
+        # Gold trim bands at crown, collar, waist belt, and lower hem
+        if v < 0.05 or (0.20 < v < 0.25) or (0.52 < v < 0.58) or v > 0.90:
+            return (236, 180, 66, 255)
+        # Radiant cerulean sun-diamond emblem on chest (u=0.50, v=0.38)
+        if abs(u - 0.50) * 1.4 + abs(v - 0.38) < 0.10:
+            if abs(u - 0.50) * 1.4 + abs(v - 0.38) < 0.062:
+                return (110, 246, 240, 255)
+            return (242, 190, 74, 255)
+        # Subtle fluted bronze-slate armor plates
+        flute = 0.88 + 0.12 * math.sin(u * math.tau * 8.0)
+        vert = 0.90 + 0.10 * math.cos(v * math.pi * 6.0)
+        sh = flute * vert
+        return (int(56 * sh), int(98 * sh), int(124 * sh), 255)
+    return make_png_rgba(128, 128, 128, px) if False else make_png_rgba(128, 128, px)
 
 
 def add_tube(verts, rings, seg=12):
@@ -96,17 +108,31 @@ def export_humanoid_glb(out_path: str):
             world_pos.append((px + tx, py + ty, pz + tz))
 
     verts = []
-    # Continuous soft-weighted torso -> chest -> neck -> head (zero joint seams!)
+    # Continuous soft-weighted torso -> armored breastplate -> gorget -> great helm (zero joint seams!)
     add_tube(verts, [
-        (0.0, 0.50, 0.0, 0.26, 0.20, 0, 0, 1.0, 0.0, 0.95),
-        (0.0, 0.68, 0.0, 0.22, 0.17, 0, 1, 0.7, 0.3, 0.78),
-        (0.0, 0.86, 0.0, 0.24, 0.18, 1, 2, 0.5, 0.5, 0.58),
-        (0.0, 1.08, 0.0, 0.28, 0.19, 2, 2, 1.0, 0.0, 0.35),
-        (0.0, 1.24, 0.0, 0.11, 0.10, 2, 3, 0.5, 0.5, 0.22),
-        (0.0, 1.38, 0.0, 0.21, 0.20, 3, 3, 1.0, 0.0, 0.10),
-        (0.0, 1.58, 0.0, 0.18, 0.18, 3, 3, 1.0, 0.0, 0.04),
-        (0.0, 1.66, 0.0, 0.01, 0.01, 3, 3, 1.0, 0.0, 0.01),
-    ], seg=14)
+        (0.0, 0.44, 0.0, 0.30, 0.23, 0, 0, 1.0, 0.0, 0.94),
+        (0.0, 0.66, 0.0, 0.24, 0.19, 0, 1, 0.7, 0.3, 0.56),
+        (0.0, 0.86, 0.0, 0.28, 0.22, 1, 2, 0.5, 0.5, 0.42),
+        (0.0, 1.10, 0.0, 0.34, 0.25, 2, 2, 1.0, 0.0, 0.26),
+        (0.0, 1.24, 0.0, 0.15, 0.14, 2, 3, 0.5, 0.5, 0.22),
+        (0.0, 1.38, 0.0, 0.24, 0.24, 3, 3, 1.0, 0.0, 0.12),
+        (0.0, 1.56, 0.0, 0.22, 0.22, 3, 3, 1.0, 0.0, 0.06),
+        (0.0, 1.69, 0.0, 0.01, 0.01, 3, 3, 1.0, 0.0, 0.01),
+    ], seg=16)
+    # Sculpted curved sun-crest horns attached to Head bone (bone 3)
+    for side in (-1, 1):
+        add_tube(verts, [
+            (side * 0.19, 1.50, 0.02, 0.055, 0.055, 3, 3, 1.0, 0.0, 0.02),
+            (side * 0.34, 1.70, 0.06, 0.042, 0.042, 3, 3, 1.0, 0.0, 0.02),
+            (side * 0.38, 1.88, 0.10, 0.008, 0.008, 3, 3, 1.0, 0.0, 0.01),
+        ], seg=8)
+    # Broad armored shoulder pauldrons softly weighted between Chest (2) & UpperArm (4/6)
+    for side, j_arm in [(-1, 4), (1, 6)]:
+        add_tube(verts, [
+            (side * 0.34, 1.02, 0.0, 0.15, 0.16, j_arm, 2, 0.6, 0.4, 0.24),
+            (side * 0.36, 1.15, 0.0, 0.17, 0.18, 2, j_arm, 0.6, 0.4, 0.21),
+            (side * 0.32, 1.24, 0.0, 0.01, 0.01, 2, 2, 1.0, 0.0, 0.02),
+        ], seg=10)
     # Continuous soft-weighted legs (pelvis -> thigh -> knee -> boot)
     for side, j_up, j_lo in [(-1, 8, 9), (1, 10, 11)]:
         cx = side * 0.14
