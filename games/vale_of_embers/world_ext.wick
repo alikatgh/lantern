@@ -59,7 +59,24 @@ fn npc_say(speaker: str, msg: str) {
   dialogue_speaker = speaker
   dialogue_line = msg
   dialogue_t = 4.2
-  lt.tone(480, 0.08, 1, 0.14, 90)
+  // Tier 5: Speaker portrait mapping, cinematic conversation focus & distinct voice-blip chimes!
+  if speaker == "Bram's Shop" {
+    dialogue_speaker_id = 0
+    story_tx = -4.6  story_tz = -1.45  story_ty = ground_y(-4.6, -1.45)
+    lt.tone(523, 0.06, 1, 0.14, 136)
+  } elif speaker == "Orin the Smith" {
+    dialogue_speaker_id = 1
+    story_tx = 4.8  story_tz = -1.45  story_ty = ground_y(4.8, -1.45)
+    lt.tone(196, 0.10, 2, 0.16, 98)
+  } elif speaker == "Elder Maren" {
+    dialogue_speaker_id = 2
+    story_tx = 0.0  story_tz = -5.6  story_ty = ground_y(0.0, -5.6)
+    lt.tone(659, 0.09, 0, 0.13, 329)
+  } else {
+    dialogue_speaker_id = 3
+    story_tx = px  story_tz = pz  story_ty = py
+    lt.tone(262, 0.09, 2, 0.14, -40)
+  }
 }
 
 fn interact_hearthhaven_npcs() {
@@ -275,6 +292,10 @@ fn update_extended_world(dt: num) {
     lt.actor_ground(a_npc_maren, m_gy, 0, 0)
     lt.actor_look(a_npc_maren, px, py + 1.35, pz, 0.96)
     lt.actor_step(a_npc_maren, dt, 0.0, m_gy, -5.6, maren_yaw, 0, 0, 0, 0)
+    // Tier 5: During active villager story dialogue, Iri naturally gaze-tracks the speaker!
+    if dialogue_t > 0 {
+      lt.actor_look(a_hero, story_tx, story_ty + 1.3, story_tz, 0.95)
+    }
   }
 
   if zone >= 9 and zone <= 15 { update_dungeon(dt, zone) }

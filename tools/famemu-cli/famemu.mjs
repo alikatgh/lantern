@@ -78,7 +78,7 @@ function packLant(files) {
 }
 
 // ---- Project Scanner ----
-const ALLOWED_PACK_EXTS = new Set(['.wick', '.webp', '.png', '.jpg', '.jpeg', '.bmp', '.obj', '.wav', '.txt', '.wasm']);
+const ALLOWED_PACK_EXTS = new Set(['.wick', '.webp', '.png', '.jpg', '.jpeg', '.bmp', '.obj', '.glb', '.wav', '.txt', '.wasm']);
 
 function parseGameInfo(text) {
   const info = {};

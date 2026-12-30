@@ -65,6 +65,7 @@ let t_cliff = lt.load_img("tex_cliff.webp")
 if t_cliff < 0 { t_cliff = lt.gen_texture(8, 9, 0.78, 0.42, 0.26) }
 let t_map = lt.load_img("tex_map_parchment.webp")
 let iri_faces = lt.load_img("iri_faces.png")
+let npc_portraits = lt.load_img("npc_portraits.png")
 let fern = lt.load_mesh("fern.obj")
 let cut_stems = lt.load_mesh("bush_cut.obj")
 let lamp_core = lt.load_mesh("lamp_core.obj")
@@ -161,6 +162,19 @@ fn draw_skinned_banner(bx: num, by: num, bz: num, time_now: num, phase: num, win
     lt.skel_set_bone(skel_banner, b, 0.0, py0, 0.0, ang, ang * 0.25, 0.0, 1.0, 1.0, 1.0)
   }
   lt.skel_draw(skel_banner, -1, bx, by, bz, 0, 0, 0, 1, 1, 1, 1.0, 0.92, 0.72, 0.14)
+}
+
+// Lantern 1.4 Live Studio .glb 14-Bone Skinned Ancient Sun Sentinel (driven by Motion Core!)
+let skel_sentinel = lt.skel_load_glb("shrine_sentinel.glb")
+let a_sentinel_glb = lt.actor_create(0, 1.15)
+fn draw_glb_sentinel(sx: num, sy: num, sz: num, base_yaw: num, lx: num, ly: num, lz: num) {
+  if skel_sentinel <= 0 { return }
+  lt.actor_ground(a_sentinel_glb, sy, 0, 0)
+  lt.actor_look(a_sentinel_glb, lx, ly, lz, 0.92)
+  lt.actor_step(a_sentinel_glb, 1.0 / 60.0, sx, sy, sz, base_yaw, 0, 0, 0, 0)
+  lt.actor_drive_skel(a_sentinel_glb, skel_sentinel)
+  lt.shadow(sx, sy + 0.04, sz, 0.76, 0.42)
+  lt.skel_draw(skel_sentinel, -1, sx, sy, sz, 0, base_yaw, 0, 1.12, 1.12, 1.12, 1.0, 0.96, 0.88, 0.14)
 }
 
 // Blooming wildflower clumps scattered across Emerald Vale
@@ -1854,10 +1868,21 @@ fn draw_hero() {
       b = arc_a + sweep - tail * sweep * 2
     }
     if b - a > 0.04 {
-      let height = py + 0.68 + (1 - head) * 0.35
-      lt.arc3d(px, height, pz, reach - 0.72, reach, a, b, sr, sg, sb, 0.38)
-      lt.arc3d(px, height + 0.025, pz, reach - 0.13, reach + 0.03, a, b, 1, 1, 0.95, 0.92)
-      if slash_combo == 3 { lt.arc3d(px, height - 0.12, pz, reach - 0.38, reach - 0.26, a, b, 1, 0.58, 0.06, 0.92) }
+      // Tier 6: Multi-tiered 3D swept sword ribbon trail + live weapon-tip spark wake!
+      let height = py + 0.72 + (1 - head) * 0.34
+      let tilt_h = 0.06
+      if slash_combo == 2 { tilt_h = -0.14 }
+      elif slash_combo == 3 { tilt_h = 0.18 }
+      lt.arc3d(px, height, pz, reach - 0.76, reach, a, b, sr, sg, sb, 0.42)
+      lt.arc3d(px, height + 0.03 + tilt_h * 0.4, pz, reach - 0.16, reach + 0.05, a, b, 1, 1, 0.96, 0.94)
+      lt.arc3d(px, height - 0.09 - tilt_h * 0.5, pz, reach - 0.48, reach - 0.14, a, b, sr * 0.95, sg * 0.85, sb, 0.48)
+      if slash_combo == 3 {
+        lt.arc3d(px, height + 0.14, pz, reach - 0.38, reach + 0.12, a, b, 1, 0.62, 0.08, 0.92)
+      }
+      let wtx = lt.actor_bone_x(a_hero, lt.BONE_WEAPON_TIP)
+      let wty = lt.actor_bone_y(a_hero, lt.BONE_WEAPON_TIP)
+      let wtz = lt.actor_bone_z(a_hero, lt.BONE_WEAPON_TIP)
+      lt.draw_fx(m_sphere, wtx, wty, wtz, 0, 0, 0, 0.16, 0.16, 0.16, 1.0, 0.94, 0.64, -1, 0, 0, 0.95)
     }
   }
   let dash_prog = 0.0
@@ -2079,10 +2104,11 @@ fn draw_world() {
       lt.arc3d(-6.2, ground_y(-6.2, 5.3) + 0.06, 5.3, 0.8, 1.05, 0, tau, 1, 0.8, 0.25, 0.5)
       if has_sunblade and dist(px, pz, -6.2, 5.3) < 3 { lt.print("A BLOOM ANSWERS THE EMBER DASH", 92, 188, 1, 0.9, 0.6, 1) }
     }
-    // North Stepped Temple Archway with twin flickering braziers, C++-WASM skinned Sun-Crest banners & portal rune
+    // North Stepped Temple Archway with twin flickering braziers, C++-WASM skinned Sun-Crest banners & 14-bone .glb Sentinel
     lt.draw_fx(p_arch, 0, ground_y(0, -9.2), -9.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, -1, 0.42, 0, 0)
     draw_skinned_banner(-2.25, ground_y(-2.25, -8.85) + 3.45, -8.85, t, 0.0, 1.15)
     draw_skinned_banner( 2.25, ground_y( 2.25, -8.85) + 3.45, -8.85, t, 1.4, 1.15)
+    draw_glb_sentinel(-2.35, ground_y(-2.35, -7.2), -7.2, 0.25, px, py + 1.25, pz)
     lt.draw_fx(p_brazier, -3.5, ground_y(-3.5, -8.2), -8.2, 0, 0, 0, 0.92, 0.92, 0.92, 1, 1, 1, -1, 0.35, 0, 0.22)
     lt.draw_fx(p_brazier,  3.5, ground_y( 3.5, -8.2), -8.2, 0, 0, 0, 0.92, 0.92, 0.92, 1, 1, 1, -1, 0.35, 0, 0.22)
     if gate_lift < 1 {
@@ -2256,7 +2282,10 @@ fn draw_world() {
         lt.draw_fx(m_cube, boss_x + cos(oa) * 2.15, boss_y + 0.55, boss_z + sin(oa) * 2.15, 0, -oa, 0, 0.42, 1.10, 0.22, 0.96, 0.42, 0.18, -1, 0.2, 0, 0.35)
       }
       if boss_state == 1 {
-        lt.arc3d(boss_x, 0.09, boss_z, 2.4, 2.6, 0, tau, 1, 0.25 + boss_timer * 0.4, 0.16, 0.8)
+        // Tier 6: Pulsing concentric crimson-gold ground danger reticle for Guardian slam!
+        let dp = 0.55 + 0.45 * sin(t * 16.0)
+        lt.arc3d(boss_x, 0.09, boss_z, 2.38, 2.66, 0, tau, 1.0, 0.22 + dp * 0.35, 0.12, 0.88)
+        lt.arc3d(boss_x, 0.10, boss_z, 1.35 + dp * 0.35, 1.55 + dp * 0.35, t * 4.0, t * 4.0 + 4.4, 1.0, 0.72, 0.18, 0.82)
       }
       if wave_active {
         lt.arc3d(boss_x, 0.17, boss_z, wave_r + 0.28, wave_r + 0.36, 0, tau, 1, 0.82, 0.34, 0.87)

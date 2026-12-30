@@ -5,6 +5,11 @@ let lens_live = false
 let lens_wide = 0.0
 let lens_hero_x = 200.0
 let lens_hero_y = 120.0
+let dialogue_speaker_id = 0
+let story_cam = 0.0
+let story_tx = 0.0
+let story_ty = 0.0
+let story_tz = 0.0
 
 fn step_lens(dt: num) {
   if mode != "play" { return }
@@ -12,6 +17,9 @@ fn step_lens(dt: num) {
   lens = damp(lens, target, 0.085, dt)
   if abs(lens - target) < 0.001 { lens = target }
   lens_wide = max(0, lens)
+  let s_tgt = 0.0
+  if dialogue_t > 0 and zone == 3 and lens_wide < 0.05 { s_tgt = 1.0 }
+  story_cam = damp(story_cam, s_tgt, 0.12, dt)
 }
 
 fn lens_fog(near_d: num, far_d: num, r: num, g: num, b: num) {
@@ -47,12 +55,24 @@ fn draw_lens() {
   }
   let close = max(0, -lens)
   let plan = smoothstep(0, 1, lens_wide)
+  let sc = smoothstep(0, 1, story_cam) * (1 - plan)
   let rise = lens_wide * lens_wide
   let tx = lerp(lerp(cam_x, px, close), 0, plan)
   let tz = lerp(lerp(cam_z, pz, close), 0, plan)
   let ty = lerp(lerp(look, py + 0.84, close), 0, plan)
   let ey = lerp(lerp(cam_y + lift, py + 5.65, close), 40.5, rise)
   let dz = lerp(lerp(back, 3.55, close), 6.2, plan)
+  // Tier 5: Smooth intimate 3/4 Nintendo story dolly framing Iri + active villager speaker
+  if sc > 0.005 {
+    let mid_x = (px + story_tx) * 0.5
+    let mid_z = (pz + story_tz) * 0.5
+    let mid_y = (py + story_ty) * 0.5 + 1.05
+    tx = lerp(tx, mid_x, sc)
+    tz = lerp(tz, mid_z, sc)
+    ty = lerp(ty, mid_y, sc)
+    ey = lerp(ey, mid_y + 3.65, sc)
+    dz = lerp(dz, 4.35, sc)
+  }
   let kick = (1 - plan) * (1 - close * 0.65)
   let ex = tx + kick * (cam_kick_x + 0.06 * sin(slash_dir) * attack_kick)
   ey += kick * (cam_kick_y - 0.12 * attack_kick)

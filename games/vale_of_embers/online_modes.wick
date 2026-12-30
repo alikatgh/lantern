@@ -295,11 +295,12 @@ fn draw_extended_hud() {
   lt.panel9(302, 178, 92, 24, 1)
   lt.caption("C: " + tool_name(cur_tool), 348, 186, 84, 8.5, 0.56, 0.96, 1.0, 1)
 
-  // Dialogue Banner (Hearthhaven NPCs)
+  // Tier 5: Cinematic Dialogue Card with Illustrated Cast Portrait Medallion!
   if dialogue_t > 0 {
-    lt.panel9(26, 28, 348, 34, 2)
-    lt.caption(dialogue_speaker, 200, 32, 320, 8.5, 1.0, 0.86, 0.38, 1)
-    lt.caption(dialogue_line, 200, 44, 336, 8, 0.98, 0.96, 0.90, 1)
+    lt.panel9(22, 24, 356, 42, 2)
+    lt.draw_frame(npc_portraits, dialogue_speaker_id, 4, 1, 26, 25, 38, 38)
+    lt.caption(dialogue_speaker, 222, 29, 290, 9.0, 1.0, 0.86, 0.38, 1)
+    lt.caption(dialogue_line, 222, 43, 304, 8.0, 0.98, 0.96, 0.90, 1)
   }
 
   // Dungeon Boss Health Bar (Zones 9..15)

@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""
+build_studio_glb.py — Zero-dependency glTF 2.0 (.glb) 14-bone skinned humanoid
+exporter for Lantern 1.4's GPU/CPU Linear-Blend Skinning + Motion Core Retargeter.
+
+Produces standards-compliant binary .glb files with:
+  - 14 topologically ordered humanoid bones (Pelvis, Spine, Chest, Head,
+    L/R UpperArm/Forearm, L/R UpLeg/Leg, Cape, Hair)
+  - Smoothly weighted dual-bone skinned geometry (zero rigid joint breaks)
+  - Exact column-major inverseBindMatrices
+  - Embedded lossless PNG baseColor texture
+"""
+import json
+import math
+import os
+import struct
+import sys
+import zlib
+
+
+def make_png_rgba(w: int, h: int, pixel_fn) -> bytes:
+    raw = bytearray()
+    for y in range(h):
+        raw.append(0)
+        for x in range(w):
+            r, g, b, a = pixel_fn(x, y, w, h)
+            raw.extend((r, g, b, a))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+
+
+def build_sentinel_texture() -> bytes:
+    # Crisp 64x64 gilded-obsidian & cerulean ancient guardian enamel texture
+    def px(x, y, w, h):
+        u, v = x / w, y / h
+        if v < 0.14 or v > 0.88:
+            return (232, 178, 68, 255)  # antique gold trim band
+        if abs(u - 0.5) < 0.08 and 0.28 < v < 0.72:
+            return (74, 232, 224, 255)  # glowing cerulean hearth rune stripe
+        shade = 0.85 + 0.15 * math.sin(v * math.pi * 6.0)
+        return (int(48 * shade), int(86 * shade), int(106 * shade), 255)
+    return make_png_rgba(64, 64, px)
+
+
+def add_tube(verts, rings, seg=12):
+    """Add a smoothly skinned multi-ring cylinder/loft: each ring = (x,y,z,rx,rz,j0,j1,w0,w1,v)."""
+    ring_pts = []
+    for rk in rings:
+        cx, cy, cz, rx, rz, j0, j1, w0, w1, vc = rk
+        pts = []
+        for i in range(seg + 1):
+            a = (i / seg) * math.tau - math.pi * 0.5
+            ca, sa = math.cos(a), math.sin(a)
+            px, py, pz = cx + ca * rx, cy, cz + sa * rz
+            nl = math.hypot(ca, sa) or 1.0
+            pts.append((px, py, pz, ca / nl, 0.0, sa / nl, 1.0 - i / seg, vc, j0, j1, w0, w1))
+        ring_pts.append(pts)
+    for r_idx in range(len(ring_pts) - 1):
+        A, B = ring_pts[r_idx], ring_pts[r_idx + 1]
+        for i in range(seg):
+            p00, p01, p10, p11 = A[i], A[i + 1], B[i], B[i + 1]
+            verts.extend([p00, p11, p01, p00, p10, p11])
+
+
+def export_humanoid_glb(out_path: str):
+    # 14 standard humanoid bones (topologically ordered parent < child)
+    bones = [
+        ("Pelvis",        -1, ( 0.00, 0.68,  0.00)),  # 0
+        ("Spine",          0, ( 0.00, 0.16,  0.00)),  # 1
+        ("Chest",          1, ( 0.00, 0.20,  0.00)),  # 2
+        ("Head",           2, ( 0.00, 0.24,  0.00)),  # 3
+        ("LeftUpperArm",   2, (-0.28, 0.12,  0.00)),  # 4
+        ("LeftForearm",    4, ( 0.00,-0.24,  0.00)),  # 5
+        ("RightUpperArm",  2, ( 0.28, 0.12,  0.00)),  # 6
+        ("RightForearm",   6, ( 0.00,-0.24,  0.00)),  # 7
+        ("LeftUpLeg",      0, (-0.14,-0.02,  0.00)),  # 8
+        ("LeftLeg",        8, ( 0.00,-0.30,  0.00)),  # 9
+        ("RightUpLeg",     0, ( 0.14,-0.02,  0.00)),  # 10
+        ("RightLeg",      10, ( 0.00,-0.30,  0.00)),  # 11
+        ("Cape",           2, ( 0.00, 0.14, -0.16)),  # 12
+        ("Hair",           3, ( 0.00, 0.26, -0.14)),  # 13
+    ]
+
+    # Compute world rest positions for exact inverseBindMatrices
+    world_pos = []
+    for idx, (_name, parent, (tx, ty, tz)) in enumerate(bones):
+        if parent < 0:
+            world_pos.append((tx, ty, tz))
+        else:
+            px, py, pz = world_pos[parent]
+            world_pos.append((px + tx, py + ty, pz + tz))
+
+    verts = []
+    # Continuous soft-weighted torso -> chest -> neck -> head (zero joint seams!)
+    add_tube(verts, [
+        (0.0, 0.50, 0.0, 0.26, 0.20, 0, 0, 1.0, 0.0, 0.95),
+        (0.0, 0.68, 0.0, 0.22, 0.17, 0, 1, 0.7, 0.3, 0.78),
+        (0.0, 0.86, 0.0, 0.24, 0.18, 1, 2, 0.5, 0.5, 0.58),
+        (0.0, 1.08, 0.0, 0.28, 0.19, 2, 2, 1.0, 0.0, 0.35),
+        (0.0, 1.24, 0.0, 0.11, 0.10, 2, 3, 0.5, 0.5, 0.22),
+        (0.0, 1.38, 0.0, 0.21, 0.20, 3, 3, 1.0, 0.0, 0.10),
+        (0.0, 1.58, 0.0, 0.18, 0.18, 3, 3, 1.0, 0.0, 0.04),
+        (0.0, 1.66, 0.0, 0.01, 0.01, 3, 3, 1.0, 0.0, 0.01),
+    ], seg=14)
+    # Continuous soft-weighted legs (pelvis -> thigh -> knee -> boot)
+    for side, j_up, j_lo in [(-1, 8, 9), (1, 10, 11)]:
+        cx = side * 0.14
+        add_tube(verts, [
+            (cx, 0.02, 0.04, 0.09, 0.13, j_lo, j_lo, 1.0, 0.0, 0.96),
+            (cx, 0.18, 0.00, 0.08, 0.08, j_lo, j_lo, 1.0, 0.0, 0.80),
+            (cx, 0.36, 0.00, 0.08, 0.08, j_up, j_lo, 0.5, 0.5, 0.60),
+            (cx, 0.54, 0.00, 0.09, 0.09, j_up, j_up, 1.0, 0.0, 0.40),
+            (cx, 0.68, 0.00, 0.09, 0.09, 0,    j_up, 0.4, 0.6, 0.25),
+        ], seg=10)
+    # Continuous soft-weighted arms (chest -> shoulder -> elbow -> gauntlet)
+    for side, j_up, j_lo in [(-1, 4, 5), (1, 6, 7)]:
+        cx = side * 0.30
+        add_tube(verts, [
+            (cx, 0.68, 0.02, 0.055, 0.055, j_lo, j_lo, 1.0, 0.0, 0.92),
+            (cx, 0.84, 0.01, 0.065, 0.065, j_up, j_lo, 0.5, 0.5, 0.65),
+            (cx, 1.04, 0.00, 0.080, 0.080, j_up, j_up, 1.0, 0.0, 0.35),
+            (cx, 1.14, 0.00, 0.075, 0.075, 2,    j_up, 0.4, 0.6, 0.18),
+        ], seg=10)
+    # Flowing soft-weighted cape behind shoulders
+    add_tube(verts, [
+        (0.0, 0.56, -0.26, 0.26, 0.03, 12, 12, 1.0, 0.0, 0.92),
+        (0.0, 0.86, -0.22, 0.24, 0.03, 12,  2, 0.7, 0.3, 0.55),
+        (0.0, 1.14, -0.16, 0.20, 0.03,  2, 12, 0.6, 0.4, 0.16),
+    ], seg=10)
+    # Flowing hair crest plume
+    add_tube(verts, [
+        (0.0, 1.38, -0.28, 0.05, 0.05, 13, 13, 1.0, 0.0, 0.12),
+        (0.0, 1.54, -0.16, 0.09, 0.08,  3, 13, 0.5, 0.5, 0.08),
+    ], seg=8)
+
+    v_count = len(verts)
+    bin_buf = bytearray()
+    def align4():
+        while len(bin_buf) % 4 != 0:
+            bin_buf.append(0)
+
+    def push_chunk(raw: bytes) -> tuple[int, int]:
+        align4()
+        off = len(bin_buf)
+        bin_buf.extend(raw)
+        return off, len(raw)
+
+    pos_raw = bytearray()
+    nrm_raw = bytearray()
+    uv_raw  = bytearray()
+    jnt_raw = bytearray()
+    wgt_raw = bytearray()
+    min_p = [1e9, 1e9, 1e9]
+    max_p = [-1e9, -1e9, -1e9]
+    for px, py, pz, nx, ny, nz, u, v, j0, j1, w0, w1 in verts:
+        pos_raw.extend(struct.pack("<fff", px, py, pz))
+        nrm_raw.extend(struct.pack("<fff", nx, ny, nz))
+        uv_raw.extend(struct.pack("<ff", u, v))
+        jnt_raw.extend(struct.pack("<BBBB", j0, j1, 0, 0))
+        wgt_raw.extend(struct.pack("<ffff", w0, w1, 0.0, 0.0))
+        for k, val in enumerate((px, py, pz)):
+            min_p[k] = min(min_p[k], val)
+            max_p[k] = max(max_p[k], val)
+
+    ibm_raw = bytearray()
+    for wx, wy, wz in world_pos:
+        ibm_raw.extend(struct.pack("<16f",
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            -wx, -wy, -wz, 1))
+
+    png_bytes = build_sentinel_texture()
+
+    pos_off, pos_len = push_chunk(bytes(pos_raw))
+    nrm_off, nrm_len = push_chunk(bytes(nrm_raw))
+    uv_off,  uv_len  = push_chunk(bytes(uv_raw))
+    jnt_off, jnt_len = push_chunk(bytes(jnt_raw))
+    wgt_off, wgt_len = push_chunk(bytes(wgt_raw))
+    ibm_off, ibm_len = push_chunk(bytes(ibm_raw))
+    img_off, img_len = push_chunk(png_bytes)
+    align4()
+
+    children_map = {i: [] for i in range(len(bones))}
+    for i, (_n, p, _t) in enumerate(bones):
+        if p >= 0:
+            children_map[p].append(i)
+
+    nodes = []
+    for i, (name, _p, (tx, ty, tz)) in enumerate(bones):
+        nd = {"name": name, "translation": [round(tx, 4), round(ty, 4), round(tz, 4)]}
+        if children_map[i]:
+            nd["children"] = children_map[i]
+        nodes.append(nd)
+    nodes.append({"name": "SentinelMesh", "mesh": 0, "skin": 0})
+
+    gltf = {
+        "asset": {"version": "2.0", "generator": "Lantern 1.4 Studio GLB Builder"},
+        "scene": 0,
+        "scenes": [{"nodes": [0, len(bones)]}],
+        "nodes": nodes,
+        "skins": [{"joints": list(range(len(bones))), "inverseBindMatrices": 5}],
+        "meshes": [{"name": "ShrineSentinel", "primitives": [{
+            "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2, "JOINTS_0": 3, "WEIGHTS_0": 4},
+            "material": 0,
+        }]}],
+        "materials": [{"name": "Enamel", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+        "textures": [{"source": 0}],
+        "images": [{"bufferView": 6, "mimeType": "image/png"}],
+        "bufferViews": [
+            {"buffer": 0, "byteOffset": pos_off, "byteLength": pos_len},
+            {"buffer": 0, "byteOffset": nrm_off, "byteLength": nrm_len},
+            {"buffer": 0, "byteOffset": uv_off,  "byteLength": uv_len},
+            {"buffer": 0, "byteOffset": jnt_off, "byteLength": jnt_len},
+            {"buffer": 0, "byteOffset": wgt_off, "byteLength": wgt_len},
+            {"buffer": 0, "byteOffset": ibm_off, "byteLength": ibm_len},
+            {"buffer": 0, "byteOffset": img_off, "byteLength": img_len},
+        ],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": v_count, "type": "VEC3", "min": min_p, "max": max_p},
+            {"bufferView": 1, "componentType": 5126, "count": v_count, "type": "VEC3"},
+            {"bufferView": 2, "componentType": 5126, "count": v_count, "type": "VEC2"},
+            {"bufferView": 3, "componentType": 5121, "count": v_count, "type": "VEC4"},
+            {"bufferView": 4, "componentType": 5126, "count": v_count, "type": "VEC4"},
+            {"bufferView": 5, "componentType": 5126, "count": len(bones), "type": "MAT4"},
+        ],
+        "buffers": [{"byteLength": len(bin_buf)}],
+    }
+
+    json_bytes = json.dumps(gltf, separators=(",", ":")).encode("utf-8")
+    while len(json_bytes) % 4 != 0:
+        json_bytes += b" "
+
+    total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_buf)
+    glb = bytearray()
+    glb.extend(struct.pack("<III", 0x46546C67, 2, total_len))
+    glb.extend(struct.pack("<II", len(json_bytes), 0x4E4F534A))
+    glb.extend(json_bytes)
+    glb.extend(struct.pack("<II", len(bin_buf), 0x004E4942))
+    glb.extend(bin_buf)
+
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "wb") as f:
+        f.write(glb)
+    print(f"Wrote {out_path} ({len(glb)} bytes, {v_count} verts, {len(bones)} bones)")
+
+
+if __name__ == "__main__":
+    dst = sys.argv[1] if len(sys.argv) > 1 else "lantern/games/vale_of_embers/assets/shrine_sentinel.glb"
+    export_humanoid_glb(dst)
