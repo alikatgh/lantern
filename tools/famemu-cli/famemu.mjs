@@ -22,7 +22,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_STORE = 'https://play.famemu.aulenor.com';
-const RUNTIME_SHA = 'cc36cfe2f2070ea5a840086bc7ac39af4bcd1dae9936e12944e3a42b63545cec';
+const RUNTIME_SHA = 'b4e1289ab00a229a7dd5089ecf8ef44baaa4393ba804e2e81e9450c944749dba';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const MAX_CART = 4 * 1024 * 1024;
 const MAX_ART = 1500 * 1024;

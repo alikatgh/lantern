@@ -6,6 +6,12 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 1.4.0 Watertight UV-Textured Characters & Studio `.glb` 24-Bone Skinned Pipeline
+
+- **Watertight Resculpt + High-Res UV Character Atlases (`char-rig.js`, `char-textures.js`, `lantern-gpu.js`)**: Enabled per-bone character UV textures (`texKey`, `uUvOffset` expression atlas rect) and Nintendo *Link's Awakening / Wind Waker* soft cel skin wrap on `uMode == 6`. Replaced all floating cardboard lapels, shoulder plates, skirt slabs, and triangle faces with seamless cylindrical UV-mapped `512×512` Canvas2D atlases: 4-expression anime face atlases (Neutral Smile, Battle Focus Grit, Hurt Wince, Blink), tailored courier coat, razor-sharp double-ring stepped sleeve/bracer/boot cuffs, sculpted volume hair with golden highlights, flush-mounted leaf shield, refined sword grip, dedicated painted portraits & outfits for Bram, Orin, and Elder Maren, riveted steel Sentinel Knight armor, and glossy teardrop Slimes.
+- **Zero-Dependency Studio `.glb` (glTF 2.0) Skinned Loader (`src/glb.hpp`, `glb-loader.js`, `lt_skel_load_glb`)**: Added binary glTF 2.0 `.glb` parsing across native C++17 (macOS/iOS/WASM) and WebGL2 (`GPU_SKEL_GLB_TEX`), extracting `POSITION`, `NORMAL`, `TEXCOORD_0`, `COLOR_0`, `JOINTS_0`, `WEIGHTS_0`, `inverseBindMatrices`, topological 24-bone hierarchies, and embedded PNG/WebP baseColor textures directly from `.lant` cartridges onto Lantern 1.4's GPU/CPU linear-blend skinning pipeline.
+- **Motion Core → Humanoid 20-Bone Retargeter (`src/skeleton.hpp`, `lt_actor_drive_skel`)**: Auto-maps standard Mixamo / Blender / VRM / Unity bone names (`Pelvis/Hips`, `Spine`, `Chest`, `Neck`, `Head`, `L/R Arm`, `L/R Leg`, `Cape`, `Hair`) and drives imported `.glb` or custom skeletons directly from Lantern's 40-float Nintendo Motion Core solver.
+
 ### Lantern 1.3.3 Real-World Geological Landscapes, Slope-Rock Strata & Terrain Physics
 
 - **Bit-Identical Geological Heightfields (`src/gfx.cpp`, `lantern-gpu.js`)**: Upgraded `sampleTerrainHeight` for Emerald Vale (`seed 11`: carved eastern river valley plunging below caustic water level, north Sun Gate terraced bluff, western hillside + leveled cottage terrace, sunken dirt road) and added sculpted amphitheater/biome geology for Zones 3–8 (`seed 13..18`: Hearthhaven village basin + hillside rim, Whispering Weald knolls, Sunsteppe Crags stepped sandstone mesas, Sapphire Marsh carved water basin + stepping islets, Frostspire alpine snowdrifts, Ashen Undervale volcanic caldera).

@@ -413,6 +413,14 @@ static Value wSkelBindMesh(VM& vm, const Value* a, int) {
     for (int i = 0; i < n; ++i) v[(size_t)i] = (float)wick::listGet(a[1], i).d;
     return Value::boolean(lt_skel_bind_mesh((int)a[0].d, v.data(), n / 20) != 0);
 }
+static Value wSkelLoadGlb(VM& vm, const Value* a, int) {
+    std::string resolved;
+    if (!resolvePath(vm, wick::getStr(a[0]), resolved)) return Value::num(-1);
+    return Value::num(lt_skel_load_glb(resolved.c_str()));
+}
+static Value wActorDriveSkel(VM&, const Value* a, int) {
+    return Value::boolean(lt_actor_drive_skel((int)a[0].d, (int)a[1].d) != 0);
+}
 static Value wSkelSetBone(VM&, const Value* a, int) {
     return Value::boolean(lt_skel_set_bone((int)a[0].d, (int)a[1].d,
                                            NARG(2), NARG(3), NARG(4),
@@ -553,6 +561,8 @@ static bool registerLT(VM* vm, std::string& err) {
         {"skel_create(num): num", wSkelCreate},
         {"skel_bone(num, num, num, num, num, num): bool", wSkelBone},
         {"skel_bind_mesh(num, list): bool", wSkelBindMesh},
+        {"skel_load_glb(str): num", wSkelLoadGlb},
+        {"actor_drive_skel(num, num): bool", wActorDriveSkel},
         {"skel_set_bone(num, num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1): bool", wSkelSetBone},
         {"skel_draw(num, num, num, num, num=0, num=0, num=0, num=1, num=1, num=1, num=1, num=1, num=1, num=-1, num=0)", wSkelDraw},
         {"ext_available(str, str): bool", wExtAvailable},

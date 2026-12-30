@@ -38,6 +38,7 @@ enum GpuCmdOp : int {
     GPU_ACTOR_POSE    = 27, // 40 floats: solved Lantern 1.3+ ActorPose (IK, ankle, weight-shift, 2-stage cloth, gaze, recoil)
     GPU_SKEL_MESH_REG = 28, // variable: skelId, vertCount, then 20*vertCount floats (pos3,norm3,uv2,rgba4,j4,w4)
     GPU_SKEL_DRAW     = 29, // variable: skelId,tex,x,y,z,rx,ry,rz,sx,sy,sz,r,g,b,glow,boneCount, then 16*boneCount floats
+    GPU_SKEL_GLB_TEX  = 30, // 3 floats: skelId, strOff, strLen (extract embedded texture from .glb in .lant)
 };
 
 struct GpuTapState {

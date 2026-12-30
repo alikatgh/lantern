@@ -176,8 +176,126 @@ fn check_results(): num {
         pivotSteps |= lt_actor_step(hero, 1.0f / 60.0f, x, 0.0f, z, yaw + 1.25f, 0.0f, 0.0f, 0.0f, 0);
     }
     CHECK(pivotSteps != 0);
+    // 4. Lantern 1.4 Studio .glb Skinned Humanoid Loader + Motion Core Retargeting!
+    {
+        // Build a valid binary glTF 2.0 (.glb) with 5 humanoid bones:
+        // Pelvis -> Spine -> Head, LeftUpLeg, RightUpLeg + 1 skinned triangle + embedded PNG image
+        std::vector<uint8_t> bin;
+        auto pushF32 = [&](float f) {
+            uint8_t b[4]; std::memcpy(b, &f, 4);
+            bin.insert(bin.end(), b, b + 4);
+        };
+        auto align4 = [&]() { while (bin.size() % 4 != 0) bin.push_back(0); };
+
+        // BV 0: POSITION (3 x VEC3 float = 36 bytes)
+        const size_t posOff = bin.size();
+        const float pos[9] = {0, 0.8f, 0,  0.4f, 0.8f, 0,  0.2f, 1.5f, 0};
+        for (float f : pos) pushF32(f);
+        // BV 1: NORMAL (3 x VEC3 float = 36 bytes)
+        const size_t nrmOff = bin.size();
+        const float nrm[9] = {0, 0, 1,  0, 0, 1,  0, 0, 1};
+        for (float f : nrm) pushF32(f);
+        // BV 2: TEXCOORD_0 (3 x VEC2 float = 24 bytes)
+        const size_t uvOff = bin.size();
+        const float uvs[6] = {0, 0,  1, 0,  0.5f, 1};
+        for (float f : uvs) pushF32(f);
+        // BV 3: JOINTS_0 (3 x VEC4 UBYTE = 12 bytes) -> vertex 2 weighted to Spine/Head!
+        const size_t jntOff = bin.size();
+        const uint8_t jnts[12] = {0, 0, 0, 0,  3, 0, 0, 0,  2, 1, 0, 0};
+        bin.insert(bin.end(), jnts, jnts + 12);
+        // BV 4: WEIGHTS_0 (3 x VEC4 float = 48 bytes)
+        const size_t wgtOff = bin.size();
+        const float wgts[12] = {1, 0, 0, 0,  1, 0, 0, 0,  0.7f, 0.3f, 0, 0};
+        for (float f : wgts) pushF32(f);
+        // BV 5: inverseBindMatrices (5 x MAT4 float = 320 bytes)
+        const size_t ibmOff = bin.size();
+        const float boneY[5] = {0.70f, 1.00f, 1.40f, 0.68f, 0.68f};
+        for (int b = 0; b < 5; ++b) {
+            float m[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,-boneY[b],0,1};
+            for (float f : m) pushF32(f);
+        }
+        // BV 6: tiny dummy embedded PNG header (8 bytes)
+        const size_t imgOff = bin.size();
+        const uint8_t pngSig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        bin.insert(bin.end(), pngSig, pngSig + 8);
+        align4();
+
+        std::string json = std::string("{")
+            + "\"asset\":{\"version\":\"2.0\"},"
+            + "\"nodes\":["
+            + "{\"name\":\"Pelvis\",\"translation\":[0,0.7,0],\"children\":[1,3,4]},"
+            + "{\"name\":\"Spine\",\"translation\":[0,0.3,0],\"children\":[2]},"
+            + "{\"name\":\"Head\",\"translation\":[0,0.4,0]},"
+            + "{\"name\":\"LeftUpLeg\",\"translation\":[-0.14,-0.02,0]},"
+            + "{\"name\":\"RightUpLeg\",\"translation\":[0.14,-0.02,0]}"
+            + "],"
+            + "\"skins\":[{\"joints\":[0,1,2,3,4],\"inverseBindMatrices\":5}],"
+            + "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"JOINTS_0\":3,\"WEIGHTS_0\":4}}]}],"
+            + "\"images\":[{\"bufferView\":6,\"mimeType\":\"image/png\"}],"
+            + "\"bufferViews\":["
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(posOff) + ",\"byteLength\":36},"
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(nrmOff) + ",\"byteLength\":36},"
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(uvOff)  + ",\"byteLength\":24},"
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(jntOff) + ",\"byteLength\":12},"
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(wgtOff) + ",\"byteLength\":48},"
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(ibmOff) + ",\"byteLength\":320},"
+            + "{\"buffer\":0,\"byteOffset\":" + std::to_string(imgOff) + ",\"byteLength\":8}"
+            + "],"
+            + "\"accessors\":["
+            + "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+            + "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+            + "{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},"
+            + "{\"bufferView\":3,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\"},"
+            + "{\"bufferView\":4,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},"
+            + "{\"bufferView\":5,\"componentType\":5126,\"count\":5,\"type\":\"MAT4\"}"
+            + "],"
+            + "\"buffers\":[{\"byteLength\":" + std::to_string(bin.size()) + "}]}";
+        while (json.size() % 4 != 0) json.push_back(' ');
+
+        std::vector<uint8_t> glb;
+        auto pushU32 = [&](uint32_t v) {
+            glb.push_back((uint8_t)(v & 0xFF));
+            glb.push_back((uint8_t)((v >> 8) & 0xFF));
+            glb.push_back((uint8_t)((v >> 16) & 0xFF));
+            glb.push_back((uint8_t)((v >> 24) & 0xFF));
+        };
+        const uint32_t totalLen = (uint32_t)(12 + 8 + json.size() + 8 + bin.size());
+        pushU32(0x46546C67u); pushU32(2u); pushU32(totalLen);
+        pushU32((uint32_t)json.size()); pushU32(0x4E4F534Au);
+        glb.insert(glb.end(), json.begin(), json.end());
+        pushU32((uint32_t)bin.size()); pushU32(0x004E4942u);
+        glb.insert(glb.end(), bin.begin(), bin.end());
+
+        const char* tmpGlb = "/tmp/lantern_test_humanoid.glb";
+        FILE* gf = std::fopen(tmpGlb, "wb");
+        CHECK(gf != nullptr);
+        CHECK(std::fwrite(glb.data(), 1, glb.size(), gf) == glb.size());
+        std::fclose(gf);
+
+        const int glbSkel = lt_skel_load_glb(tmpGlb);
+        std::remove(tmpGlb);
+        CHECK(glbSkel > 0);
+        auto* gs = lt::skeletonWorld().get(glbSkel);
+        CHECK(gs != nullptr);
+        CHECK(gs->boneCount == 5);
+        CHECK(gs->hasEmbeddedTex);
+        CHECK(gs->humanoid.valid);
+        CHECK(gs->humanoid.pelvis == 0 && gs->humanoid.spine == 1 && gs->humanoid.head == 2);
+        CHECK(gs->humanoid.lThigh == 3 && gs->humanoid.rThigh == 4);
+
+        // Drive the imported .glb humanoid straight from our running Motion Core actor!
+        lt_actor_step(hero, 1.0f / 60.0f, x + 0.1f, 0.0f, z + 0.1f, yaw + 0.3f, 1.0f, 0.4f, 0.0f, 0);
+        CHECK(lt_actor_drive_skel(hero, glbSkel) == 1);
+        std::vector<float> skinned;
+        lt::skeletonWorld().skinToBuffer(*gs, skinned);
+        CHECK(skinned.size() == 3 * 12);
+        for (float f : skinned) CHECK(std::isfinite(f));
+        // Head/Spine vertex should have moved from bind pos (0.2, 1.5, 0) under running/slashing pose
+        CHECK(std::fabs(skinned[2 * 12 + 0] - 0.2f) + std::fabs(skinned[2 * 12 + 1] - 1.5f) + std::fabs(skinned[2 * 12 + 2]) > 0.005f);
+    }
+
     wick::destroy(vm);
 
-    std::printf("motion_ext_test passed (Motion 1.3 IK/Springs/Hitstop + Skeleton 1.4 LBS + Wick 0.8 Native & WASM extern)\n");
+    std::printf("motion_ext_test passed (Motion 1.3 IK/Springs/Hitstop + Skeleton 1.4 GLB LBS + Retargeting + Wick 0.8 Native & WASM extern)\n");
     return 0;
 }

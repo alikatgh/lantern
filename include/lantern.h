@@ -173,9 +173,12 @@ float  lt_actor_bone_z(int actor, int bone);
 
 /* Lantern 1.4 Data-Driven Skeletons (up to 24 bones) & Linear-Blend Skinning */
 #define LT_SKELETON_V1 1
+#define LT_GLB_SKINNING_V1 1
 int    lt_skel_create(int bone_count);
 int    lt_skel_bone(int skel, int bone_idx, int parent_idx, float bx, float by, float bz);
 int    lt_skel_bind_mesh(int skel, const float* verts20, int vert_count);
+int    lt_skel_load_glb(const char* path);
+int    lt_actor_drive_skel(int actor, int skel);
 int    lt_skel_set_bone(int skel, int bone_idx,
                         float px, float py, float pz,
                         float rx, float ry, float rz,

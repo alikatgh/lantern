@@ -8,6 +8,7 @@
 #include "physics.hpp"
 #include "motion.hpp"
 #include "skeleton.hpp"
+#include "glb.hpp"
 #include "wasm_ext.hpp"
 #if !defined(__wasi__)
 #include "props_3ds.hpp"
@@ -702,6 +703,36 @@ int lt_skel_bind_mesh(int skel, const float* verts20, int vert_count) {
     res.push_back((float)vert_count);
     res.insert(res.end(), verts20, verts20 + vert_count * 20);
     return 1;
+}
+int lt_skel_load_glb(const char* path) {
+    if (!path || !*path) return -1;
+    FILE* f = std::fopen(path, "rb");
+    if (!f) return -1;
+    std::fseek(f, 0, SEEK_END);
+    long sz = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    if (sz < 20 || sz > 16 * 1024 * 1024) { std::fclose(f); return -1; }
+    std::vector<uint8_t> buf((size_t)sz);
+    size_t got = std::fread(buf.data(), 1, buf.size(), f);
+    std::fclose(f);
+    if (got != buf.size()) return -1;
+    std::vector<float> verts20;
+    const int skel = lt::glb::loadGlbIntoSkeleton(buf.data(), buf.size(), lt::skeletonWorld(), verts20);
+    if (skel < 0) return -1;
+    const int vertCount = (int)(verts20.size() / 20);
+    lt::gpuTap().has3ds = true;
+    auto& res = lt::gpuTap().resCmds;
+    res.push_back((float)lt::GPU_SKEL_MESH_REG);
+    res.push_back((float)skel);
+    res.push_back((float)vertCount);
+    res.insert(res.end(), verts20.begin(), verts20.end());
+    if (auto* s = lt::skeletonWorld().get(skel); s && s->hasEmbeddedTex) {
+        lt::gpuPushResStr(lt::GPU_SKEL_GLB_TEX, skel, path);
+    }
+    return skel;
+}
+int lt_actor_drive_skel(int actor, int skel) {
+    return lt::skeletonWorld().retargetFromActor(actor, skel) ? 1 : 0;
 }
 int lt_skel_set_bone(int skel, int bone_idx,
                      float px, float py, float pz,
