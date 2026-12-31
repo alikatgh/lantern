@@ -346,6 +346,22 @@ fn draw_dungeon_world(z: num) {
     lt.draw_fx(p_chest, 0, 0, 0.5, 0, 0, 0, 1.05, 1.05, 1.05, 1.0, 0.86, 0.48, -1, 0.28, 0, cg)
   }
 
+  // Distinct Elemental Atmospheric Particles for all 7 Dungeons (deterministic, zero rand()!)
+  for ep_i in 0..10 {
+    let ph = ep_i * 1.87 + t * (0.65 + idx * 0.08)
+    let ex = sin(ep_i * 5.3 + ph * 0.32) * 7.4
+    let ez = cos(ep_i * 3.9 - ph * 0.28) * 6.8
+    let ey = 0.55 + ((ep_i * 0.41 + t * (0.45 + idx * 0.07)) % 3.6)
+    let er = 0.44  let eg = 0.96  let eb = 0.48
+    if idx == 1 { er = 1.0  eg = 0.48  eb = 0.14 }       // Brimstone magma cinders
+    elif idx == 2 { er = 0.38  eg = 0.92  eb = 1.0 }     // Tideglass aqua bubbles
+    elif idx == 3 { er = 1.0  eg = 0.86  eb = 0.34 }     // Glasswind brass sparks
+    elif idx == 4 { er = 0.82  eg = 0.44  eb = 1.0 }     // Cinder Archive violet prism motes
+    elif idx == 5 { er = 0.86  eg = 0.96  eb = 1.0  ey = 4.2 - ((ep_i * 0.47 + t * 0.62) % 3.8) } // Frostvault snow
+    elif idx == 6 { er = 1.0  eg = 0.30  eb = 0.22 }     // Obsidian Citadel eclipse ash
+    lt.draw_fx(m_sphere, ex, ey, ez, 0, ph, 0, 0.09, 0.09, 0.09, er, eg, eb, -1, 0, 0, 0.88)
+  }
+
   // Unique Articulated Dungeon Boss!
   if d_boss_alive[idx] {
     lt.shadow(d_boss_x, 0.05, d_boss_z, 1.8, 0.52)

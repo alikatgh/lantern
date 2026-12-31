@@ -6,6 +6,16 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 3.4.0 Metal Shadow Skew/Wind & 9-Tap Bokeh Parity, Wind Waker Water Glints, 151 Apple Hardened C++ Checks & 7-Dungeon Elemental FX
+
+- **Optical & Shadow Lockstep (`LanternMetalRenderer.swift`, `lantern-gpu.js`)**: Matched Metal's directional shadow pass (`v_shadow_3d`, `v_shadow_skinned`) to WebGL2's exact oblique skew and foliage wind sway; upgraded Metal's overhead miniature diorama tilt-shift (`f_post_diorama`) to WebGL2's 9-tap circular bokeh kernel; and added *Wind Waker*-style directional sun-specular water glints across both WebGL2 and Metal (`mode == 2`).
+- **Hardened Native Apple C++ Runtime Coverage (`Tests/FamemuEngineTests/LanternHarness/main.cpp`)**: Added end-to-end native C++ tests verifying compact indexed glTF 2.0 `.glb` loading (`UNSIGNED_SHORT` indices + normalized `UNSIGNED_BYTE` `WEIGHTS_0`), `lt.actor_drive_skel`, `lt.actor_bone_x` readback, `GPU_SKEL_MESH_REG` / `GPU_SKEL_DRAW` / `GPU_SKEL_GLB_TEX` command emission, and clean `skipSw` reset across consecutive sessions (**`151/151` Apple C++ checks PASS**).
+- **7-Dungeon Elemental Atmospheres & Cross-Title Gameplay Juice (`dungeons_full.wick`, `online_modes.wick`, `kora-night`, `bitlab`, `wicklab`)**:
+  - *Vale of Embers*: Distinct deterministic atmospheric particle systems across all 7 dungeons (spores, magma cinders, aqua bubbles, brass sparks, violet prism motes, frostvault snow, eclipse ash) + Hollow Sovereign Phase II / Final Phase HUD bar labels.
+  - *Kora Night*: Four-Fold Clockwise Kora Blessing (`+10` Merit, `+5` score when spinning all 4 cardinal prayer wheels clockwise in sequence) + luminous Himalayan moonlit halo shifting to warm dawn gold.
+  - *BitLab 8080*: Earth Deep Space Network (`DSN-GOLDSTONE`, `DSN-CANBERRA`, `DSN-MADRID`) telemetry logs + live 3D Carry/Zero flag beacon rings on the front bezel.
+  - *WickLab 3D*: Expanding sky-tinted harmonic wave sweeping outward from the central Sundial on time-of-day shifts + curling chimney smoke rising from the Keeper's Cottage.
+
 ### Lantern 3.0.0 Full 7-Character Studio `.glb` Cast, Exact Parametric Metal `ARC3D` Rings, Multi-Pass Bloom, Resculpted Metal Iri & Deep Living Worlds
 
 - **7 Compact Indexed 14-Bone Studio `.glb` Characters (`tools/build_studio_glb.py`, `vale_of_embers`, `wicklab`, `kora-night`)**: Upgraded `build_studio_glb.py` with lossless 24-bit RGB Sub-filtered PNG encoding and seamless shoulder-blended 14-bone rigs, adding 4 new bespoke studio `.glb` models alongside `shrine_sentinel.glb`, `elder_maren.glb`, and `kora_keeper.glb`:

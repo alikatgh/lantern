@@ -310,9 +310,11 @@ fn draw_extended_hud() {
     lt.rect(68, dy + 38, 302 * clamp(dialogue_t / 4.2, 0, 1), 1.5, 0.98, 0.78, 0.30, 0.78)
   }
 
-  // Dungeon Boss Health Bar (Zones 9..15)
+  // Dungeon Boss Health Bar (Zones 9..15, with Hollow Sovereign Phase II / Final Phase indicator!)
   if zone >= 9 and zone <= 15 and d_boss_alive[zone - 9] and d_sw_a[zone - 9] and d_sw_b[zone - 9] {
     let bname = dungeon_boss_name(zone - 9)
+    if zone == 15 and d_boss_phase == 2 { bname = bname + " · Phase II" }
+    elif zone == 15 and d_boss_phase >= 3 { bname = bname + " · Final Phase" }
     lt.caption(bname, 311, 6, 155, 10, 1.0, 0.80, 0.48, 1)
     lt.rect(232, 19, 158, 5, 0.06, 0.03, 0.09, 0.86)
     lt.rect(233, 20, 156 * clamp(d_boss_hp / max(1, d_boss_max), 0, 1), 3, 0.98, 0.26, 0.16, 1)
