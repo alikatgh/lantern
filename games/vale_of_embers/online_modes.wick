@@ -184,7 +184,7 @@ fn draw_mode_arena_world() {
   elif mode_biome == 3 { br = 0.38  bg = 0.28  bb = 0.52  btex = t_rune }
   elif mode_biome == 4 { br = 0.78  bg = 0.90  bb = 1.00  btex = t_marble }
   lt.sky(br * 0.25, bg * 0.28, bb * 0.36, br * 0.55, bg * 0.58, bb * 0.68)
-  lt.hemi_light(0.38, 0.85, 0.34, 1.0, 0.96, 0.88, br * 0.4, bg * 0.4, bb * 0.5)
+  lt.hemi_light(0.38, -0.92, 0.34, 1.08, 1.02, 0.92, br * 0.42, bg * 0.42, bb * 0.52)
   lt.toon(3, 0.38, 0.30)
   lens_fog(22, 52, br * 0.28, bg * 0.30, bb * 0.38)
   lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, br, bg, bb, btex, 0.14, 0, 0)
@@ -243,7 +243,7 @@ fn poll_host_commands_and_net() {
     elif cmd == "tool_4" { select_tool(4) }
     elif cmd == "tool_5" { select_tool(5) }
     elif cmd == "tool_6" { select_tool(6) }
-    elif cmd == "warp_hub" { req_zone(3, 0.0, 4.2)  show_notice("Warped to Hearthhaven Online Hub!", 2.2) }
+    elif cmd == "warp_hub" { req_zone(3, 0.0, 2.2)  show_notice("Warped to Hearthhaven Village!", 2.2) }
     elif cmd == "warp_undervale" { req_zone(8, 0.0, 6.0)  show_notice("Warped to Ashen Undervale!", 2.2) }
     elif cmd == "warp_arena" { req_zone(16, 0.0, 5.5)  show_notice("Entered Ember Arena!", 2.2) }
     elif cmd == "net_on_coop" { net_enabled = true  net_role = 1  show_notice("Online 2-4P Co-op Active!", 2.2) }
@@ -296,7 +296,7 @@ fn draw_extended_hud() {
   lt.caption("C: " + tool_name(cur_tool), 348, 186, 84, 8.5, 0.56, 0.96, 1.0, 1)
 
   // Tier 5: Animated Story Dialogue Card with Portrait Talk-Bounce & Progress Accent!
-  if dialogue_t > 0 {
+  if dialogue_t > 0 and lens_wide < 0.72 {
     let elapsed = max(0, 4.2 - dialogue_t)
     let slide = (1.0 - smoothstep(0.0, 0.22, elapsed)) * 18.0
     let talk_bob = 0.0

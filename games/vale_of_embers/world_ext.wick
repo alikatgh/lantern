@@ -19,6 +19,7 @@ let shop_open = false
 let bram_yaw = 0.25
 let orin_yaw = -0.25
 let maren_yaw = 0.0
+let region_intro_seen = [false, false, false, false, false, false]
 
 fn init_campaign_collectibles() {
   let w_empty: list<Wisp> = []
@@ -30,6 +31,8 @@ fn init_campaign_collectibles() {
   seals_count = 0
   campaign_complete = false
   for i in 0..7 { seals_done[i] = false }
+  for i in 0..6 { region_intro_seen[i] = false }
+  last_lore_note = "Strike both meadow lanterns to wake the Sun Gate."
 
   // 40 Ember Wisps distributed across all 6 Highvale regions, Undervale & 7 Dungeons
   let wz = [0,0,0, 3,3,3, 4,4,4,4, 5,5,5,5, 6,6,6,6, 7,7,7,7, 8,8,8,8, 9,9, 10,10, 11,11, 12,12, 13,13, 14,14, 15,15]
@@ -55,34 +58,6 @@ fn init_campaign_collectibles() {
   }
 }
 
-fn npc_say(speaker: str, msg: str) {
-  dialogue_speaker = speaker
-  dialogue_line = msg
-  dialogue_t = 4.2
-  // Tier 5: Speaker portrait mapping, cinematic conversation focus & distinct voice-blip chimes!
-  if speaker == "Bram's Shop" {
-    dialogue_speaker_id = 0
-    story_tx = -4.6  story_tz = -1.45  story_ty = ground_y(-4.6, -1.45)
-    lt.tone(523, 0.06, 1, 0.14, 136)
-  } elif speaker == "Orin the Smith" {
-    dialogue_speaker_id = 1
-    story_tx = 4.8  story_tz = -1.45  story_ty = ground_y(4.8, -1.45)
-    lt.tone(196, 0.10, 2, 0.16, 98)
-  } elif speaker == "Elder Maren" {
-    dialogue_speaker_id = 2
-    story_tx = 0.0  story_tz = -5.6  story_ty = ground_y(0.0, -5.6)
-    lt.tone(659, 0.09, 0, 0.13, 329)
-  } elif speaker == "Sun Gate Sentinel" {
-    dialogue_speaker_id = 3
-    story_tx = -2.35  story_tz = -7.2  story_ty = ground_y(-2.35, -7.2)
-    lt.tone(330, 0.11, 2, 0.15, -28)
-  } else {
-    dialogue_speaker_id = 3
-    story_tx = px  story_tz = pz  story_ty = py
-    lt.tone(262, 0.09, 2, 0.14, -40)
-  }
-}
-
 fn interact_vale_sentinel() {
   if not gate_open {
     if not sw0_lit and not sw1_lit {
@@ -94,6 +69,26 @@ fn interact_vale_sentinel() {
     npc_say("Sun Gate Sentinel", "The Sun Gate stands open! Step north into the Sunken Shrine and claim the Sunblade.")
   } else {
     npc_say("Sun Gate Sentinel", "You bear the Sunblade! Carry its dawn west to Hearthhaven and seal all Seven Hearths.")
+  }
+}
+
+fn on_enter_extended_zone(z: num) {
+  if z < 3 or z > 8 { return }
+  let ri = z - 3
+  if region_intro_seen[ri] { return }
+  region_intro_seen[ri] = true
+  if z == 3 {
+    npc_say("Elder Maren", "Welcome home to Hearthhaven, Iri! Visit Bram's shop or Orin's forge before seeking the Seven Seals.")
+  } elif z == 4 {
+    npc_say("Elder Maren", "Whispering Weald: ancient roots hide the Hollow Root Sanctum beyond the northern oak arch.")
+  } elif z == 5 {
+    npc_say("Orin the Smith", "Sunsteppe Crags! My finest iron came from Brimstone Kiln south of these sandstone mesas.")
+  } elif z == 6 {
+    npc_say("Bram's Shop", "Sapphire Marsh — watch the deep tides! Tideglass Cistern rests beyond the northern causeway.")
+  } elif z == 7 {
+    npc_say("Elder Maren", "Frostspire Ridge: cold winds guard Frostvault Depths, where winter's Hearth Seal sleeps.")
+  } else {
+    npc_say("Elder Maren", "The Ashen Undervale mirrors Highvale in twilight. Gather 3 Seals to unbar the Obsidian Citadel.")
   }
 }
 
@@ -349,13 +344,35 @@ fn draw_extended_world() {
     lt.toon(4, 0.28, 0.20)
     lens_fog(24, 52, 0.68, 0.84, 0.94)
     lt.point_light(0, 0.0, ground_y(0, 0) + 1.8, 0.0, 9.0, 1.0, 0.76, 0.34)
+    lt.point_light(1, 5.6, ground_y(5.6, -1.8) + 1.2, -1.8, 7.2, 1.0, 0.44, 0.14)
+    lt.point_light(2, -4.6, ground_y(-4.6, -1.8) + 1.5, -1.8, 6.2, 0.48, 0.94, 0.58)
     lt.terrain_splat(m_terr_hub, t_grass, t_dirt, t_brick, t_cliff, 13)
     // Bram's Shop & Orin's Smithy cottages grounded on the village terrace
     lt.draw_fx(p_cottage, -5.2, ground_y(-5.2, -3.6) - 0.04, -3.6, 0, 0.12, 0, 1.05, 1.05, 1.05, 0.92, 1.0, 0.88, -1, 0.34, 0, 0)
     lt.draw_fx(p_cottage,  5.2, ground_y( 5.2, -3.6) - 0.04, -3.6, 0, -0.12, 0, 1.05, 1.05, 1.05, 1.0, 0.88, 0.82, -1, 0.34, 0, 0)
-    // Central Hearth Fountain & Online Rift Gate
+    // Bram's striped emerald market stall awning & crates (-6.1, -1.1)
+    let by_s = ground_y(-6.1, -1.1)
+    lt.draw_fx(m_cube, -6.1, by_s + 0.42, -1.1, 0, 0.18, 0, 1.35, 0.72, 0.68, 0.62, 0.38, 0.20, t_wood, 0.28, 0, 0)
+    lt.draw_fx(m_cube, -6.1, by_s + 1.62, -1.1, 0.18, 0.18, 0, 1.58, 0.14, 0.98, 0.18, 0.66, 0.36, -1, 0.15, 0, 0.08)
+    // Orin's Glowing Blacksmith Forge Anvil & Flickering Coal Hearth (5.9, -1.2)
+    let oy_s = ground_y(5.9, -1.2)
+    lt.draw_fx(m_cube, 5.9, oy_s + 0.46, -1.2, 0, -0.22, 0, 0.84, 0.56, 0.52, 0.28, 0.30, 0.36, t_marble, 0.32, 0, 0)
+    lt.draw_fx(p_brazier, 6.4, ground_y(6.4, -2.1), -2.1, 0, 0, 0, 0.95, 0.92, 0.95, 1.0, 0.54, 0.18, -1, 0.25, 0, 0.48)
+    // Elder Maren's North Sanctuary Arch & Twin 5-Bone GPU-Skinned Welcome Banners!
+    lt.draw_fx(p_arch, 0, ground_y(0, -8.2) - 0.04, -8.2, 0, 0, 0, 1.05, 1.05, 1.05, 0.92, 0.92, 0.96, -1, 0.32, 0, 0.08)
+    draw_skinned_banner(-2.25, ground_y(-2.25, -7.8) + 3.2, -7.8, t, 0.4, 0.92)
+    draw_skinned_banner( 2.25, ground_y( 2.25, -7.8) + 3.2, -7.8, t, 1.9, 0.92)
+    // Warm floating village lantern fireflies drifting gently around the plaza
+    for fi in 0..10 {
+      let ph = fi * 1.93 + t * 0.65
+      let fx = sin(fi * 5.2 + ph * 0.4) * 5.6
+      let fz = cos(fi * 3.7 - ph * 0.3) * 4.8 - 0.8
+      let fy = ground_y(fx, fz) + 1.05 + sin(ph * 2.1) * 0.38
+      lt.draw_fx(m_sphere, fx, fy, fz, 0, 0, 0, 0.08, 0.08, 0.08, 1.0, 0.86, 0.34, -1, 0, 0, 0.92)
+    }
+    // Central Hearth Fountain & South Online Rift Gate
     lt.draw_fx(p_brazier, 0, ground_y(0, 0), 0, 0, 0, 0, 1.4, 1.2, 1.4, 1.0, 0.84, 0.42, -1, 0.25, 0, 0.35)
-    lt.draw_fx(p_arch, 0, ground_y(0, 6.8), 6.8, 0, 0, 0, 1.15, 1.15, 1.15, 0.72, 0.56, 1.0, -1, 0.28, 0, 0.35)
+    lt.draw_fx(p_arch, 0, ground_y(0, 8.2), 8.2, 0, 0, 0, 1.05, 1.05, 1.05, 0.72, 0.56, 1.0, -1, 0.28, 0, 0.35)
     lt.arc3d(0, ground_y(0, 6.2) + 0.18, 6.2, 0.9, 1.2, t * 2, t * 2 + 5.2, 0.45, 0.88, 1.0, 0.8)
     // Village NPCs grounded cleanly on their terraces & doorsteps!
     lt.shadow(-4.6, ground_y(-4.6, -1.45) + 0.03, -1.45, 0.72, 0.40)

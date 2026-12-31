@@ -33,7 +33,8 @@ fn draw() {
 ```
 
 ## 4. Reference Generator
-Generate a test 14-bone skinned humanoid `.glb` with embedded PNG texture:
+Generate a 14-bone skinned humanoid `.glb` with embedded PNG texture (`--style sentinel` or `--style kora-keeper`):
 ```bash
 python3 tools/build_studio_glb.py games/vale_of_embers/assets/shrine_sentinel.glb
+python3 tools/build_studio_glb.py --style kora-keeper ../famemu-play/games/kora-night/assets/kora_keeper.glb
 ```

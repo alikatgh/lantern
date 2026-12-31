@@ -56,6 +56,26 @@ fn init_dungeons_state() {
   d_boss_phase = 1
 }
 
+fn dungeon_intro_line(idx: num): str {
+  if idx == 0 { return "Bramble Wyrm coils beneath Hollow Root: kindle both switches to break its thorn ward." }
+  if idx == 1 { return "Cinder Colossus wakes inside Brimstone Kiln — dash into its ember shockwave to expose it!" }
+  if idx == 2 { return "Sunken Leviathan guards Tideglass Cistern: awaken the twin beacons to part the tide." }
+  if idx == 3 { return "Tempest Automaton chimes atop Glasswind Spire; match its rhythm with a timed dash!" }
+  if idx == 4 { return "Mirror Warden watches the Cinder Archive — twin embers unveil the hidden chamber." }
+  if idx == 5 { return "Glacier Matriarch freezes Frostvault Depths; carry hearth-fire to melt her seal." }
+  return "The Hollow Sovereign awaits atop Obsidian Citadel — unite the Two Hearths!"
+}
+
+fn dungeon_victory_line(idx: num): str {
+  if idx == 0 { return "Hollow Root breathes green again! One Hearth Seal returns to Highvale." }
+  if idx == 1 { return "Brimstone Kiln cools to golden forge-light; the second Hearth answers." }
+  if idx == 2 { return "Tideglass Cistern clears to crystal azure; another Seal illuminates." }
+  if idx == 3 { return "Glasswind Spire hums in bright harmony — Highvale's skies clear." }
+  if idx == 4 { return "The Cinder Archive opens its ancient courier records to the light." }
+  if idx == 5 { return "Frostvault's aurora blooms warm; only the Obsidian Citadel remains." }
+  return "The Two Hearths burn as one across Highvale and Undervale — dawn endures!"
+}
+
 fn enter_dungeon_zone(z: num) {
   let idx = z - 9
   if idx < 0 or idx > 6 { return }
@@ -69,6 +89,9 @@ fn enter_dungeon_zone(z: num) {
   d_boss_hurt = 0.0
   d_wave_on = false
   d_boss_phase = 1
+  if d_boss_alive[idx] {
+    npc_say(dungeon_boss_name(idx), dungeon_intro_line(idx))
+  }
   // Spawn 2 room guardians if dungeon switches aren't both lit yet
   if not (d_sw_a[idx] and d_sw_b[idx]) {
     let has_e = false
@@ -163,6 +186,7 @@ fn damage_dungeon_boss(dmg: num) {
     react(iri_win, 0.52, 1.2)
     spawn_sparks(d_boss_x, 1.4, d_boss_z, 1.0, 0.88, 0.32, 26)
     save_campaign_progress()
+    npc_say("Elder Maren", dungeon_victory_line(idx))
     if idx == 6 {
       campaign_complete = true
       mode = "victory"
@@ -292,9 +316,12 @@ fn draw_dungeon_world(z: num) {
   else { fr = 0.32  fg = 0.20  fb = 0.44  ftex = t_rune }               // Obsidian Citadel
 
   lt.sky(fr * 0.22, fg * 0.22, fb * 0.28, fr * 0.45, fg * 0.42, fb * 0.55)
-  lt.hemi_light(0.3, 0.85, 0.35, 0.96, 0.92, 0.86, fr * 0.4, fg * 0.4, fb * 0.5)
+  lt.hemi_light(0.32, -0.92, 0.32, 1.04, 0.98, 0.90, fr * 0.42, fg * 0.42, fb * 0.52)
   lt.toon(3, 0.40, 0.30)
   lens_fog(20, 48, fr * 0.25, fg * 0.25, fb * 0.32)
+  lt.point_light(0, d_boss_x, 2.2, d_boss_z, 9.5, 1.0, 0.56, 0.22)
+  lt.point_light(1, -5.5, 2.0, 3.2, 6.5, 1.0, 0.78, 0.32)
+  lt.point_light(2,  5.5, 2.0, 3.2, 6.5, 0.38, 0.86, 1.0)
   lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, fr, fg, fb, ftex, 0.14, 0, 0)
   if idx == 2 { lt.water(0, 0.03, 0, 20, 20, t) }
 
@@ -323,6 +350,13 @@ fn draw_dungeon_world(z: num) {
   if d_boss_alive[idx] {
     lt.shadow(d_boss_x, 0.05, d_boss_z, 1.8, 0.52)
     lt.actor_draw(a_dboss, dungeon_boss_rig(idx), 0, d_boss_hurt * 2.5)
+    if d_boss_state == 1 {
+      let dp = 0.55 + 0.45 * sin(t * 16.0)
+      lt.arc3d(d_boss_x, 0.09, d_boss_z, 2.25, 2.55, 0, tau, 1.0, 0.24 + dp * 0.35, 0.12, 0.88)
+      lt.arc3d(d_boss_x, 0.11, d_boss_z, 1.25 + dp * 0.32, 1.45 + dp * 0.32, t * 4.0, t * 4.0 + 4.4, 1.0, 0.78, 0.20, 0.80)
+    } elif d_boss_state == 3 {
+      lt.arc3d(d_boss_x, 0.10, d_boss_z, 1.45, 1.68, 0, tau, 0.36, 0.96, 1.0, 0.82)
+    }
     if d_wave_on {
       lt.arc3d(d_boss_x, 0.22, d_boss_z, max(0.1, d_wave_r - 0.55), d_wave_r, 0, tau, 1.0, 0.62, 0.18, 0.88)
     }

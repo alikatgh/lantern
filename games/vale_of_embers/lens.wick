@@ -10,6 +10,36 @@ let story_cam = 0.0
 let story_tx = 0.0
 let story_ty = 0.0
 let story_tz = 0.0
+let last_lore_note = "Strike both meadow lanterns to wake the Sun Gate."
+
+fn npc_say(speaker: str, msg: str) {
+  dialogue_speaker = speaker
+  dialogue_line = msg
+  dialogue_t = 4.2
+  last_lore_note = msg
+  // Tier 5: Speaker portrait mapping, cinematic conversation focus & distinct voice-blip chimes!
+  if speaker == "Bram's Shop" {
+    dialogue_speaker_id = 0
+    story_tx = -4.6  story_tz = -1.45  story_ty = ground_y(-4.6, -1.45)
+    lt.tone(523, 0.06, 1, 0.14, 136)
+  } elif speaker == "Orin the Smith" {
+    dialogue_speaker_id = 1
+    story_tx = 4.8  story_tz = -1.45  story_ty = ground_y(4.8, -1.45)
+    lt.tone(196, 0.10, 2, 0.16, 98)
+  } elif speaker == "Elder Maren" {
+    dialogue_speaker_id = 2
+    story_tx = 0.0  story_tz = -5.6  story_ty = ground_y(0.0, -5.6)
+    lt.tone(659, 0.09, 0, 0.13, 329)
+  } elif speaker == "Sun Gate Sentinel" {
+    dialogue_speaker_id = 3
+    story_tx = -2.35  story_tz = -7.2  story_ty = ground_y(-2.35, -7.2)
+    lt.tone(330, 0.11, 2, 0.15, -28)
+  } else {
+    dialogue_speaker_id = 3
+    story_tx = px  story_tz = pz  story_ty = py
+    lt.tone(262, 0.09, 2, 0.14, -40)
+  }
+}
 
 fn step_lens(dt: num) {
   if mode != "play" { return }
@@ -18,7 +48,7 @@ fn step_lens(dt: num) {
   if abs(lens - target) < 0.001 { lens = target }
   lens_wide = max(0, lens)
   let s_tgt = 0.0
-  if dialogue_t > 0 and (zone == 3 or (zone == 0 and dialogue_speaker == "Sun Gate Sentinel")) and lens_wide < 0.05 { s_tgt = 1.0 }
+  if dialogue_t > 0 and (zone == 3 or (zone == 0 and dialogue_speaker == "Sun Gate Sentinel")) and dist(px, pz, story_tx, story_tz) < 4.5 and lens_wide < 0.05 { s_tgt = 1.0 }
   story_cam = damp(story_cam, s_tgt, 0.12, dt)
 }
 

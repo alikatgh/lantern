@@ -56,21 +56,98 @@ def build_sentinel_texture() -> bytes:
         vert = 0.90 + 0.10 * math.cos(v * math.pi * 6.0)
         sh = flute * vert
         return (int(56 * sh), int(98 * sh), int(124 * sh), 255)
-    return make_png_rgba(128, 128, 128, px) if False else make_png_rgba(128, 128, px)
+    return make_png_rgba(128, 128, px)
+
+
+def build_kora_keeper_texture() -> bytes:
+    # Crisp 128x128 Himalayan Butter-Lamp Keeper texture:
+    # knitted ivory wool prayer cap, serene painted face, saffron shawl & mala beads,
+    # deep maroon-crimson kasaya monastic robe with gold lotus brocade trim, alpine yak boots.
+    def px(x, y, w, h):
+        u, v = x / w, y / h
+        # 1. Cream-ivory knitted Himalayan wool cap (v < 0.085) + crimson-gold woven border
+        if v < 0.082:
+            if v > 0.062:
+                check = ((x // 3) + (y // 3)) % 2
+                return (238, 184, 54, 255) if check == 0 else (152, 34, 38, 255)
+            knit = 0.92 + 0.08 * math.sin(u * math.tau * 22.0) * math.cos(v * math.pi * 18.0)
+            return (int(242 * knit), int(234 * knit), int(214 * knit), 255)
+        # 2. Head & Serene Painted Face (v in 0.082..0.22)
+        if v < 0.22:
+            du = u - 0.50
+            # Soft rosy cheeks
+            if 0.065 < abs(du) < 0.125 and 0.145 < v < 0.175:
+                return (236, 166, 136, 255)
+            # Compassionate dark eyes + crisp white catchlight (du ~ +-0.055, v ~ 0.132)
+            for side in (-1.0, 1.0):
+                ex = du - side * 0.054
+                ey = (v - 0.132) * 1.4
+                d2 = ex * ex + ey * ey
+                if d2 < 0.00046:
+                    if ex < -0.004 and ey < -0.002:
+                        return (255, 252, 246, 255)
+                    return (26, 22, 30, 255)
+                # Gentle arched brow
+                if abs(du - side * 0.054) < 0.028 and 0.104 < v < 0.114:
+                    return (58, 36, 28, 255)
+            # Peaceful slight smile
+            if abs(du) < 0.032 and abs((v - 0.180) - du * du * 4.5) < 0.0055:
+                return (168, 86, 68, 255)
+            # Warm skin tone with gentle hair framing back of head
+            if abs(du) > 0.24:
+                return (46, 36, 34, 255)
+            return (238, 190, 152, 255)
+        # 3. Saffron monastic scarf & diagonal draped shoulder shawl (v in 0.22..0.44)
+        diag = (v - 0.22) - (u - 0.34) * 0.52
+        if v < 0.285 or (0.0 <= diag < 0.135 and 0.22 < u < 0.78):
+            # Wooden mala prayer beads along collar edge
+            if 0.265 < v < 0.285 and abs(u - 0.50) < 0.16 and ((x // 4) % 2 == 0):
+                return (112, 62, 26, 255)
+            fold = 0.90 + 0.10 * math.sin(u * math.tau * 10.0 + v * 12.0)
+            return (int(244 * fold), int(166 * fold), int(44 * fold), 255)
+        # 4. Golden saffron waist sash & knot (v in 0.51..0.57)
+        if 0.51 < v < 0.57:
+            sh = 0.92 + 0.08 * math.cos(u * math.tau * 12.0)
+            return (int(246 * sh), int(178 * sh), int(52 * sh), 255)
+        # 5. Insulated dark yak-leather alpine boots (v > 0.87)
+        if v > 0.87:
+            if v < 0.905:
+                return (226, 162, 52, 255)  # warm wool cuff
+            sh = 0.88 + 0.12 * math.sin(u * math.tau * 6.0)
+            return (int(62 * sh), int(42 * sh), int(34 * sh), 255)
+        # 6. Golden lotus brocade lower robe trim (v in 0.81..0.87)
+        if v > 0.815:
+            wave = math.sin(u * math.tau * 16.0)
+            if v > 0.848 or wave > 0.25:
+                return (236, 184, 62, 255)
+            return (124, 24, 34, 255)
+        # 7. Deep Himalayan maroon-crimson pleated monastic kasaya robe
+        pleat = 0.84 + 0.16 * math.sin(u * math.tau * 14.0)
+        depth = 0.92 + 0.08 * math.cos(v * math.pi * 5.0)
+        sh = pleat * depth
+        return (int(156 * sh), int(32 * sh), int(44 * sh), 255)
+    return make_png_rgba(128, 128, px)
 
 
 def add_tube(verts, rings, seg=12):
-    """Add a smoothly skinned multi-ring cylinder/loft: each ring = (x,y,z,rx,rz,j0,j1,w0,w1,v)."""
+    """Add a smoothly skinned multi-ring cylinder/loft with profile-aware normals:
+    each ring = (x,y,z,rx,rz,j0,j1,w0,w1,v)."""
     ring_pts = []
-    for rk in rings:
+    n_rings = len(rings)
+    for r_i, rk in enumerate(rings):
         cx, cy, cz, rx, rz, j0, j1, w0, w1, vc = rk
+        r_prev = rings[max(0, r_i - 1)]
+        r_next = rings[min(n_rings - 1, r_i + 1)]
+        dy = max(0.001, r_next[1] - r_prev[1])
+        dr = ((r_next[3] + r_next[4]) - (r_prev[3] + r_prev[4])) * 0.5
         pts = []
         for i in range(seg + 1):
             a = (i / seg) * math.tau - math.pi * 0.5
             ca, sa = math.cos(a), math.sin(a)
             px, py, pz = cx + ca * rx, cy, cz + sa * rz
-            nl = math.hypot(ca, sa) or 1.0
-            pts.append((px, py, pz, ca / nl, 0.0, sa / nl, 1.0 - i / seg, vc, j0, j1, w0, w1))
+            nx, ny, nz = ca * dy, -dr, sa * dy
+            nl = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+            pts.append((px, py, pz, nx / nl, ny / nl, nz / nl, 1.0 - i / seg, vc, j0, j1, w0, w1))
         ring_pts.append(pts)
     for r_idx in range(len(ring_pts) - 1):
         A, B = ring_pts[r_idx], ring_pts[r_idx + 1]
@@ -79,7 +156,7 @@ def add_tube(verts, rings, seg=12):
             verts.extend([p00, p11, p01, p00, p10, p11])
 
 
-def export_humanoid_glb(out_path: str):
+def export_humanoid_glb(out_path: str, style: str = "sentinel"):
     # 14 standard humanoid bones (topologically ordered parent < child)
     bones = [
         ("Pelvis",        -1, ( 0.00, 0.68,  0.00)),  # 0
@@ -108,61 +185,116 @@ def export_humanoid_glb(out_path: str):
             world_pos.append((px + tx, py + ty, pz + tz))
 
     verts = []
-    # Continuous soft-weighted torso -> armored breastplate -> gorget -> great helm (zero joint seams!)
-    add_tube(verts, [
-        (0.0, 0.44, 0.0, 0.30, 0.23, 0, 0, 1.0, 0.0, 0.94),
-        (0.0, 0.66, 0.0, 0.24, 0.19, 0, 1, 0.7, 0.3, 0.56),
-        (0.0, 0.86, 0.0, 0.28, 0.22, 1, 2, 0.5, 0.5, 0.42),
-        (0.0, 1.10, 0.0, 0.34, 0.25, 2, 2, 1.0, 0.0, 0.26),
-        (0.0, 1.24, 0.0, 0.15, 0.14, 2, 3, 0.5, 0.5, 0.22),
-        (0.0, 1.38, 0.0, 0.24, 0.24, 3, 3, 1.0, 0.0, 0.12),
-        (0.0, 1.56, 0.0, 0.22, 0.22, 3, 3, 1.0, 0.0, 0.06),
-        (0.0, 1.69, 0.0, 0.01, 0.01, 3, 3, 1.0, 0.0, 0.01),
-    ], seg=16)
-    # Sculpted curved sun-crest horns attached to Head bone (bone 3)
-    for side in (-1, 1):
+    if style == "kora-keeper":
+        # Continuous flared pleated monastic kasaya robe -> warm shawl -> smooth head -> knitted cap!
         add_tube(verts, [
-            (side * 0.19, 1.50, 0.02, 0.055, 0.055, 3, 3, 1.0, 0.0, 0.02),
-            (side * 0.34, 1.70, 0.06, 0.042, 0.042, 3, 3, 1.0, 0.0, 0.02),
-            (side * 0.38, 1.88, 0.10, 0.008, 0.008, 3, 3, 1.0, 0.0, 0.01),
+            (0.0, 0.16, 0.0, 0.36, 0.30, 0, 8, 0.7, 0.3, 0.86),
+            (0.0, 0.36, 0.0, 0.31, 0.26, 0, 10, 0.7, 0.3, 0.72),
+            (0.0, 0.60, 0.0, 0.26, 0.22, 0, 1, 0.65, 0.35, 0.54),
+            (0.0, 0.84, 0.0, 0.29, 0.24, 1, 2, 0.45, 0.55, 0.40),
+            (0.0, 1.06, 0.0, 0.34, 0.26, 2, 2, 1.0, 0.0, 0.26),
+            (0.0, 1.20, 0.0, 0.15, 0.14, 2, 3, 0.5, 0.5, 0.21),
+            (0.0, 1.33, 0.0, 0.24, 0.24, 3, 3, 1.0, 0.0, 0.15),
+            (0.0, 1.46, 0.0, 0.25, 0.25, 3, 3, 1.0, 0.0, 0.10),
+            (0.0, 1.57, 0.0, 0.24, 0.24, 3, 3, 1.0, 0.0, 0.06),
+            (0.0, 1.66, 0.0, 0.17, 0.17, 3, 3, 1.0, 0.0, 0.03),
+            (0.0, 1.72, 0.0, 0.01, 0.01, 3, 3, 1.0, 0.0, 0.01),
+        ], seg=18)
+        # Soft knitted wool pom-pom crowning the Himalayan prayer cap (bone 3 -> 13 Hair spring!)
+        add_tube(verts, [
+            (0.0, 1.71, -0.02, 0.05, 0.05, 3, 13, 0.7, 0.3, 0.03),
+            (0.0, 1.77, -0.03, 0.08, 0.08, 13, 3, 0.6, 0.4, 0.02),
+            (0.0, 1.82, -0.03, 0.01, 0.01, 13, 13, 1.0, 0.0, 0.01),
         ], seg=8)
-    # Broad armored shoulder pauldrons softly weighted between Chest (2) & UpperArm (4/6)
-    for side, j_arm in [(-1, 4), (1, 6)]:
+        # Draped saffron monastic shoulder shawl collar (Chest bone 2)
         add_tube(verts, [
-            (side * 0.34, 1.02, 0.0, 0.15, 0.16, j_arm, 2, 0.6, 0.4, 0.24),
-            (side * 0.36, 1.15, 0.0, 0.17, 0.18, 2, j_arm, 0.6, 0.4, 0.21),
-            (side * 0.32, 1.24, 0.0, 0.01, 0.01, 2, 2, 1.0, 0.0, 0.02),
-        ], seg=10)
-    # Continuous soft-weighted legs (pelvis -> thigh -> knee -> boot)
-    for side, j_up, j_lo in [(-1, 8, 9), (1, 10, 11)]:
-        cx = side * 0.14
+            (0.0, 0.96, 0.0, 0.39, 0.30, 2, 1, 0.7, 0.3, 0.25),
+            (0.0, 1.12, 0.0, 0.37, 0.28, 2, 2, 1.0, 0.0, 0.24),
+            (0.0, 1.21, 0.0, 0.20, 0.19, 2, 3, 0.8, 0.2, 0.23),
+        ], seg=16)
+        # Insulated yak-leather alpine boots peeking below the flared robe (bones 8..11)
+        for side, j_up, j_lo in [(-1, 8, 9), (1, 10, 11)]:
+            cx = side * 0.14
+            add_tube(verts, [
+                (cx, 0.01, 0.05, 0.10, 0.15, j_lo, j_lo, 1.0, 0.0, 0.97),
+                (cx, 0.13, 0.01, 0.09, 0.10, j_lo, j_lo, 1.0, 0.0, 0.91),
+                (cx, 0.26, 0.00, 0.09, 0.09, j_up, j_lo, 0.4, 0.6, 0.88),
+            ], seg=10)
+        # Flowing wide crimson monastic sleeves & warm hands (bones 4..7)
+        for side, j_up, j_lo in [(-1, 4, 5), (1, 6, 7)]:
+            cx = side * 0.31
+            add_tube(verts, [
+                (cx, 0.67, 0.02, 0.055, 0.055, j_lo, j_lo, 1.0, 0.0, 0.16),
+                (cx, 0.76, 0.01, 0.088, 0.088, j_lo, j_lo, 1.0, 0.0, 0.54),
+                (cx, 0.94, 0.00, 0.102, 0.102, j_up, j_lo, 0.5, 0.5, 0.44),
+                (cx, 1.12, 0.00, 0.095, 0.095, 2,    j_up, 0.45, 0.55, 0.25),
+            ], seg=10)
+        # Trailing saffron-gold prayer sash fluttering in Mount Kora's gale (Cape bone 12)
         add_tube(verts, [
-            (cx, 0.02, 0.04, 0.09, 0.13, j_lo, j_lo, 1.0, 0.0, 0.96),
-            (cx, 0.18, 0.00, 0.08, 0.08, j_lo, j_lo, 1.0, 0.0, 0.80),
-            (cx, 0.36, 0.00, 0.08, 0.08, j_up, j_lo, 0.5, 0.5, 0.60),
-            (cx, 0.54, 0.00, 0.09, 0.09, j_up, j_up, 1.0, 0.0, 0.40),
-            (cx, 0.68, 0.00, 0.09, 0.09, 0,    j_up, 0.4, 0.6, 0.25),
+            (0.0, 0.48, -0.30, 0.22, 0.03, 12, 12, 1.0, 0.0, 0.25),
+            (0.0, 0.80, -0.25, 0.24, 0.03, 12,  2, 0.7, 0.3, 0.24),
+            (0.0, 1.10, -0.18, 0.22, 0.03,  2, 12, 0.6, 0.4, 0.24),
         ], seg=10)
-    # Continuous soft-weighted arms (chest -> shoulder -> elbow -> gauntlet)
-    for side, j_up, j_lo in [(-1, 4, 5), (1, 6, 7)]:
-        cx = side * 0.30
+        png_bytes = build_kora_keeper_texture()
+        mesh_name = "KoraKeeper"
+    else:
+        # Continuous soft-weighted torso -> armored breastplate -> gorget -> great helm (zero joint seams!)
         add_tube(verts, [
-            (cx, 0.68, 0.02, 0.055, 0.055, j_lo, j_lo, 1.0, 0.0, 0.92),
-            (cx, 0.84, 0.01, 0.065, 0.065, j_up, j_lo, 0.5, 0.5, 0.65),
-            (cx, 1.04, 0.00, 0.080, 0.080, j_up, j_up, 1.0, 0.0, 0.35),
-            (cx, 1.14, 0.00, 0.075, 0.075, 2,    j_up, 0.4, 0.6, 0.18),
+            (0.0, 0.44, 0.0, 0.30, 0.23, 0, 0, 1.0, 0.0, 0.94),
+            (0.0, 0.66, 0.0, 0.24, 0.19, 0, 1, 0.7, 0.3, 0.56),
+            (0.0, 0.86, 0.0, 0.28, 0.22, 1, 2, 0.5, 0.5, 0.42),
+            (0.0, 1.10, 0.0, 0.34, 0.25, 2, 2, 1.0, 0.0, 0.26),
+            (0.0, 1.24, 0.0, 0.15, 0.14, 2, 3, 0.5, 0.5, 0.22),
+            (0.0, 1.38, 0.0, 0.24, 0.24, 3, 3, 1.0, 0.0, 0.12),
+            (0.0, 1.56, 0.0, 0.22, 0.22, 3, 3, 1.0, 0.0, 0.06),
+            (0.0, 1.69, 0.0, 0.01, 0.01, 3, 3, 1.0, 0.0, 0.01),
+        ], seg=16)
+        # Sculpted curved sun-crest horns attached to Head bone (bone 3)
+        for side in (-1, 1):
+            add_tube(verts, [
+                (side * 0.19, 1.50, 0.02, 0.055, 0.055, 3, 3, 1.0, 0.0, 0.02),
+                (side * 0.34, 1.70, 0.06, 0.042, 0.042, 3, 3, 1.0, 0.0, 0.02),
+                (side * 0.38, 1.88, 0.10, 0.008, 0.008, 3, 3, 1.0, 0.0, 0.01),
+            ], seg=8)
+        # Broad armored shoulder pauldrons softly weighted between Chest (2) & UpperArm (4/6)
+        for side, j_arm in [(-1, 4), (1, 6)]:
+            add_tube(verts, [
+                (side * 0.34, 1.02, 0.0, 0.15, 0.16, j_arm, 2, 0.6, 0.4, 0.24),
+                (side * 0.36, 1.15, 0.0, 0.17, 0.18, 2, j_arm, 0.6, 0.4, 0.21),
+                (side * 0.32, 1.24, 0.0, 0.01, 0.01, 2, 2, 1.0, 0.0, 0.02),
+            ], seg=10)
+        # Continuous soft-weighted legs (pelvis -> thigh -> knee -> boot)
+        for side, j_up, j_lo in [(-1, 8, 9), (1, 10, 11)]:
+            cx = side * 0.14
+            add_tube(verts, [
+                (cx, 0.02, 0.04, 0.09, 0.13, j_lo, j_lo, 1.0, 0.0, 0.96),
+                (cx, 0.18, 0.00, 0.08, 0.08, j_lo, j_lo, 1.0, 0.0, 0.80),
+                (cx, 0.36, 0.00, 0.08, 0.08, j_up, j_lo, 0.5, 0.5, 0.60),
+                (cx, 0.54, 0.00, 0.09, 0.09, j_up, j_up, 1.0, 0.0, 0.40),
+                (cx, 0.68, 0.00, 0.09, 0.09, 0,    j_up, 0.4, 0.6, 0.25),
+            ], seg=10)
+        # Continuous soft-weighted arms (chest -> shoulder -> elbow -> gauntlet)
+        for side, j_up, j_lo in [(-1, 4, 5), (1, 6, 7)]:
+            cx = side * 0.30
+            add_tube(verts, [
+                (cx, 0.68, 0.02, 0.055, 0.055, j_lo, j_lo, 1.0, 0.0, 0.92),
+                (cx, 0.84, 0.01, 0.065, 0.065, j_up, j_lo, 0.5, 0.5, 0.65),
+                (cx, 1.04, 0.00, 0.080, 0.080, j_up, j_up, 1.0, 0.0, 0.35),
+                (cx, 1.14, 0.00, 0.075, 0.075, 2,    j_up, 0.4, 0.6, 0.18),
+            ], seg=10)
+        # Flowing soft-weighted cape behind shoulders
+        add_tube(verts, [
+            (0.0, 0.56, -0.26, 0.26, 0.03, 12, 12, 1.0, 0.0, 0.92),
+            (0.0, 0.86, -0.22, 0.24, 0.03, 12,  2, 0.7, 0.3, 0.55),
+            (0.0, 1.14, -0.16, 0.20, 0.03,  2, 12, 0.6, 0.4, 0.16),
         ], seg=10)
-    # Flowing soft-weighted cape behind shoulders
-    add_tube(verts, [
-        (0.0, 0.56, -0.26, 0.26, 0.03, 12, 12, 1.0, 0.0, 0.92),
-        (0.0, 0.86, -0.22, 0.24, 0.03, 12,  2, 0.7, 0.3, 0.55),
-        (0.0, 1.14, -0.16, 0.20, 0.03,  2, 12, 0.6, 0.4, 0.16),
-    ], seg=10)
-    # Flowing hair crest plume
-    add_tube(verts, [
-        (0.0, 1.38, -0.28, 0.05, 0.05, 13, 13, 1.0, 0.0, 0.12),
-        (0.0, 1.54, -0.16, 0.09, 0.08,  3, 13, 0.5, 0.5, 0.08),
-    ], seg=8)
+        # Flowing hair crest plume
+        add_tube(verts, [
+            (0.0, 1.38, -0.28, 0.05, 0.05, 13, 13, 1.0, 0.0, 0.12),
+            (0.0, 1.54, -0.16, 0.09, 0.08,  3, 13, 0.5, 0.5, 0.08),
+        ], seg=8)
+        png_bytes = build_sentinel_texture()
+        mesh_name = "ShrineSentinel"
 
     v_count = len(verts)
     bin_buf = bytearray()
@@ -201,8 +333,6 @@ def export_humanoid_glb(out_path: str):
             0, 0, 1, 0,
             -wx, -wy, -wz, 1))
 
-    png_bytes = build_sentinel_texture()
-
     pos_off, pos_len = push_chunk(bytes(pos_raw))
     nrm_off, nrm_len = push_chunk(bytes(nrm_raw))
     uv_off,  uv_len  = push_chunk(bytes(uv_raw))
@@ -223,7 +353,7 @@ def export_humanoid_glb(out_path: str):
         if children_map[i]:
             nd["children"] = children_map[i]
         nodes.append(nd)
-    nodes.append({"name": "SentinelMesh", "mesh": 0, "skin": 0})
+    nodes.append({"name": mesh_name + "Mesh", "mesh": 0, "skin": 0})
 
     gltf = {
         "asset": {"version": "2.0", "generator": "Lantern 1.4 Studio GLB Builder"},
@@ -231,7 +361,7 @@ def export_humanoid_glb(out_path: str):
         "scenes": [{"nodes": [0, len(bones)]}],
         "nodes": nodes,
         "skins": [{"joints": list(range(len(bones))), "inverseBindMatrices": 5}],
-        "meshes": [{"name": "ShrineSentinel", "primitives": [{
+        "meshes": [{"name": mesh_name, "primitives": [{
             "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2, "JOINTS_0": 3, "WEIGHTS_0": 4},
             "material": 0,
         }]}],
@@ -273,9 +403,16 @@ def export_humanoid_glb(out_path: str):
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "wb") as f:
         f.write(glb)
-    print(f"Wrote {out_path} ({len(glb)} bytes, {v_count} verts, {len(bones)} bones)")
+    print(f"Wrote {out_path} ({len(glb)} bytes, {v_count} verts, {len(bones)} bones, style={style})")
 
 
 if __name__ == "__main__":
-    dst = sys.argv[1] if len(sys.argv) > 1 else "lantern/games/vale_of_embers/assets/shrine_sentinel.glb"
-    export_humanoid_glb(dst)
+    style = "sentinel"
+    args = sys.argv[1:]
+    if "--style" in args:
+        idx = args.index("--style")
+        if idx + 1 < len(args):
+            style = args[idx + 1]
+            args = args[:idx] + args[idx + 2:]
+    dst = args[0] if args else "lantern/games/vale_of_embers/assets/shrine_sentinel.glb"
+    export_humanoid_glb(dst, style=style)
