@@ -19,6 +19,11 @@ let shop_open = false
 let bram_yaw = 0.25
 let orin_yaw = -0.25
 let maren_yaw = 0.0
+let bram_lore_i = 0
+let orin_lore_i = 0
+let maren_lore_i = 0
+let sentinel_lore_i = 0
+let orin_prev_sw = 0.0
 let region_intro_seen = [false, false, false, false, false, false]
 
 fn init_campaign_collectibles() {
@@ -30,6 +35,11 @@ fn init_campaign_collectibles() {
   heart_shards = 0
   seals_count = 0
   campaign_complete = false
+  bram_lore_i = 0
+  orin_lore_i = 0
+  maren_lore_i = 0
+  sentinel_lore_i = 0
+  orin_prev_sw = 0.0
   for i in 0..7 { seals_done[i] = false }
   for i in 0..6 { region_intro_seen[i] = false }
   last_lore_note = "Strike both meadow lanterns to wake the Sun Gate."
@@ -59,16 +69,22 @@ fn init_campaign_collectibles() {
 }
 
 fn interact_vale_sentinel() {
+  let li = sentinel_lore_i % 3
+  sentinel_lore_i += 1
   if not gate_open {
     if not sw0_lit and not sw1_lit {
-      npc_say("Sun Gate Sentinel", "Courier of the Hearth! Strike both meadow lanterns to awaken the Sun Gate.")
+      if li == 0 { npc_say("Sun Gate Sentinel", "Courier of the Hearth! Strike both meadow lanterns to awaken the Sun Gate.") }
+      elif li == 1 { npc_say("Sun Gate Sentinel", "My bronze halberd has kept this vigil since the Two Hearths first parted.") }
+      else { npc_say("Sun Gate Sentinel", "Follow the west oak trail whenever you seek Hearthhaven's shops and forge.") }
     } else {
       npc_say("Sun Gate Sentinel", "One ember answers across the vale. Kindle the second beacon and the Gate shall rise.")
     }
   } elif not has_sunblade {
-    npc_say("Sun Gate Sentinel", "The Sun Gate stands open! Step north into the Sunken Shrine and claim the Sunblade.")
+    if li == 0 { npc_say("Sun Gate Sentinel", "The Sun Gate stands open! Step north into the Sunken Shrine and claim the Sunblade.") }
+    else { npc_say("Sun Gate Sentinel", "Carry the shrine's west flame through both linked rings to wake the Sunblade chest.") }
   } else {
-    npc_say("Sun Gate Sentinel", "You bear the Sunblade! Carry its dawn west to Hearthhaven and seal all Seven Hearths.")
+    if li == 0 { npc_say("Sun Gate Sentinel", "You bear the Sunblade! Carry its dawn west to Hearthhaven and seal all Seven Hearths.") }
+    else { npc_say("Sun Gate Sentinel", "With Sunblade in hand, dash straight into an Obsidian shockwave to shatter its shell!") }
   }
 }
 
@@ -127,7 +143,11 @@ fn interact_hearthhaven_npcs() {
       }
     }
     if not bought {
-      npc_say("Bram's Shop", "You own every tool in Highvale! Rescue Ember Wisps to upgrade them to Lv.2.")
+      let bi = bram_lore_i % 3
+      bram_lore_i += 1
+      if bi == 0 { npc_say("Bram's Shop", "You own every tool in Highvale! Rescue Ember Wisps to upgrade them to Lv.2.") }
+      elif bi == 1 { npc_say("Bram's Shop", "My striped awning weathered three Undervale eclipses — good tools endure the storm!") }
+      else { npc_say("Bram's Shop", "Check the South-East path toward Frostspire Ridge if you haven't found all 16 Heart Shards.") }
     }
     return
   }
@@ -154,21 +174,49 @@ fn interact_hearthhaven_npcs() {
         }
       }
     }
-    npc_say("Orin the Smith", "Bring " + str(25 * sword_tier) + " gems to forge your blade, or 5+ Ember Wisps for tool upgrades!")
+    let oi = orin_lore_i % 3
+    orin_lore_i += 1
+    if oi == 0 {
+      npc_say("Orin the Smith", "Bring " + str(25 * sword_tier) + " gems to forge your blade, or 5+ Ember Wisps for tool upgrades!")
+    } elif oi == 1 {
+      npc_say("Orin the Smith", "Hear that anvil ring? Highvale steel remembers every hearth-fire it was tempered in.")
+    } else {
+      npc_say("Orin the Smith", "My grandfather hauled ember-iron up from Brimstone Kiln south of Sunsteppe Crags.")
+    }
     return
   }
-  // Elder Maren (0.0, -5.6): Reactive story guidance + 100% campaign completion tracker
+  // Elder Maren (0.0, -5.6): Multi-page Two Hearths lore + 100% campaign completion tracker
   if dist(px, pz, 0.0, -5.6) < 2.3 {
+    let mi = maren_lore_i % 3
+    maren_lore_i += 1
     let lead = "Seek the Seven Hearths across Highvale."
     if not has_sunblade { lead = "Awaken Emerald Vale's Sun Gate first." }
     elif seals_count >= 7 { lead = "The Two Hearths burn as one — peace returns!" }
     elif seals_count >= 3 { lead = "Three Seals shine! The Obsidian Citadel awaits in the Undervale." }
-    npc_say("Elder Maren", lead + " (" + str(seals_count) + "/7 Seals · " + str(wisps_found) + "/40 Wisps · " + str(completion_percent()) + "%)")
+    if mi == 0 {
+      npc_say("Elder Maren", lead + " (" + str(seals_count) + "/7 Seals · " + str(wisps_found) + "/40 Wisps · " + str(completion_percent()) + "%)")
+    } elif mi == 1 {
+      npc_say("Elder Maren", "Before the Split, Highvale and the Undervale warmed each other like twin lanterns on one beam.")
+    } else {
+      npc_say("Elder Maren", "Press R anytime to open the Field Journal and trace every rescued Wisp and Shrine Seal.")
+    }
     return
   }
-  // Central Hearthhaven Fountain (0.0, 0.0): Environmental Lore
+  // Central Hearthhaven Fountain & Carved Trail Waystones (Environmental Storytelling)
   if dist(px, pz, 0.0, 0.0) < 2.2 {
-    npc_say("Elder Maren", "Hearthhaven Fountain: 'Drink of clear valley water; West leads to Sapphire Marsh, North to Whispering Weald.'")
+    npc_say("Elder Maren", "Hearthhaven Fountain: 'Drink of clear valley water; every compass road meets at the First Hearth.'")
+    return
+  }
+  if dist(px, pz, 0.0, -7.2) < 2.1 {
+    npc_say("Elder Maren", "North Waystone: 'Whispering Weald — step beneath ancient roots toward Hollow Root Sanctum.'")
+    return
+  }
+  if dist(px, pz, -7.0, 0.0) < 2.1 {
+    npc_say("Bram's Shop", "West Waystone: 'Sapphire Marsh — watch the deep tides guarding Tideglass Cistern.'")
+    return
+  }
+  if dist(px, pz, 4.6, 6.8) < 2.1 {
+    npc_say("Orin the Smith", "South-East Waystone: 'Frostspire Ridge — cold summit winds shelter Frostvault Depths.'")
     return
   }
   // Online Hub Rift Gate (0.0, 6.2): jump into Arena / Custom Mode or host online
@@ -314,6 +362,21 @@ fn update_extended_world(dt: num) {
     if dist(px, pz, 4.8, -1.45) < 5.6 { o_tgt = atan2(px - 4.8, pz + 1.45) }
     orin_yaw = damp_angle(orin_yaw, o_tgt, 0.14, dt)
     let hammer_sw = (t * 0.85) % 1.0
+    if hammer_sw < orin_prev_sw {
+      // Deterministic forged steel anvil sparks on every hammer strike (zero rand()!)
+      let ay = ground_y(5.9, -1.2) + 0.78
+      for si in 0..5 {
+        let sa = si * 1.256 + t * 0.7
+        push(sparks, Spark {
+          x: 5.9, y: ay, z: -1.2,
+          vx: cos(sa) * (1.2 + (si % 2) * 0.8),
+          vy: 2.6 + (si % 3) * 0.7,
+          vz: sin(sa) * (1.2 + (si % 2) * 0.8),
+          life: 0.44, r: 1.0, g: 0.76 - (si % 2) * 0.24, b: 0.16
+        })
+      }
+    }
+    orin_prev_sw = hammer_sw
     lt.actor_ground(a_npc_orin, o_gy, 0, 0)
     lt.actor_look(a_npc_orin, px, py + 1.35, pz, 0.88)
     lt.actor_step(a_npc_orin, dt, 4.8, o_gy, -1.45, orin_yaw, 0, hammer_sw, 0, 0)
@@ -380,7 +443,27 @@ fn draw_extended_world() {
     lt.shadow( 4.8, ground_y( 4.8, -1.45) + 0.03, -1.45, 0.78, 0.42)
     lt.actor_draw(a_npc_orin, 21, 0, 0)
     lt.shadow( 0.0, ground_y( 0.0, -5.6) + 0.03, -5.6, 0.68, 0.40)
-    lt.actor_draw(a_npc_maren, 22, 0, 0)
+    if skel_maren > 0 {
+      let m_y = ground_y(0.0, -5.6)
+      lt.actor_drive_skel(a_npc_maren, skel_maren)
+      lt.skel_draw(skel_maren, 0.0, m_y, -5.6, 0, maren_yaw, 0, 1.02, 1.02, 1.02, 1.0, 0.98, 0.96, -1, 0.12)
+      // Elder Maren's glowing carved Ember Staff held in her Motion Core right hand + orbiting sapphire motes!
+      let shx = lt.actor_bone_x(a_npc_maren, lt.BONE_HAND_R) + sin(maren_yaw) * 0.14
+      let shy = lt.actor_bone_y(a_npc_maren, lt.BONE_HAND_R)
+      let shz = lt.actor_bone_z(a_npc_maren, lt.BONE_HAND_R) + cos(maren_yaw) * 0.14
+      lt.draw_fx(m_cyl, shx, shy + 0.12, shz, 0.08, maren_yaw, 0, 0.07, 1.48, 0.07, 0.52, 0.34, 0.18, -1, 0.25, 0, 0)
+      lt.draw_fx(m_sphere, shx, shy + 0.92 + sin(t * 3.4) * 0.04, shz, 0, 0, 0, 0.26, 0.26, 0.26, 0.36, 0.88, 1.0, -1, 0, 0, 0.95)
+      lt.arc3d(shx, shy + 0.92, shz, 0.22, 0.32, t * 2.2, t * 2.2 + 4.8, 0.45, 0.92, 1.0, 0.72)
+    } else {
+      lt.actor_draw(a_npc_maren, 22, 0, 0)
+    }
+    // Carved Hearthhaven Trail Waystones marking North (Weald), West (Marsh) & South-East (Frostspire)
+    lt.draw_fx(p_pillar, -2.9, ground_y(-2.9, -7.2) - 0.04, -7.2, 0, 0, 0, 0.56, 0.62, 0.56, 0.78, 0.90, 0.76, -1, 0.30, 0, 0.22)
+    lt.draw_fx(p_pillar, -7.0, ground_y(-7.0, 0.0) - 0.04, 0.0, 0, 0.8, 0, 0.56, 0.62, 0.56, 0.56, 0.86, 1.0, -1, 0.30, 0, 0.24)
+    lt.draw_fx(p_pillar,  4.6, ground_y( 4.6, 6.8) - 0.04, 6.8, 0, 1.6, 0, 0.56, 0.62, 0.56, 0.84, 0.92, 1.0, -1, 0.30, 0, 0.24)
+    lt.draw_fx(m_sphere, -2.9, ground_y(-2.9, -7.2) + 1.15 + sin(t * 2.8 + 0.7) * 0.05, -7.2, 0, 0, 0, 0.20, 0.20, 0.20, 0.36, 0.96, 0.48, -1, 0, 0, 0.90)
+    lt.draw_fx(m_sphere, -7.0, ground_y(-7.0, 0.0) + 1.15 + sin(t * 2.8) * 0.05, 0.0, 0, 0, 0, 0.20, 0.20, 0.20, 0.36, 0.88, 1.0, -1, 0, 0, 0.90)
+    lt.draw_fx(m_sphere,  4.6, ground_y( 4.6, 6.8) + 1.15 + sin(t * 2.8 + 1.4) * 0.05, 6.8, 0, 0, 0, 0.20, 0.20, 0.20, 0.78, 0.94, 1.0, -1, 0, 0, 0.90)
     // Trees framing plaza & outer amphitheater ridge
     lt.draw_fx(p_oak, -7.2, ground_y(-7.2, 4.8) - 0.06, 4.8, 0, 0.5, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)
     lt.draw_fx(p_oak,  7.2, ground_y( 7.2, 4.8) - 0.06, 4.8, 0, 1.9, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)

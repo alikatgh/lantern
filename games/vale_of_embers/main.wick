@@ -164,8 +164,9 @@ fn draw_skinned_banner(bx: num, by: num, bz: num, time_now: num, phase: num, win
   lt.skel_draw(skel_banner, bx, by, bz, 0, 0, 0, 1, 1, 1, 1.0, 0.92, 0.72, -1, 0.14)
 }
 
-// Lantern 1.4 Live Studio .glb 14-Bone Skinned Ancient Sun Sentinel (driven by Motion Core!)
+// Lantern 1.4 Live Studio .glb 14-Bone Skinned Cast (Shrine Sentinel & Sage Elder Maren driven by Motion Core!)
 let skel_sentinel = lt.skel_load_glb("shrine_sentinel.glb")
+let skel_maren = lt.skel_load_glb("elder_maren.glb")
 let a_sentinel_glb = lt.actor_create(0, 1.15)
 fn draw_glb_sentinel(sx: num, sy: num, sz: num, base_yaw: num, lx: num, ly: num, lz: num) {
   if skel_sentinel <= 0 { return }
@@ -1036,6 +1037,7 @@ fn do_sword_hit() {
         stamina = 1.0
         echo_primed = true
         show_notice("DOUBLE PULSE! RETURN BOTH WAVES", 3.0)
+        npc_say("Obsidian Guardian", "MY OUTER SHELL CRACKS! FACE THE TWIN EMBER PULSES!")
       }
       boss_hurt = 0.28
       hitstop_t = 0.050
@@ -1053,6 +1055,7 @@ fn do_sword_hit() {
         lt.sfx(5, 0.5)
         spawn_sparks(boss_x, boss_y, boss_z, 1.0, 0.85, 0.32, 24)
         mode = "victory"
+        npc_say("Elder Maren", "The Obsidian Sanctum yields! Emerald Vale burns bright once more.")
         react(iri_win, 0.52, 1.0)
         if gems > best_gems {
           best_gems = gems

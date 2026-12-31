@@ -32,9 +32,10 @@ fn draw() {
 }
 ```
 
-## 4. Reference Generator
-Generate a 14-bone skinned humanoid `.glb` with embedded PNG texture (`--style sentinel` or `--style kora-keeper`):
+## 4. Reference Generator (Compact Indexed glTF 2.0)
+Generate a compact indexed (`UNSIGNED_SHORT` indices + normalized `UNSIGNED_BYTE` `WEIGHTS_0`, ~24–33 KB) 14-bone skinned humanoid `.glb` with an embedded painted PNG texture (`--style sentinel`, `--style kora-keeper`, or `--style elder-maren`):
 ```bash
 python3 tools/build_studio_glb.py games/vale_of_embers/assets/shrine_sentinel.glb
+python3 tools/build_studio_glb.py --style elder-maren games/vale_of_embers/assets/elder_maren.glb
 python3 tools/build_studio_glb.py --style kora-keeper ../famemu-play/games/kora-night/assets/kora_keeper.glb
 ```
