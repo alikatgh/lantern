@@ -1066,7 +1066,9 @@ fn do_sword_hit() {
       }
     }
   }
-  if zone == 3 {
+  if zone == 0 and dist(px, pz, -2.35, -7.2) < 2.25 {
+    interact_vale_sentinel()
+  } elif zone == 3 {
     interact_hearthhaven_npcs()
   } elif zone >= 9 and zone <= 15 {
     on_dungeon_sword_hit(px + fx * 1.1, pz + fz * 1.1, reach, dmg + max(0, sword_tier - 1))

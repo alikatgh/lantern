@@ -72,10 +72,28 @@ fn npc_say(speaker: str, msg: str) {
     dialogue_speaker_id = 2
     story_tx = 0.0  story_tz = -5.6  story_ty = ground_y(0.0, -5.6)
     lt.tone(659, 0.09, 0, 0.13, 329)
+  } elif speaker == "Sun Gate Sentinel" {
+    dialogue_speaker_id = 3
+    story_tx = -2.35  story_tz = -7.2  story_ty = ground_y(-2.35, -7.2)
+    lt.tone(330, 0.11, 2, 0.15, -28)
   } else {
     dialogue_speaker_id = 3
     story_tx = px  story_tz = pz  story_ty = py
     lt.tone(262, 0.09, 2, 0.14, -40)
+  }
+}
+
+fn interact_vale_sentinel() {
+  if not gate_open {
+    if not sw0_lit and not sw1_lit {
+      npc_say("Sun Gate Sentinel", "Courier of the Hearth! Strike both meadow lanterns to awaken the Sun Gate.")
+    } else {
+      npc_say("Sun Gate Sentinel", "One ember answers across the vale. Kindle the second beacon and the Gate shall rise.")
+    }
+  } elif not has_sunblade {
+    npc_say("Sun Gate Sentinel", "The Sun Gate stands open! Step north into the Sunken Shrine and claim the Sunblade.")
+  } else {
+    npc_say("Sun Gate Sentinel", "You bear the Sunblade! Carry its dawn west to Hearthhaven and seal all Seven Hearths.")
   }
 }
 
@@ -133,9 +151,13 @@ fn interact_hearthhaven_npcs() {
     npc_say("Orin the Smith", "Bring " + str(25 * sword_tier) + " gems to forge your blade, or 5+ Ember Wisps for tool upgrades!")
     return
   }
-  // Elder Maren (0.0, -5.6): Campaign guide + 100% progress
+  // Elder Maren (0.0, -5.6): Reactive story guidance + 100% campaign completion tracker
   if dist(px, pz, 0.0, -5.6) < 2.3 {
-    npc_say("Elder Maren", "Seals: " + str(seals_count) + "/7 · Wisps: " + str(wisps_found) + "/40 · Shards: " + str(heart_shards) + "/16 (" + str(completion_percent()) + "%)")
+    let lead = "Seek the Seven Hearths across Highvale."
+    if not has_sunblade { lead = "Awaken Emerald Vale's Sun Gate first." }
+    elif seals_count >= 7 { lead = "The Two Hearths burn as one — peace returns!" }
+    elif seals_count >= 3 { lead = "Three Seals shine! The Obsidian Citadel awaits in the Undervale." }
+    npc_say("Elder Maren", lead + " (" + str(seals_count) + "/7 Seals · " + str(wisps_found) + "/40 Wisps · " + str(completion_percent()) + "%)")
     return
   }
   // Online Hub Rift Gate (0.0, 6.2): jump into Arena / Custom Mode or host online
