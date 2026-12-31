@@ -33,9 +33,13 @@ fn draw() {
 ```
 
 ## 4. Reference Generator (Compact Indexed glTF 2.0)
-Generate a compact indexed (`UNSIGNED_SHORT` indices + normalized `UNSIGNED_BYTE` `WEIGHTS_0`, ~24–33 KB) 14-bone skinned humanoid `.glb` with an embedded painted PNG texture (`--style sentinel`, `--style kora-keeper`, or `--style elder-maren`):
+Generate a compact indexed (`UNSIGNED_SHORT` indices + normalized `UNSIGNED_BYTE` `WEIGHTS_0` + Sub-filtered 24-bit RGB PNG, ~20–33 KB) 14-bone skinned humanoid `.glb` with an embedded painted PNG texture (`sentinel`, `elder-maren`, `bram-merchant`, `orin-smith`, `obsidian-guardian`, `kora-keeper`, or `astrolabe-scout`):
 ```bash
-python3 tools/build_studio_glb.py games/vale_of_embers/assets/shrine_sentinel.glb
+python3 tools/build_studio_glb.py --style sentinel games/vale_of_embers/assets/shrine_sentinel.glb
 python3 tools/build_studio_glb.py --style elder-maren games/vale_of_embers/assets/elder_maren.glb
+python3 tools/build_studio_glb.py --style bram-merchant games/vale_of_embers/assets/bram_merchant.glb
+python3 tools/build_studio_glb.py --style orin-smith games/vale_of_embers/assets/orin_smith.glb
+python3 tools/build_studio_glb.py --style obsidian-guardian games/vale_of_embers/assets/obsidian_guardian.glb
 python3 tools/build_studio_glb.py --style kora-keeper ../famemu-play/games/kora-night/assets/kora_keeper.glb
+python3 tools/build_studio_glb.py --style astrolabe-scout ../famemu-play/games/wicklab/assets/astrolabe_scout.glb
 ```

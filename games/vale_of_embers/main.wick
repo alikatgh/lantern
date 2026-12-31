@@ -164,9 +164,12 @@ fn draw_skinned_banner(bx: num, by: num, bz: num, time_now: num, phase: num, win
   lt.skel_draw(skel_banner, bx, by, bz, 0, 0, 0, 1, 1, 1, 1.0, 0.92, 0.72, -1, 0.14)
 }
 
-// Lantern 1.4 Live Studio .glb 14-Bone Skinned Cast (Shrine Sentinel & Sage Elder Maren driven by Motion Core!)
+// Lantern 1.4 Live Studio .glb 14-Bone Skinned Cast (Sentinel, Elder Maren, Bram, Orin & Obsidian Guardian!)
 let skel_sentinel = lt.skel_load_glb("shrine_sentinel.glb")
 let skel_maren = lt.skel_load_glb("elder_maren.glb")
+let skel_bram = lt.skel_load_glb("bram_merchant.glb")
+let skel_orin = lt.skel_load_glb("orin_smith.glb")
+let skel_boss = lt.skel_load_glb("obsidian_guardian.glb")
 let a_sentinel_glb = lt.actor_create(0, 1.15)
 fn draw_glb_sentinel(sx: num, sy: num, sz: num, base_yaw: num, lx: num, ly: num, lz: num) {
   if skel_sentinel <= 0 { return }
@@ -1077,6 +1080,8 @@ fn do_sword_hit() {
     }
   } elif zone == 3 {
     interact_hearthhaven_npcs()
+  } elif zone >= 4 and zone <= 8 {
+    interact_biome_waystone()
   } elif zone >= 9 and zone <= 15 {
     on_dungeon_sword_hit(px + fx * 1.1, pz + fz * 1.1, reach, dmg + max(0, sword_tier - 1))
   }
@@ -2295,8 +2300,23 @@ fn draw_world() {
       elif boss_state == 1 { bflash = 0.55 }
       elif boss_state == 3 { bflash = 0.35 }
       let boss_yaw = atan2(px - boss_x, pz - boss_z)
-      // Articulated Sculpted Armored Horned Obsidian Guardian Golem Rig (Lantern 1.3 Motion Core!)
-      lt.actor_draw(a_boss, 2, 0, bflash)
+      // Articulated 14-Bone Studio .glb Horned Obsidian Guardian driven live by Lantern 1.3 Motion Core!
+      if skel_boss > 0 {
+        lt.actor_drive_skel(a_boss, skel_boss)
+        let by_draw = max(0.0, boss_y - 0.55)
+        lt.skel_draw(skel_boss, boss_x, by_draw, boss_z, 0, boss_yaw, 0, 1.54, 1.54, 1.54, 1.0, 0.94, 0.92, -1, bflash * 0.45 + 0.16)
+        // Glowing molten fist embers on both Motion Core hands!
+        let hlx = lt.actor_bone_x(a_boss, lt.BONE_HAND_L)
+        let hly = lt.actor_bone_y(a_boss, lt.BONE_HAND_L)
+        let hlz = lt.actor_bone_z(a_boss, lt.BONE_HAND_L)
+        let hrx = lt.actor_bone_x(a_boss, lt.BONE_HAND_R)
+        let hry = lt.actor_bone_y(a_boss, lt.BONE_HAND_R)
+        let hrz = lt.actor_bone_z(a_boss, lt.BONE_HAND_R)
+        lt.draw_fx(m_sphere, hlx, hly, hlz, 0, 0, 0, 0.34, 0.34, 0.34, 1.0, 0.48, 0.14, -1, 0, 0, 0.85)
+        lt.draw_fx(m_sphere, hrx, hry, hrz, 0, 0, 0, 0.34, 0.34, 0.34, 1.0, 0.48, 0.14, -1, 0, 0, 0.85)
+      } else {
+        lt.actor_draw(a_boss, 2, 0, bflash)
+      }
       lt.arc3d(boss_x, 0.12, boss_z, 1.35, 1.85, 0, tau, 1.0, 0.44, 0.16, 0.62)
       let armor = 4
       if boss_hp <= 12 { armor = 2 }
@@ -2530,7 +2550,10 @@ fn draw_hud() {
   lt.rect(56, 231, 1, 4, 0.08, 0.24, 0.26, 1)
   let name = "Emerald Vale"
   if zone == 1 { name = "Sunken Shrine" }
-  elif zone == 2 { name = "Obsidian Guardian" }
+  elif zone == 2 {
+    if boss_hp <= 12 { name = "Obsidian Guardian · Phase II" }
+    else { name = "Obsidian Guardian" }
+  }
   elif trial_started and not trial_complete { name = "Cinder Trial" }
   if zone == 2 and boss_alive {
     lt.caption(name, 311, 6, 155, 10, 1, 0.8, 0.48, 1)

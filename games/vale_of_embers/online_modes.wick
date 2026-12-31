@@ -244,6 +244,7 @@ fn poll_host_commands_and_net() {
     elif cmd == "tool_5" { select_tool(5) }
     elif cmd == "tool_6" { select_tool(6) }
     elif cmd == "warp_hub" { req_zone(3, 0.0, 2.2)  show_notice("Warped to Hearthhaven Village!", 2.2) }
+    elif cmd == "warp_boss" { has_sunblade = true  req_zone(2, 0.0, 5.2)  show_notice("Entered Obsidian Sanctum!", 2.2) }
     elif cmd == "warp_undervale" { req_zone(8, 0.0, 6.0)  show_notice("Warped to Ashen Undervale!", 2.2) }
     elif cmd == "warp_arena" { req_zone(16, 0.0, 5.5)  show_notice("Entered Ember Arena!", 2.2) }
     elif cmd == "net_on_coop" { net_enabled = true  net_role = 1  show_notice("Online 2-4P Co-op Active!", 2.2) }

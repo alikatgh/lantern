@@ -227,6 +227,22 @@ fn interact_hearthhaven_npcs() {
   }
 }
 
+fn interact_biome_waystone() {
+  // Interactive carved story waystone standing near each Highvale / Undervale entrance (-3.2, 4.8)
+  if dist(px, pz, -3.2, 4.8) > 2.3 { return }
+  if zone == 4 {
+    npc_say("Elder Maren", "Weald Waystone: 'Follow emerald lantern-moss north to reach Hollow Root Sanctum.'")
+  } elif zone == 5 {
+    npc_say("Orin the Smith", "Crags Waystone: 'Sandstone ridges guard Brimstone Kiln — watch the heated vents!'")
+  } elif zone == 6 {
+    npc_say("Bram's Shop", "Marsh Waystone: 'Step stone-to-stone across clear water toward Tideglass Cistern.'")
+  } elif zone == 7 {
+    npc_say("Elder Maren", "Frostspire Waystone: 'Alpine winds carry songs of the Fifth Hearth from Frostvault Depths.'")
+  } elif zone == 8 {
+    npc_say("Elder Maren", "Undervale Waystone: 'West lies Skyforge, East Mirror Hall, North the Obsidian Citadel.'")
+  }
+}
+
 fn setup_extended_zone_physics() {
   if zone == 3 {
     // Hearthhaven Village cottages & plaza monuments
@@ -413,6 +429,20 @@ fn draw_extended_world() {
     // Bram's Shop & Orin's Smithy cottages grounded on the village terrace
     lt.draw_fx(p_cottage, -5.2, ground_y(-5.2, -3.6) - 0.04, -3.6, 0, 0.12, 0, 1.05, 1.05, 1.05, 0.92, 1.0, 0.88, -1, 0.34, 0, 0)
     lt.draw_fx(p_cottage,  5.2, ground_y( 5.2, -3.6) - 0.04, -3.6, 0, -0.12, 0, 1.05, 1.05, 1.05, 1.0, 0.88, 0.82, -1, 0.34, 0, 0)
+    // Lazy curling chimney smoke plumes above Bram's Shop & Orin's Forge + rising forge embers!
+    let bcy = ground_y(-5.2, -3.6)
+    let ocy = ground_y( 5.2, -3.6)
+    for si in 0..4 {
+      let sp1 = (t * 0.24 + si * 0.25) % 1.0
+      let sp2 = (t * 0.31 + si * 0.25 + 0.13) % 1.0
+      let sz1 = 0.16 + sp1 * 0.38
+      let sz2 = 0.18 + sp2 * 0.44
+      lt.draw_fx(m_sphere, -4.45 + sp1 * 0.52, bcy + 3.45 + sp1 * 1.45, -4.10, 0, 0, 0, sz1, sz1 * 0.72, sz1, 0.88, 0.91, 0.94, -1, 0, 0.04, 0)
+      lt.draw_fx(m_sphere,  5.92 + sp2 * 0.58, ocy + 3.45 + sp2 * 1.65, -4.10, 0, 0, 0, sz2, sz2 * 0.72, sz2, 0.72 + sp2 * 0.14, 0.66 + sp2 * 0.14, 0.66 + sp2 * 0.16, -1, 0, 0.05, 0)
+      // Glowing warm forge ember motes drifting up from Orin's coal hearth (6.4, -2.1)
+      let ep = (t * 0.55 + si * 0.25) % 1.0
+      lt.draw_fx(m_sphere, 6.4 + sin(t * 2.8 + si * 1.7) * 0.24, ground_y(6.4, -2.1) + 1.05 + ep * 1.65, -2.1 + cos(t * 2.3 + si) * 0.22, 0, 0, 0, 0.07, 0.07, 0.07, 1.0, 0.64 + (1.0 - ep) * 0.28, 0.18, -1, 0, 0, 0.92 * (1.0 - ep))
+    }
     // Bram's striped emerald market stall awning & crates (-6.1, -1.1)
     let by_s = ground_y(-6.1, -1.1)
     lt.draw_fx(m_cube, -6.1, by_s + 0.42, -1.1, 0, 0.18, 0, 1.35, 0.72, 0.68, 0.62, 0.38, 0.20, t_wood, 0.28, 0, 0)
@@ -437,11 +467,37 @@ fn draw_extended_world() {
     lt.draw_fx(p_brazier, 0, ground_y(0, 0), 0, 0, 0, 0, 1.4, 1.2, 1.4, 1.0, 0.84, 0.42, -1, 0.25, 0, 0.35)
     lt.draw_fx(p_arch, 0, ground_y(0, 8.2), 8.2, 0, 0, 0, 1.05, 1.05, 1.05, 0.72, 0.56, 1.0, -1, 0.28, 0, 0.35)
     lt.arc3d(0, ground_y(0, 6.2) + 0.18, 6.2, 0.9, 1.2, t * 2, t * 2 + 5.2, 0.45, 0.88, 1.0, 0.8)
-    // Village NPCs grounded cleanly on their terraces & doorsteps!
-    lt.shadow(-4.6, ground_y(-4.6, -1.45) + 0.03, -1.45, 0.72, 0.40)
-    lt.actor_draw(a_npc_bram, 20, 0, 0)
-    lt.shadow( 4.8, ground_y( 4.8, -1.45) + 0.03, -1.45, 0.78, 0.42)
-    lt.actor_draw(a_npc_orin, 21, 0, 0)
+    // Village NPCs: Live 14-Bone Studio .glb Cast (Bram, Orin & Elder Maren) driven by Lantern 1.3 Motion Core!
+    let b_y = ground_y(-4.6, -1.45)
+    lt.shadow(-4.6, b_y + 0.03, -1.45, 0.72, 0.40)
+    if skel_bram > 0 {
+      lt.actor_drive_skel(a_npc_bram, skel_bram)
+      lt.skel_draw(skel_bram, -4.6, b_y, -1.45, 0, bram_yaw, 0, 1.06, 1.06, 1.06, 1.0, 0.98, 0.96, -1, 0.08)
+      // Bram's glowing warm brass merchant lantern held in his left hand
+      let blx = lt.actor_bone_x(a_npc_bram, lt.BONE_HAND_L)
+      let bly = lt.actor_bone_y(a_npc_bram, lt.BONE_HAND_L) - 0.10
+      let blz = lt.actor_bone_z(a_npc_bram, lt.BONE_HAND_L)
+      lt.draw_fx(m_cyl, blx, bly, blz, 0, bram_yaw, 0, 0.15, 0.24, 0.15, 0.96, 0.78, 0.28, -1, 0.16, 0, 0.74)
+    } else {
+      lt.actor_draw(a_npc_bram, 20, 0, 0)
+    }
+    let o_y = ground_y(4.8, -1.45)
+    lt.shadow( 4.8, o_y + 0.03, -1.45, 0.78, 0.42)
+    if skel_orin > 0 {
+      lt.actor_drive_skel(a_npc_orin, skel_orin)
+      lt.skel_draw(skel_orin, 4.8, o_y, -1.45, 0, orin_yaw, 0, 1.14, 1.14, 1.14, 1.0, 0.98, 0.96, -1, 0.08)
+      // Orin's swinging heavy forged iron blacksmith hammer gripped cleanly in his Motion Core right fist!
+      let ohx = lt.actor_bone_x(a_npc_orin, lt.BONE_HAND_R)
+      let ohy = lt.actor_bone_y(a_npc_orin, lt.BONE_HAND_R)
+      let ohz = lt.actor_bone_z(a_npc_orin, lt.BONE_HAND_R)
+      let h_ang = -0.45 + sin(((t * 0.85) % 1.0) * pi) * 1.15
+      let fx_o = sin(orin_yaw) * 0.26
+      let fz_o = cos(orin_yaw) * 0.26
+      lt.draw_fx(m_cyl, ohx + fx_o * 0.45, ohy + 0.02, ohz + fz_o * 0.45, h_ang + pi * 0.45, orin_yaw, 0, 0.055, 0.48, 0.055, 0.48, 0.30, 0.16, -1, 0.22, 0, 0)
+      lt.draw_fx(m_cube, ohx + fx_o, ohy + 0.08 - sin(h_ang) * 0.16, ohz + fz_o, h_ang, orin_yaw, 0, 0.18, 0.26, 0.18, 0.36, 0.40, 0.48, -1, 0.28, 0, 0.12)
+    } else {
+      lt.actor_draw(a_npc_orin, 21, 0, 0)
+    }
     lt.shadow( 0.0, ground_y( 0.0, -5.6) + 0.03, -5.6, 0.68, 0.40)
     if skel_maren > 0 {
       let m_y = ground_y(0.0, -5.6)
@@ -497,8 +553,17 @@ fn draw_extended_world() {
     }
     lt.toon(4, 0.32, 0.24)
     lens_fog(22, 52, 0.28, 0.34, 0.48)
-    // Dungeon Entrance Archways grounded on sculpted terrain
+    // Dungeon Entrance Archways + Interactive Carved Biome Story Waystone grounded on sculpted terrain
     lt.draw_fx(p_arch, 0, ground_y(0, -9.2) - 0.05, -9.2, 0, 0, 0, 1.25, 1.25, 1.25, 0.92, 0.84, 0.66, -1, 0.32, 0, 0.18)
+    let wsy = ground_y(-3.2, 4.8)
+    let w_r = 0.40  let w_g = 0.96  let w_b = 0.56
+    if zone == 5 { w_r = 1.0  w_g = 0.68  w_b = 0.24 }
+    elif zone == 6 { w_r = 0.34  w_g = 0.88  w_b = 1.0 }
+    elif zone == 7 { w_r = 0.80  w_g = 0.95  w_b = 1.0 }
+    elif zone == 8 { w_r = 0.84  w_g = 0.42  w_b = 1.0 }
+    lt.draw_fx(p_pillar, -3.2, wsy - 0.04, 4.8, 0, 0.4, 0, 0.58, 0.68, 0.58, 0.82, 0.86, 0.92, -1, 0.32, 0, 0.22)
+    lt.draw_fx(m_sphere, -3.2, wsy + 1.25 + sin(t * 3.0) * 0.06, 4.8, 0, 0, 0, 0.22, 0.22, 0.22, w_r, w_g, w_b, -1, 0, 0, 0.94)
+    lt.arc3d(-3.2, wsy + 0.12, 4.8, 0.62, 0.78, t * 1.4, t * 1.4 + 4.4, w_r, w_g, w_b, 0.55)
     if zone == 8 {
       lt.draw_fx(p_arch, -9.2, ground_y(-9.2, 0) - 0.05, 0, 0, pi * 0.5, 0, 1.15, 1.15, 1.15, 0.54, 0.92, 1.0, -1, 0.32, 0, 0.22)
       lt.draw_fx(p_arch,  9.2, ground_y( 9.2, 0) - 0.05, 0, 0, pi * 0.5, 0, 1.15, 1.15, 1.15, 1.0, 0.78, 0.34, -1, 0.32, 0, 0.22)

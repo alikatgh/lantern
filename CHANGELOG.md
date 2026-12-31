@@ -6,6 +6,23 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 3.0.0 Full 7-Character Studio `.glb` Cast, Exact Parametric Metal `ARC3D` Rings, Multi-Pass Bloom, Resculpted Metal Iri & Deep Living Worlds
+
+- **7 Compact Indexed 14-Bone Studio `.glb` Characters (`tools/build_studio_glb.py`, `vale_of_embers`, `wicklab`, `kora-night`)**: Upgraded `build_studio_glb.py` with lossless 24-bit RGB Sub-filtered PNG encoding and seamless shoulder-blended 14-bone rigs, adding 4 new bespoke studio `.glb` models alongside `shrine_sentinel.glb`, `elder_maren.glb`, and `kora_keeper.glb`:
+  - `bram_merchant.glb` (`21.7 KB`): Hearthhaven tool merchant in emerald cap & woven tunic carrying his glowing brass merchant lantern (`lt.BONE_HAND_L`).
+  - `orin_smith.glb` (`20.8 KB`): Master blacksmith in scorched riveted leather apron swinging his forged iron hammer (`lt.BONE_HAND_R`) with anvil sparks.
+  - `obsidian_guardian.glb` (`27.4 KB`): Towering horned Obsidian Sanctum Boss driven live by `a_boss` with molten fist embers (`lt.BONE_HAND_L`/`R`) and dynamic Phase II HUD banner.
+  - `astrolabe_scout.glb` (`20.1 KB`): WickLab 3D celestial explorer in indigo hood & cerulean coat carrying a glowing Golden Astrolabe Compass Staff (`lt.BONE_HAND_R`).
+- **Native Apple Metal Optical Lockstep & Exact Parametric `ARC3D` (`LanternMetalRenderer.swift`, `lantern-gpu.js`)**:
+  - **Exact Parametric `ARC3D` on Metal**: Upgraded `v_lantern_3d`, `f_lantern_3d`, and `makeArcUnitMesh` (48 segments) to evaluate exact `(rIn..rOut, a0..a1)` per draw call with seamless 360° closed rings vs tapered slash crescents—matching WebGL2 pixel-for-pixel on boss shockwaves, arena inlays, sword arcs, gust countdown gauges, and Saturn rings.
+  - **Multi-Pass Saturation-Boosted Dual-Kawase Bloom & Resculpted Metal Iri**: Upgraded Metal's selective bloom to saturation-boosted extraction (`luma + sat * 0.28`) + 3-pass wide Kawase blur + emissive HDR lift, and resculpted Metal Iri's puff shoulders, curved cream capelet above her coat V-neck, swept ginger bangs + high ponytail bun, and angled heraldic ember shield.
+  - **Volumetric Daytime Sunbeams**: Added subtle Ghibli-style diagonal god-rays radiating from the upper-right sun disc across daytime/sunset skies on both WebGL2 and Native Apple Metal.
+- **Deep Living Worlds & Interactive Lore Across All 4 Flagship Games**:
+  - *Vale of Embers*: Full 5-`.glb` cast (`shrine_sentinel`, `elder_maren`, `bram_merchant`, `orin_smith`, `obsidian_guardian`), curling chimney smoke on Bram's Shop & Orin's Smithy, rising forge embers, interactive carved story waystones across Highvale & Undervale Zones 4–8, and `warp_boss` host verification shortcut (`vale-of-embers.lant` = `961,127 B`).
+  - *Kora Night*: Diegetic 8-petal golden Merit Lotus ring blooming around the Stupa plinth (`1 petal / 12.5 Merit`), rising golden butter-lamp embers, wind-tilted blizzard streaks, and golden dawn victory fireflies.
+  - *BitLab 8080*: Smooth spring-animated 3D toggle keycaps, animated 3D copper-bus data-packet pulses traveling `REG A/B → ALU OUT`, 8 live telemetry oscilloscope bars, and a rotating 3D deep-space radar dish tracking Probe 8080.
+  - *WickLab 3D*: Live 14-bone `astrolabe_scout.glb` with glowing Astrolabe Staff, counter-orbiting Celestial Orrery, glowing stepping stones toward the active Phase Shrine, and 3-page interactive Keeper's Cottage door journal.
+
 ### Lantern 2.6.0 Compact Indexed `.glb` Skinning + Elder Maren Studio Model, Procedural Atmospheric Skies & Micro-Relief Parity, and Living World Storytelling
 
 - **Indexed glTF 2.0 `.glb` Compression (~3.8× Smaller) & Live 14-Bone `elder_maren.glb` (`tools/build_studio_glb.py`, `games/vale_of_embers/assets/elder_maren.glb`, `main.wick`, `world_ext.wick`)**: Upgraded `build_studio_glb.py` to emit deduplicated indexed glTF 2.0 (`UNSIGNED_SHORT` indices + normalized `UNSIGNED_BYTE` `WEIGHTS_0`), cutting 14-bone studio `.glb` payloads by ~3.8× (`shrine_sentinel.glb` `115 KB → 30.4 KB`, `kora_keeper.glb` `118 KB → 33.2 KB`, freeing `~145 KB` across `kora-night.lant` and `vale-of-embers.lant`!). Added `--style elder-maren` (`23.8 KB`, midnight-azure pointed sage hood, silver hair, sapphire forehead sigil, gilded stole, starry cloak) wired live onto Elder Maren (`a_npc_maren` → `lt.actor_drive_skel` + `lt.skel_draw`) with her Motion Core hand-held glowing Sapphire Ember Staff + orbiting arcane ring.
