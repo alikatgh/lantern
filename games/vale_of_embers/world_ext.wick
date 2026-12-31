@@ -97,6 +97,17 @@ fn interact_vale_sentinel() {
   }
 }
 
+fn interact_vale_landmarks() {
+  // Poetic environmental lore on lit Sun Altars & Courier Cottage porch
+  if sw0_lit and dist(px, pz, -3.5, 2.2) < 2.1 {
+    npc_say("Elder Maren", "West Meadow Altar: 'Here the first couriers pledged to keep the Two Hearths linked.'")
+  } elif sw1_lit and dist(px, pz, 3.5, 2.2) < 2.1 {
+    npc_say("Elder Maren", "East Meadow Altar: 'When river fog rises, a twin flame calls the Sun Gate awake.'")
+  } elif dist(px, pz, -5.6, -0.8) < 2.1 {
+    npc_say("Bram's Shop", "Iri's Hearth Cottage: follow the west trail past the oaks to reach Hearthhaven Village!")
+  }
+}
+
 fn interact_hearthhaven_npcs() {
   // Bram's Hearthshop (-4.6, -2.0): buy/unlock all 7 tools!
   if dist(px, pz, -4.6, -2.0) < 2.2 {
@@ -158,6 +169,11 @@ fn interact_hearthhaven_npcs() {
     elif seals_count >= 7 { lead = "The Two Hearths burn as one — peace returns!" }
     elif seals_count >= 3 { lead = "Three Seals shine! The Obsidian Citadel awaits in the Undervale." }
     npc_say("Elder Maren", lead + " (" + str(seals_count) + "/7 Seals · " + str(wisps_found) + "/40 Wisps · " + str(completion_percent()) + "%)")
+    return
+  }
+  // Central Hearthhaven Fountain (0.0, 0.0): Environmental Lore
+  if dist(px, pz, 0.0, 0.0) < 2.2 {
+    npc_say("Elder Maren", "Hearthhaven Fountain: 'Drink of clear valley water; West leads to Sapphire Marsh, North to Whispering Weald.'")
     return
   }
   // Online Hub Rift Gate (0.0, 6.2): jump into Arena / Custom Mode or host online

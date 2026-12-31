@@ -1066,8 +1066,12 @@ fn do_sword_hit() {
       }
     }
   }
-  if zone == 0 and dist(px, pz, -2.35, -7.2) < 2.25 {
-    interact_vale_sentinel()
+  if zone == 0 {
+    if dist(px, pz, -2.35, -7.2) < 2.25 {
+      interact_vale_sentinel()
+    } else {
+      interact_vale_landmarks()
+    }
   } elif zone == 3 {
     interact_hearthhaven_npcs()
   } elif zone >= 9 and zone <= 15 {
@@ -1932,7 +1936,9 @@ fn draw_hero() {
   }
   let facing = yaw
   if swing_prog > 0 and dash_t <= 0 and not wall_weave { facing = slash_dir }
-  lt.actor_draw(a_hero, rig, upg, hflash)
+  let calm_bit = 0
+  if dialogue_t > 0 and slash_t <= 0 and not wall_weave { calm_bit = 16 }
+  lt.actor_draw(a_hero, rig, upg + calm_bit, hflash)
   draw_online_peers()
 }
 
