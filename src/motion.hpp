@@ -171,10 +171,15 @@ struct FootIKResult {
     bool  planted    = true;
 };
 
-// Retained general 2-bone analytical IK helper for custom rigs / slope probes
+// Analytical 2-bone leg IK targeting ankle joint (localX, localY, localZ) from hip (hipX, hipY, 0).
+// Convention matching m4TRS in char-rig.js, engine.cpp & LanternMetalRenderer.swift:
+//   hipPitch < 0 swings thigh FORWARD (+Z); hipPitch > 0 drives thigh BACKWARD (-Z)
+//   kneeBend > 0 folds shin BACKWARD (-Z, lifting heel crisp behind!)
+//   bootWorldPitch < 0 tilts toe UP (heel-strike); bootWorldPitch > 0 tilts toe DOWN (toe-off)
 inline FootIKResult solve2BoneLegIK(float localX, float localY, float localZ,
                                      float hipX, float hipY,
-                                     float L1, float L2) {
+                                     float L1, float L2,
+                                     float bootWorldPitch = 0.0f) {
     FootIKResult out{};
     const float dx = localX - hipX;
     const float dy = localY - hipY;
@@ -183,14 +188,14 @@ inline FootIKResult solve2BoneLegIK(float localX, float localY, float localZ,
     out.hipRoll = clampf(std::atan2(dx, std::max(0.18f, -dy)), -0.34f, 0.34f);
 
     const float maxReach = (L1 + L2) * 0.992f;
-    const float minReach = std::fabs(L1 - L2) + 0.05f;
+    const float minReach = std::fabs(L1 - L2) + 0.04f;
     float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
     dist = clampf(dist, minReach, maxReach);
 
     float cosKnee = (L1 * L1 + L2 * L2 - dist * dist) / (2.0f * L1 * L2);
     cosKnee = clampf(cosKnee, -1.0f, 1.0f);
     const float kneeInterior = std::acos(cosKnee);
-    out.kneeBend = clampf(3.14159265f - kneeInterior, 0.05f, 2.08f);
+    out.kneeBend = clampf(3.14159265f - kneeInterior, 0.05f, 1.98f);
 
     float cosAlpha = (L1 * L1 + dist * dist - L2 * L2) / (2.0f * L1 * dist);
     cosAlpha = clampf(cosAlpha, -1.0f, 1.0f);
@@ -198,56 +203,82 @@ inline FootIKResult solve2BoneLegIK(float localX, float localY, float localZ,
 
     const float targetFwd = std::atan2(dz, std::max(0.05f, -dy));
     out.hipPitch = clampf(-(targetFwd + alpha), -1.35f, 1.15f);
-    out.anklePitch = clampf(-(out.hipPitch + out.kneeBend), -0.85f, 0.85f);
+    // Exact local ankle pitch so boot outsole matches bootWorldPitch regardless of shin angle!
+    out.anklePitch = clampf(bootWorldPitch - (out.hipPitch + out.kneeBend), -0.95f, 0.85f);
     return out;
 }
 
-// Nintendo 6-Knot Asymmetric Gait Curve (Contact -> Down -> Mid-Stance -> Push-Off -> High-Tuck Passing -> Reach)
-// Convention matching m4TRS in char-rig.js & engine.cpp:
-//   hipPitch < 0 swings thigh FORWARD (+Z); hipPitch > 0 drives thigh BACKWARD (-Z)
-//   kneeBend > 0 folds shin BACKWARD (-Z, lifting heel crisp behind during Passing!)
-inline FootIKResult evalNintendoLeg(float u, float runBlend) {
+struct FootTarget {
+    float footZ = 0.0f;       // ankle Z relative to hip (unscaled hero units, +Z forward)
+    float ankleY = 0.105f;    // ankle Y above floor (sole is 0.105 below ankle when flat)
+    float bootPitch = 0.0f;   // desired ground-relative boot pitch (<0 heel-strike, 0 flat, >0 toe-off)
+    bool  planted = true;
+};
+
+// Ground-Locked Nintendo Foot Trajectory (Zero Foot-Sliding!):
+//   - Stance [0, duty): strictly LINEAR backward footZ sweep at exact -v_ground so planted boot
+//     stays glued to the exact world pixel from heel-strike -> flat mid-stance -> toe-off!
+//   - Swing  [duty, 1): crisp high-knee passing arc with natural heel-to-toe ankle articulation.
+inline FootTarget evalGroundLockedFoot(float u, float runBlend, float slopePitch) {
     u = u - std::floor(u); // wrap to [0, 1)
-    constexpr int kN = 6;
-    static constexpr float kT[kN] = {0.00f, 0.15f, 0.34f, 0.52f, 0.72f, 0.89f};
-    // Walk knots (casual upright stroll)
-    static constexpr float kHipWalk[kN]   = {-0.46f, -0.22f,  0.14f,  0.48f, -0.04f, -0.52f};
-    static constexpr float kKneeWalk[kN]  = { 0.11f,  0.24f,  0.10f,  0.16f,  0.76f,  0.28f};
-    // Heroic Sprint knots (Link ALBW / Link's Awakening / Wind Waker energetic stride + crisp high knee tuck)
-    static constexpr float kHipRun[kN]    = {-0.72f, -0.34f,  0.20f,  0.76f, -0.14f, -0.82f};
-    static constexpr float kKneeRun[kN]   = { 0.15f,  0.38f,  0.14f,  0.24f,  1.42f,  0.46f};
-    static constexpr float kAnkle[kN]     = {-0.22f,  0.00f,  0.08f,  0.30f,  0.10f, -0.14f};
+    constexpr float kPi = 3.14159265358979323846f;
+    constexpr float kAnkleRestY = 0.105f;
 
-    int i0 = kN - 1;
-    for (int i = 0; i < kN - 1; ++i) {
-        if (u >= kT[i] && u < kT[i + 1]) { i0 = i; break; }
+    // Walk: double-support (duty = 0.54, both feet overlap briefly on ground).
+    // Run:  athletic flight phase (duty = 0.32, crisp springy airborne bound between steps).
+    const float duty   = lerpf(0.54f, 0.32f, runBlend);
+    const float zFront = lerpf(0.225f, 0.295f, runBlend);
+    const float zBack  = lerpf(-0.265f, -0.355f, runBlend);
+
+    FootTarget ft{};
+    if (u < duty) {
+        const float s = u / std::max(0.05f, duty); // strictly linear 0..1!
+        ft.footZ = lerpf(zFront, zBack, s);
+        ft.planted = true;
+
+        // Heel-strike -> Flat-foot -> Toe-off roll (keeps sole planted on terrain slope!)
+        const float heelRoll = clampf(1.0f - s / 0.18f, 0.0f, 1.0f);
+        const float toeOff   = smoothstepf(0.70f, 1.00f, s);
+        const float strikePitch = lerpf(-0.18f, -0.26f, runBlend) * heelRoll;
+        const float pushPitch   = lerpf( 0.34f,  0.46f, runBlend) * toeOff;
+        ft.bootPitch = clampf(slopePitch + strikePitch + pushPitch, -0.55f, 0.65f);
+        // Raise ankle accurately as heel strikes or lifts onto ball of foot so outsole stays at y=0
+        ft.ankleY = kAnkleRestY + 0.008f * heelRoll + lerpf(0.028f, 0.044f, runBlend) * toeOff;
+    } else {
+        const float w = (u - duty) / std::max(0.05f, 1.0f - duty); // 0..1 swing
+        ft.planted = false;
+
+        // Crisp forward swing whip: brisk acceleration out of toe-off, smooth reach into heel-strike
+        const float wp = std::pow(clampf(w, 0.0f, 1.0f), 0.86f);
+        const float sZ = wp * wp * (3.0f - 2.0f * wp);
+        ft.footZ = lerpf(zBack, zFront, sZ);
+
+        // Asymmetric high-knee passing arc peaking cleanly near mid-swing
+        const float liftPeak = lerpf(0.095f, 0.215f, runBlend);
+        const float liftArc  = std::sin(kPi * std::pow(clampf(w, 0.0f, 1.0f), 0.80f));
+        const float toeCarry = lerpf(0.028f, 0.044f, runBlend) * (1.0f - smoothstepf(0.0f, 0.24f, w));
+        const float strikePrep = 0.008f * smoothstepf(0.82f, 1.0f, w);
+        ft.ankleY = kAnkleRestY + toeCarry + strikePrep + liftPeak * std::pow(std::max(0.0f, liftArc), 1.10f);
+
+        // Ankle flows smoothly from toe-off follow-through -> relaxed passing -> cocked heel-strike prep
+        const float pushPitch   = lerpf( 0.34f,  0.46f, runBlend);
+        const float strikePitch = lerpf(-0.18f, -0.26f, runBlend);
+        if (w < 0.45f) {
+            ft.bootPitch = lerpf(pushPitch, 0.14f, smoothstepf(0.0f, 0.45f, w));
+        } else {
+            ft.bootPitch = lerpf(0.14f, slopePitch + strikePitch, smoothstepf(0.45f, 1.0f, w));
+        }
     }
-    const int i1 = (i0 + 1) % kN;
-    const float t0 = kT[i0];
-    const float t1 = (i1 == 0) ? 1.0f : kT[i1];
-    const float frac = clampf((u - t0) / std::max(1e-4f, t1 - t0), 0.0f, 1.0f);
-    // C1 cosine interpolation: silky transitions, zero robotic snaps, zero overshoot
-    const float s = 0.5f - 0.5f * std::cos(frac * 3.14159265f);
-
-    const float hip0 = lerpf(kHipWalk[i0], kHipRun[i0], runBlend);
-    const float hip1 = lerpf(kHipWalk[i1], kHipRun[i1], runBlend);
-    const float kn0  = lerpf(kKneeWalk[i0], kKneeRun[i0], runBlend);
-    const float kn1  = lerpf(kKneeWalk[i1], kKneeRun[i1], runBlend);
-
-    FootIKResult r{};
-    r.hipPitch   = lerpf(hip0, hip1, s);
-    r.hipRoll    = 0.0f;
-    r.kneeBend   = clampf(lerpf(kn0, kn1, s), 0.06f, 1.95f);
-    r.anklePitch = lerpf(kAnkle[i0], kAnkle[i1], s);
-    r.planted    = (u < 0.52f);
-    return r;
+    return ft;
 }
 
-// Exact lowest outsole height (in hero-local units before scale) for hero.thigh (0.295) + hero.shin (0.370)
-inline float heroSoleY(float hipPitch, float kneeBend) {
-    const float ankle = hipPitch + kneeBend;
-    return 0.665f - 0.295f * std::cos(hipPitch) - 0.370f * std::cos(ankle)
-           - 0.064f * std::sin(ankle) - 0.149f * std::fabs(std::sin(ankle));
+// Exact stride cycle length (world units) matching evalGroundLockedFoot for ZERO ground slip!
+inline float groundLockedStrideLen(float runBlend, float sc, float slopeFwd) {
+    const float duty   = lerpf(0.54f, 0.32f, runBlend);
+    const float zFront = lerpf(0.225f, 0.295f, runBlend);
+    const float zBack  = lerpf(-0.265f, -0.355f, runBlend);
+    const float sweep  = (zFront - zBack) * sc;
+    return (sweep / std::max(0.15f, duty)) * (1.0f - clampf(slopeFwd * 0.12f, -0.10f, 0.14f));
 }
 
 struct ActorPose {
@@ -282,6 +313,7 @@ struct ActorState {
     float pivotYaw = 0.0f;
     float speed = 0.0f;
     float prevSpeed = 0.0f;
+    float peakRecentSpeed = 0.0f; // rolling peak over ~0.25s for reliable stop-skid detection
     float moveBlend = 0.0f;
     float swingProg = 0.0f;
     float dashProg = 0.0f;
@@ -493,13 +525,17 @@ class MotionWorld {
         const float worldSpd = std::hypot(a->vx, a->vz);
         const float effSpeed = std::max(clampf(speed, 0.0f, 1.5f), clampf(worldSpd / 5.4f, 0.0f, 1.4f));
 
-        // Nintendo Stop-Skid / Braking Settle when halting from a run
-        if (a->prevSpeed > 0.48f && effSpeed < 0.16f && !airborne && dashProg <= 0.01f) {
-            a->brakeTimer = 0.22f;
-            a->pelvisSpring.impulse(-1.25f);
-            a->torsoSpring.impulse(-0.95f, 0.0f, 0.0f);
-            a->clothSpring.impulse(0.0f, 0.9f, 2.8f); // scarf & cape whip forward on sudden stop!
-            a->capeTipSpring.impulse(0.0f, 1.3f, 4.0f);
+        // Rolling recent peak speed (~0.25s window) so stop-skid reliably fires on drag-braked halts!
+        a->peakRecentSpeed = std::max(effSpeed, std::max(0.0f, a->peakRecentSpeed - dt * 2.2f));
+
+        // Nintendo Stop-Skid / Braking Settle when halting from a sprint
+        if (a->peakRecentSpeed > 0.62f && effSpeed < 0.22f && a->brakeTimer <= 0.0f && !airborne && dashProg <= 0.01f) {
+            a->brakeTimer = 0.24f;
+            a->peakRecentSpeed = effSpeed;
+            a->pelvisSpring.impulse(-1.45f);
+            a->torsoSpring.impulse(-1.10f, 0.0f, 0.0f);
+            a->clothSpring.impulse(0.0f, 0.9f, 3.0f); // scarf & cape whip forward on sudden stop!
+            a->capeTipSpring.impulse(0.0f, 1.3f, 4.2f);
         }
         if (a->brakeTimer > 0.0f) {
             a->brakeTimer = std::max(0.0f, a->brakeTimer - dt);
@@ -510,23 +546,26 @@ class MotionWorld {
         a->dashProg  = clampf(dashProg, 0.0f, 1.0f);
 
         // Smooth blend weight between Idle (0) and Moving (1)
-        const float tgtMove = smoothstepf(0.04f, 0.24f, effSpeed);
-        const float blendRate = (tgtMove > a->moveBlend) ? 16.0f : 11.0f;
+        const float tgtMove = smoothstepf(0.04f, 0.22f, effSpeed);
+        const float blendRate = (tgtMove > a->moveBlend) ? 14.0f : 10.0f;
         a->moveBlend += (tgtMove - a->moveBlend) * clampf(dt * blendRate, 0.0f, 1.0f);
-        const float runBlend = smoothstepf(0.28f, 0.88f, effSpeed);
+        const float runBlend = smoothstepf(0.32f, 0.86f, effSpeed);
 
-        // 2. State classification & Inertialization triggers
+        // 2. State classification & Inertialization triggers (ONLY on discrete combat/dash switches,
+        //    never injecting a twitch spike on continuous idle <-> run spring transitions!)
         const int nextState = (a->dashProg > 0.01f) ? 3
                             : (a->swingProg > 0.01f) ? 2
                             : (effSpeed > 0.12f) ? 1 : 0;
         if (nextState != a->stateCode) {
-            a->inertPitch.trigger(a->torsoSpring.x.y * 0.22f, a->torsoSpring.x.yd * 0.14f, 0.15f);
-            a->inertTwist.trigger(a->torsoSpring.y.y * 0.22f, a->torsoSpring.y.yd * 0.14f, 0.14f);
-            a->inertRoll.trigger(a->torsoSpring.z.y * 0.22f, a->torsoSpring.z.yd * 0.14f, 0.15f);
             if (nextState == 3) {
                 a->pelvisSpring.impulse(-2.0f);
                 a->clothSpring.impulse(0.0f, 1.2f, -4.5f);
                 a->capeTipSpring.impulse(0.0f, 2.0f, -6.2f);
+            } else if (a->stateCode == 2 || a->stateCode == 3) {
+                // Smoothly decay residual combat/dash torso offset without spiking idle <-> walk
+                a->inertPitch.trigger(a->torsoSpring.x.y * 0.12f, a->torsoSpring.x.yd * 0.08f, 0.14f);
+                a->inertTwist.trigger(a->torsoSpring.y.y * 0.12f, a->torsoSpring.y.yd * 0.08f, 0.14f);
+                a->inertRoll.trigger(a->torsoSpring.z.y * 0.12f, a->torsoSpring.z.yd * 0.08f, 0.14f);
             }
             a->stateCode = nextState;
         }
@@ -538,24 +577,27 @@ class MotionWorld {
         const float localAz = ax * sy + az * cy;
         const float slopeFwd  = a->groundNx * sy + a->groundNz * cy;
         const float slopeSide = a->groundNx * cy - a->groundNz * sy;
+        const float slopePitch = clampf(-std::atan(slopeFwd), -0.35f, 0.35f);
 
-        // 3. Nintendo Distance-Driven Continuous Gait Cycle (Zero Foot-Sliding!)
+        // 3. Exact Ground-Locked Analytical 2-Bone IK Gait (Zero Foot-Sliding!)
         const float sc = a->scale;
         const float hipHalfW = 0.145f * sc;
-        const float L1 = 0.295f * sc;
-        const float L2 = 0.370f * sc;
+        const float L1u = 0.295f;        // unscaled thigh length
+        const float L2u = 0.265f;        // unscaled shin length (knee -> ankle joint)
+        const float soleOffU = 0.105f;   // unscaled ankle -> outsole height (L1u + L2u + soleOffU = 0.665)
+        const float L1 = L1u * sc;
         const float hipY = 0.665f * sc;
         const bool rolling = (a->dashProg > 0.01f) && ((flags & 1) == 0);
         constexpr float kPi = 3.14159265358979323846f;
         constexpr float kTwoPi = 6.28318530717958647692f;
 
         if (!rolling && !airborne && a->archetype != ARCH_SPIRIT) {
-            // Calibrated to hero leg geometry: full L+R cycle = 1.12*sc (walk) .. 1.72*sc (heroic sprint)
-            const float strideCycleLen = lerpf(1.12f, 1.72f, runBlend) * sc * (1.0f - clampf(slopeFwd * 0.18f, -0.12f, 0.16f));
+            // Exact zero-slip stride cycle length matching evalGroundLockedFoot's linear stance sweep!
+            const float strideCycleLen = groundLockedStrideLen(runBlend, sc, slopeFwd);
             // Drive phase from true world distance traveled; tiny fallback if speed>0 on first step
             const float travel = (horizDist > 1e-4f) ? horizDist : (effSpeed > 0.2f ? effSpeed * 4.0f * dt : 0.0f);
-            if (effSpeed > 0.05f && travel > 0.0f) {
-                a->gaitPhase += (travel / std::max(0.4f, strideCycleLen)) * kTwoPi;
+            if (effSpeed > 0.04f && travel > 0.0f) {
+                a->gaitPhase += (travel / std::max(0.55f, strideCycleLen)) * kTwoPi;
                 a->pivotYaw = yaw;
                 const int halfIdx = (int)std::floor(a->gaitPhase / kPi);
                 if (halfIdx != a->lastHalfCycle) {
@@ -579,86 +621,118 @@ class MotionWorld {
             }
         }
 
-        // Evaluate Nintendo 6-knot asymmetric poses for both legs (180 deg out of phase)
+        // Evaluate exact ground-locked foot targets (180 deg out of phase)
         const float uL = a->gaitPhase / kTwoPi;
         const float uR = uL + 0.5f;
-        FootIKResult gaitL = evalNintendoLeg(uL, runBlend);
-        FootIKResult gaitR = evalNintendoLeg(uR, runBlend);
+        FootTarget gaitL = evalGroundLockedFoot(uL, runBlend, slopePitch);
+        FootTarget gaitR = evalGroundLockedFoot(uR, runBlend, slopePitch);
 
-        // Link's balanced heroic ready stance at idle (slight staggered feet + subtle breathing)
+        // Idle heroic ready stance targets (staggered boots flat on ground + brake brace + turn shuffle)
         const float idleBreath = std::sin(a->timeAcc * 2.4f);
-        float idleLHip = -0.075f, idleLKnee = 0.12f + idleBreath * 0.012f;
-        float idleRHip =  0.085f, idleRKnee = 0.13f + idleBreath * 0.012f;
+        FootTarget idleL{ 0.055f, soleOffU, slopePitch, true };
+        FootTarget idleR{-0.065f, soleOffU, slopePitch, true };
+        float brakeDropU = 0.0f;
         if (a->brakeTimer > 0.0f) {
-            const float bw = std::sin((a->brakeTimer / 0.22f) * kPi);
-            idleLHip  -= 0.22f * bw;
-            idleLKnee += 0.28f * bw;
-            idleRHip  += 0.18f * bw;
-            idleRKnee += 0.24f * bw;
+            const float bw = std::sin((a->brakeTimer / 0.24f) * kPi);
+            idleL.footZ += 0.13f * bw;
+            idleL.bootPitch = clampf(slopePitch - 0.14f * bw, -0.45f, 0.45f);
+            idleR.footZ -= 0.09f * bw;
+            brakeDropU = 0.068f * bw;
         }
         if (a->pivotTimer > 0.0f) {
             const float pw = std::sin((a->pivotTimer / 0.18f) * kPi);
-            if (a->pivotFoot == 0) { idleLHip -= 0.18f * pw; idleLKnee += 0.46f * pw; }
-            else                   { idleRHip -= 0.18f * pw; idleRKnee += 0.46f * pw; }
+            if (a->pivotFoot == 0) { idleL.ankleY += 0.09f * pw; idleL.footZ += 0.05f * pw; idleL.planted = false; }
+            else                   { idleR.ankleY += 0.09f * pw; idleR.footZ += 0.05f * pw; idleR.planted = false; }
         }
 
-        // Smooth blend Idle <-> Nintendo Gait (or tuck during airborne/dash)
+        // Blend foot TARGETS in Cartesian space BEFORE 2-bone IK so start/stop/braking NEVER clips y=0!
+        const float mb = a->moveBlend;
+        FootTarget tgtL{}, tgtR{};
+        tgtL.footZ     = lerpf(idleL.footZ,     gaitL.footZ,     mb);
+        tgtL.ankleY    = lerpf(idleL.ankleY,    gaitL.ankleY,    mb);
+        tgtL.bootPitch = lerpf(idleL.bootPitch, gaitL.bootPitch, mb);
+        tgtL.planted   = (mb < 0.22f) ? idleL.planted : gaitL.planted;
+
+        tgtR.footZ     = lerpf(idleR.footZ,     gaitR.footZ,     mb);
+        tgtR.ankleY    = lerpf(idleR.ankleY,    gaitR.ankleY,    mb);
+        tgtR.bootPitch = lerpf(idleR.bootPitch, gaitR.bootPitch, mb);
+        tgtR.planted   = (mb < 0.22f) ? idleR.planted : gaitR.planted;
+
+        // 4. Biomechanical Pelvis Suspension:
+        //    - Walk: inverted-pendulum vault (highest at mid-stance u=0.25/0.75)
+        //    - Run:  spring-mass pogo (compresses at mid-stance u=0.17/0.67, springs into flight at u=0.42/0.92!)
+        const float baseHipU = lerpf(0.648f, lerpf(0.606f, 0.562f, runBlend), mb);
+        const float walkVaultU = std::cos(2.0f * (a->gaitPhase - 1.5707963f)) * 0.014f * (1.0f - runBlend) * mb;
+        const float runPogoU   = -std::cos(2.0f * (a->gaitPhase - 1.07f)) * 0.032f * runBlend * mb;
+        const float rawHipU    = baseHipU + walkVaultU + runPogoU - brakeDropU;
+
+        // Exact geometric reach ceiling for any planted foot: guarantees ZERO foot-lift & ZERO knee-pop during stance!
+        const float maxLegReachU = (L1u + L2u) - 0.008f; // 0.552
+        float hipCeilingU = 0.654f;
+        auto clampByPlanted = [&](const FootTarget& ft) {
+            if (!ft.planted) return;
+            const float fz2 = ft.footZ * ft.footZ;
+            const float maxDy = std::sqrt(std::max(0.04f, maxLegReachU * maxLegReachU - fz2));
+            hipCeilingU = std::min(hipCeilingU, ft.ankleY + maxDy);
+        };
+        if (!rolling && !airborne) {
+            clampByPlanted(tgtL);
+            clampByPlanted(tgtR);
+        }
+
+        // Smooth vertical pelvis spring (landing/dash/brake dynamics) + crisp airborne run flight lift
+        const float clampedHipU = std::min(rawHipU, hipCeilingU);
+        const float targetDrop  = rolling ? 0.0f : (0.665f - clampedHipU) * sc;
+        const float pelvisDyn   = a->pelvisSpring.step(dt, clampf(targetDrop, -0.02f * sc, 0.18f * sc));
+        const bool  inRunFlight = (!rolling && !airborne && mb > 0.45f && !tgtL.planted && !tgtR.planted);
+        const float flightLiftU = inRunFlight ? std::max(0.0f, rawHipU - hipCeilingU) : 0.0f;
+        const float pelvisBounce = (flightLiftU + idleBreath * 0.005f * (1.0f - mb)) * sc;
+
+        // Exact hip height that char-rig.js / engine.cpp / Metal will render (100% single source of truth!)
+        const float solvedHipU = clampf(0.665f - (pelvisDyn - pelvisBounce) / std::max(0.5f, sc), 0.44f, 0.68f);
+
+        // Subtle lateral stride deflection during carving turns so boots step along actual velocity
+        const float turnLat = clampf(localVx * 0.012f, -0.045f, 0.045f) * mb;
+
         FootIKResult ikL{}, ikR{};
         if (airborne && !rolling) {
-            ikL.hipPitch = -0.34f; ikL.kneeBend = 0.62f; ikL.anklePitch = 0.20f; ikL.planted = false;
+            ikL.hipPitch = -0.34f; ikL.kneeBend = 0.62f; ikL.anklePitch = 0.18f; ikL.planted = false;
             ikR.hipPitch =  0.22f; ikR.kneeBend = 0.48f; ikR.anklePitch = 0.22f; ikR.planted = false;
+            ikL.hipRoll = -0.022f; ikR.hipRoll = 0.022f;
         } else {
-            const float mb = a->moveBlend;
-            ikL.hipPitch   = lerpf(idleLHip,  gaitL.hipPitch, mb);
-            ikL.kneeBend   = clampf(lerpf(idleLKnee, gaitL.kneeBend, mb), 0.06f, 1.95f);
-            ikL.anklePitch = lerpf(0.0f, gaitL.anklePitch, mb);
-            ikL.planted    = (mb < 0.2f) ? true : gaitL.planted;
-
-            ikR.hipPitch   = lerpf(idleRHip,  gaitR.hipPitch, mb);
-            ikR.kneeBend   = clampf(lerpf(idleRKnee, gaitR.kneeBend, mb), 0.06f, 1.95f);
-            ikR.anklePitch = lerpf(0.0f, gaitR.anklePitch, mb);
-            ikR.planted    = (mb < 0.2f) ? true : gaitR.planted;
+            const float fLx = -0.145f + turnLat * clampf(tgtL.footZ / 0.28f, -1.0f, 1.0f);
+            const float fRx =  0.145f + turnLat * clampf(tgtR.footZ / 0.28f, -1.0f, 1.0f);
+            ikL = solve2BoneLegIK(fLx, tgtL.ankleY, tgtL.footZ, -0.145f, solvedHipU, L1u, L2u, tgtL.bootPitch);
+            ikR = solve2BoneLegIK(fRx, tgtR.ankleY, tgtR.footZ,  0.145f, solvedHipU, L1u, L2u, tgtR.bootPitch);
+            ikL.planted = tgtL.planted;
+            ikR.planted = tgtR.planted;
+            ikL.hipRoll = clampf(ikL.hipRoll - 0.018f, -0.18f, 0.14f);
+            ikR.hipRoll = clampf(ikR.hipRoll + 0.018f, -0.14f, 0.18f);
         }
-        // Subtle natural hip alignment — ZERO penguin waddle!
-        ikL.hipRoll = -0.022f;
-        ikR.hipRoll =  0.022f;
 
-        // 4. Exact Grounded Sole Compensation + Nintendo Double-Frequency Vertical Bounce
-        // Compute lowest boot outsole in hero space so planted foot kisses ground with 0 floating/sinking
-        const float minSole = std::min(heroSoleY(ikL.hipPitch, ikL.kneeBend),
-                                       heroSoleY(ikR.hipPitch, ikR.kneeBend));
-        const float restSole = heroSoleY(idleLHip, idleLKnee);
-        const float stanceDrop = rolling ? 0.0f : std::max(0.0f, (minSole - restSole)) * sc;
-        const float brakeDrop = (a->brakeTimer > 0.0f) ? std::sin((a->brakeTimer / 0.22f) * kPi) * 0.055f * sc : 0.0f;
-        const float pelvisDyn = a->pelvisSpring.step(dt, clampf(stanceDrop + brakeDrop, -0.04f * sc, 0.16f * sc));
-
-        // Crisp Nintendo double-frequency spring bounce:
-        //   Lowest at Down (u=0.14 / 0.64, phase=0.88 / 4.02), highest at Push-off/Passing!
-        const float runBounce = (0.5f - 0.5f * std::cos(2.0f * (a->gaitPhase - 0.88f)))
-                              * lerpf(0.018f, 0.052f, runBlend) * a->moveBlend * sc;
-        const float pelvisBounce = runBounce + idleBreath * 0.008f * (1.0f - a->moveBlend) * sc;
-
-        // Subtle pelvis lateral weight shift + athletic hip yaw twist (NO sideways leg-tilt roll!)
+        // Subtle pelvis lateral weight shift over the supporting leg + athletic hip yaw twist
         const float strideFwdDiff = (-ikL.hipPitch) - (-ikR.hipPitch); // >0 when Left leg leads forward
-        const float tgtShiftX = clampf(-strideFwdDiff * 0.020f * a->moveBlend * sc
-                                       + std::sin(a->timeAcc * 0.9f) * 0.008f * (1.0f - a->moveBlend) * sc,
-                                       -0.04f * sc, 0.04f * sc);
-        const float tgtPelvisYaw = clampf(strideFwdDiff * 0.11f * a->moveBlend, -0.18f, 0.18f);
+        const float supportBias = (tgtL.planted ? -1.0f : 0.0f) + (tgtR.planted ? 1.0f : 0.0f);
+        const float tgtShiftX = clampf(
+            (supportBias * 0.016f - strideFwdDiff * 0.012f) * mb * sc
+            + std::sin(a->timeAcc * 0.9f) * 0.006f * (1.0f - mb) * sc,
+            -0.036f * sc, 0.036f * sc);
+        const float tgtPelvisYaw = clampf(strideFwdDiff * 0.12f * mb, -0.19f, 0.19f);
         const float pelvisShiftX = a->pelvisLatSpring.step(dt, tgtShiftX);
         const float pelvisYaw    = a->pelvisYawSpring.step(dt, tgtPelvisYaw);
 
         // 5. Nintendo Torso Lean, S-Curve Counter-Rotation & Smooth Turn Banking
-        // Heroic Link forward sprint lean (0.06 at idle/walk -> 0.24 at full sprint + accel + uphill slope)
-        const float sprintLean = lerpf(0.07f, 0.23f, runBlend) * a->moveBlend;
+        // Heroic Link forward sprint lean (0.05 at walk -> 0.21 at full sprint + accel + uphill slope)
+        const float sprintLean = lerpf(0.05f, 0.21f, runBlend) * mb;
         const float targetPitch = clampf(
-            sprintLean + localAz * 0.014f + clampf(slopeFwd * 0.24f, -0.14f, 0.18f),
-            -0.22f, 0.36f);
+            sprintLean + localAz * 0.012f + clampf(slopeFwd * 0.22f, -0.14f, 0.18f),
+            -0.20f, 0.34f);
         // Upper torso counter-rotates OPPOSITE the pelvis so opposite shoulder drives forward!
-        const float targetTwist = clampf(-strideFwdDiff * 0.18f * a->moveBlend, -0.28f, 0.28f);
+        const float targetTwist = clampf(-strideFwdDiff * 0.19f * mb, -0.28f, 0.28f);
         // Smooth Nintendo turn banking INTO turns (Wind Waker / Mario Odyssey carving arc!)
         const float targetRoll = clampf(
-            -a->angVel * std::min(1.2f, effSpeed) * 0.078f - localAx * 0.010f - slopeSide * 0.08f,
-            -0.30f, 0.30f);
+            -a->angVel * std::min(1.2f, effSpeed) * 0.072f - localAx * 0.009f - slopeSide * 0.07f,
+            -0.28f, 0.28f);
         a->torsoSpring.step(dt, targetPitch, targetTwist, targetRoll);
 
         const float torsoPitch = a->torsoSpring.x.y + a->inertPitch.step(dt);
@@ -712,7 +786,7 @@ class MotionWorld {
         pf[5]  = sc;
         pf[6]  = pelvisDyn;
         pf[7]  = pelvisBounce;
-        pf[8]  = clampf(1.0f - (pelvisDyn - stanceDrop) * 0.30f, 0.90f, 1.08f);
+        pf[8]  = clampf(1.0f - (pelvisDyn - targetDrop) * 0.28f, 0.91f, 1.07f);
         pf[9]  = torsoPitch;
         pf[10] = torsoYaw;
         pf[11] = torsoRoll;
@@ -743,11 +817,14 @@ class MotionWorld {
         pf[38] = a->capeTipSpring.x.y;
         pf[39] = a->capeTipSpring.y.y;
 
-        // Forward kinematics for accurate world-space boot coordinates (for dust puffs & queries)
-        auto footWorld = [&](float side, float hp, float kb) -> std::array<float, 3> {
+        // Forward kinematics for accurate world-space boot coordinates (matching articulated ankle joint!)
+        auto footWorld = [&](float side, float hp, float kb, float ap) -> std::array<float, 3> {
             const float shinAng = hp + kb;
-            const float localZ = -L1 * std::sin(hp) - L2 * std::sin(shinAng);
-            const float localY = hipY - pelvisDyn + pelvisBounce - L1 * std::cos(hp) - L2 * std::cos(shinAng);
+            const float bootAng = shinAng + ap;
+            const float L2a = L2u * sc;
+            const float soleS = soleOffU * sc;
+            const float localZ = -L1 * std::sin(hp) - L2a * std::sin(shinAng) - soleS * std::sin(bootAng);
+            const float localY = hipY - pelvisDyn + pelvisBounce - L1 * std::cos(hp) - L2a * std::cos(shinAng) - soleS * std::cos(bootAng);
             const float localX = pelvisShiftX + side * hipHalfW;
             return {
                 x + cy * localX + sy * localZ,
@@ -761,8 +838,8 @@ class MotionWorld {
         a->bones[BONE_PELVIS] = {x + cy * pelvisShiftX, y + solvedHipY, z - sy * pelvisShiftX};
         a->bones[BONE_TORSO]  = {x + cy * pelvisShiftX + sy * torsoPitch * 0.25f, y + (0.95f * sc) - pelvisDyn + pelvisBounce, z - sy * pelvisShiftX + cy * torsoPitch * 0.25f};
         a->bones[BONE_HEAD]   = {x + cy * pelvisShiftX + sy * torsoPitch * 0.38f, y + (1.42f * sc) - pelvisDyn + pelvisBounce, z - sy * pelvisShiftX + cy * torsoPitch * 0.38f};
-        a->bones[BONE_FOOT_L] = footWorld(-1.0f, ikL.hipPitch, ikL.kneeBend);
-        a->bones[BONE_FOOT_R] = footWorld( 1.0f, ikR.hipPitch, ikR.kneeBend);
+        a->bones[BONE_FOOT_L] = footWorld(-1.0f, ikL.hipPitch, ikL.kneeBend, ikL.anklePitch);
+        a->bones[BONE_FOOT_R] = footWorld( 1.0f, ikR.hipPitch, ikR.kneeBend, ikR.anklePitch);
         a->bones[BONE_HAND_L] = {x - cy * 0.34f * sc, y + (0.86f * sc) - pelvisDyn + pelvisBounce, z + sy * 0.34f * sc};
         const float swAng = yaw + (a->swingProg > 0.01f ? (-1.1f + a->swingProg * 2.2f) : 0.15f);
         a->bones[BONE_HAND_R] = {x + cy * 0.34f * sc + std::sin(swAng) * 0.28f * sc,

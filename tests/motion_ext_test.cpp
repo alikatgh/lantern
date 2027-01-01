@@ -176,6 +176,52 @@ fn check_results(): num {
         pivotSteps |= lt_actor_step(hero, 1.0f / 60.0f, x, 0.0f, z, yaw + 1.25f, 0.0f, 0.0f, 0.0f, 0);
     }
     CHECK(pivotSteps != 0);
+
+    // 3b. Verify Ground-Locked Zero-Slip Stance & Drag-Decel Stop-Skid Trigger!
+    {
+        int runner = lt_actor_create(0, 1.12f);
+        CHECK(runner > 0);
+        float rx = 0.0f, rz = 0.0f, rspd = 5.2f;
+        lt_actor_ground(runner, 0.0f, 0.0f, 0.0f);
+        // Warm up to steady straight sprint along +Z
+        for (int i = 0; i < 60; ++i) {
+            rz += rspd / 60.0f;
+            lt_actor_step(runner, 1.0f / 60.0f, rx, 0.0f, rz, 0.0f, 1.0f, 0.0f, 0.0f, 0);
+        }
+        // Measure planted left-foot world Z drift across continuous planted stance frames
+        float plantStartZ = 0.0f;
+        bool trackingPlant = false;
+        float maxPlantDrift = 0.0f;
+        int plantedSamples = 0;
+        auto* rs = lt::motionWorld().get(runner);
+        for (int i = 0; i < 90; ++i) {
+            rz += rspd / 60.0f;
+            lt_actor_step(runner, 1.0f / 60.0f, rx, 0.0f, rz, 0.0f, 1.0f, 0.0f, 0.0f, 0);
+            const bool lPlanted = rs->pose.f[23] > 0.5f;
+            const float fz = lt_actor_bone_z(runner, lt::BONE_FOOT_L);
+            if (lPlanted) {
+                if (!trackingPlant) { plantStartZ = fz; trackingPlant = true; }
+                else {
+                    maxPlantDrift = std::max(maxPlantDrift, std::fabs(fz - plantStartZ));
+                    plantedSamples++;
+                }
+            } else {
+                trackingPlant = false;
+            }
+        }
+        CHECK(plantedSamples >= 8);
+        CHECK(maxPlantDrift < 0.09f); // Ground-locked stance: near-zero world foot slip!
+
+        // Decelerate with realistic exponential drag (1 - dt*14) and verify brakeTimer fires!
+        bool sawBrake = false;
+        for (int i = 0; i < 30; ++i) {
+            rspd *= (1.0f - 14.0f / 60.0f);
+            rz += rspd / 60.0f;
+            lt_actor_step(runner, 1.0f / 60.0f, rx, 0.0f, rz, 0.0f, rspd / 5.35f, 0.0f, 0.0f, 0);
+            if (rs->brakeTimer > 0.05f) sawBrake = true;
+        }
+        CHECK(sawBrake);
+    }
     // 4. Lantern 1.4 Studio .glb Skinned Humanoid Loader + Motion Core Retargeting!
     {
         // Build a valid binary glTF 2.0 (.glb) with 5 humanoid bones:

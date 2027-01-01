@@ -245,11 +245,13 @@ class SkeletonWorld {
             b.rx = b.brx + rx; b.ry = b.bry + ry; b.rz = b.brz + rz;
         };
 
+        const float invSc = 1.0f / std::max(0.5f, a->scale);
         const float contra = (lHipPitch - rHipPitch) * 0.50f;
         const float runMix = clampf(speed, 0.0f, 1.0f);
         const float sw = std::sin(clampf(swing, 0.0f, 1.0f) * 3.14159265f);
 
-        applyAdd(hm.pelvis, pelvisShiftX, -pelvisDrop + pelvisBounce, 0.0f, 0.0f, pelvisYaw, 0.0f);
+        // Divide pelvis offsets by actor.scale since lt_skel_draw applies the skeleton's own scale!
+        applyAdd(hm.pelvis, pelvisShiftX * invSc, (-pelvisDrop + pelvisBounce) * invSc, 0.0f, 0.0f, pelvisYaw, 0.0f);
         const float spineShare = (hm.chest >= 0) ? 0.55f : 1.0f;
         applyAdd(hm.spine, 0, 0, 0, (torsoPitch - recoil * 0.16f) * spineShare, (torsoYaw - pelvisYaw * 0.45f) * spineShare, torsoRoll * spineShare);
         applyAdd(hm.chest, 0, 0, 0, (torsoPitch - recoil * 0.16f) * 0.45f, (torsoYaw - pelvisYaw * 0.45f) * 0.45f, torsoRoll * 0.45f);

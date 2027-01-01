@@ -203,6 +203,8 @@ let yaw = pi
 let walk_phase = 0.0
 let move_spd = 0.0
 let prev_move_spd = 0.0
+let peak_move_spd = 0.0
+let pivot_skid_t = 0.0
 let last_step_n = 0
 let hitstop_t = 0.0
 let slash_buf = 0.0
@@ -1439,8 +1441,19 @@ fn update(dt: num) {
   if ilen > 0.01 {
     ix /= ilen
     iz /= ilen
-    yaw = damp_angle(yaw, atan2(ix, iz), 0.037, dt)
+    let tgt_yaw = atan2(ix, iz)
+    let cur_spd_pre = sqrt(pvx * pvx + pvz * pvz)
+    let turn_dot = ix * sin(yaw) + iz * cos(yaw)
+    // Sharp >120 deg reversal while sprinting triggers a crisp Nintendo pivot-skid (no backward slide!)
+    if cur_spd_pre > 3.2 and turn_dot < -0.45 and pivot_skid_t <= 0 and dash_t <= 0 {
+      pivot_skid_t = 0.11
+      push(sparks, Spark { x: px, y: py + 0.06, z: pz, vx: pvx * 0.22, vy: 0.95, vz: pvz * 0.22, life: 0.28, r: 0.86, g: 0.82, b: 0.68 })
+    }
+    let turn_tau = 0.020
+    if pivot_skid_t > 0 { turn_tau = 0.011 }
+    yaw = damp_angle(yaw, tgt_yaw, turn_tau, dt)
   }
+  pivot_skid_t = max(0, pivot_skid_t - dt)
 
   // Queue a sword press through its remaining recovery; dash edges stay crisp.
   if lt.pressed("x") { dash_buf = 0.12 }
@@ -1509,7 +1522,7 @@ fn update(dt: num) {
     pvx *= max(0, 1 - dt * 5)
     pvz *= max(0, 1 - dt * 5)
   } elif ilen > 0.01 {
-    let target_spd = 5.6
+    let target_spd = 5.35
     if slash_t > 0.06 { target_spd = 2.6 }
     // Real-world physics: steep uphill gravity resistance, brisk downhill momentum, and shallow-water wade drag!
     let sgx = (ground_y(px + 0.30, pz) - ground_y(px - 0.30, pz)) / 0.60
@@ -1521,10 +1534,20 @@ fn update(dt: num) {
     if zone == 6 and py < 0.06 {
       target_spd *= 0.84
     }
-    pvx = lerp(pvx, ix * target_spd, min(1, dt * 14))
-    pvz = lerp(pvz, iz * target_spd, min(1, dt * 14))
+    // Coupled Nintendo steering: brief brake during 180-deg pivot skid + smooth walk-to-sprint ramp!
+    let align = clamp(ix * sin(yaw) + iz * cos(yaw), 0.0, 1.0)
+    if pivot_skid_t > 0 {
+      let skid_drag = max(0, 1.0 - dt * 18.0)
+      pvx *= skid_drag
+      pvz *= skid_drag
+    } else {
+      let steer_spd = target_spd * (0.45 + 0.55 * align)
+      let accel_rate = lerp(9.5, 13.5, clamp(move_spd, 0.0, 1.0))
+      pvx = lerp(pvx, ix * steer_spd, min(1, dt * accel_rate))
+      pvz = lerp(pvz, iz * steer_spd, min(1, dt * accel_rate))
+    }
   } else {
-    let drag = max(0, 1.0 - dt * 15.0)
+    let drag = max(0, 1.0 - dt * 14.0)
     pvx *= drag
     pvz *= drag
   }
@@ -1545,7 +1568,8 @@ fn update(dt: num) {
   // Advance articulated stride phase with slope-adaptive C++ WASM cadence!
   let cur_spd = sqrt(pvx * pvx + pvz * pvz)
   prev_move_spd = move_spd
-  move_spd = clamp(cur_spd / 5.6, 0.0, 1.25)
+  move_spd = clamp(cur_spd / 5.35, 0.0, 1.25)
+  peak_move_spd = max(move_spd, max(0.0, peak_move_spd - dt * 2.4))
   if cur_spd > 0.45 and dash_t <= 0 {
     let cad = stride_cadence(move_spd, 0.0)
     walk_phase += cur_spd * dt * (1.85 + cad * 0.22)
@@ -1787,8 +1811,9 @@ fn update(dt: num) {
       life: 0.26, r: 0.80, g: 0.78, b: 0.64
     })
   }
-  // Nintendo stop-skid dust puff on abrupt halt from sprint (deterministic, zero RNG drift)
-  if prev_move_spd > 0.62 and move_spd < 0.24 and dash_t <= 0 and not wall_weave {
+  // Nintendo stop-skid dust puff on abrupt halt from sprint (rolling peak window so it actually fires!)
+  if peak_move_spd > 0.64 and move_spd < 0.22 and dash_t <= 0 and not wall_weave {
+    peak_move_spd = move_spd
     push(sparks, Spark { x: px + cos(yaw) * 0.16, y: py + 0.06, z: pz - sin(yaw) * 0.16, vx: sin(yaw) * 0.55, vy: 0.9, vz: cos(yaw) * 0.55, life: 0.30, r: 0.84, g: 0.80, b: 0.66 })
     push(sparks, Spark { x: px - cos(yaw) * 0.16, y: py + 0.06, z: pz + sin(yaw) * 0.16, vx: sin(yaw) * 0.45, vy: 0.85, vz: cos(yaw) * 0.45, life: 0.30, r: 0.84, g: 0.80, b: 0.66 })
   }

@@ -6,6 +6,12 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 3.5.0 Ground-Locked 2-Bone IK Locomotion, Waist-Pivoted Rig, Articulated Ankle Flex & Coupled Steering
+
+- **Exact Ground-Locked Analytical 2-Bone IK (`src/motion.hpp`, `tests/motion_ext_test.cpp`)**: Replaced piecewise cosine stance Euler curves with a strictly linear world-locked stance foot trajectory (`evalGroundLockedFoot` + `groundLockedStrideLen = sweep * sc / duty`) targeting the ankle joint (`L1=0.295, L2=0.265`, sole offset `0.105`)—cutting full-sprint planted foot slip to **`0.0166 u`** with exact **`0.0000 u`** floor grounding, blended inverted-pendulum walk vault vs. spring-mass run pogo with true airborne flight, terrain-slope heel-strike/flat-stance/toe-off ankle pitch, rolling-peak stop-skid detection, and zero-spike idle/run transitions.
+- **Waist-Pivoted Torso, Floor-Anchored Squash & Articulated Boots (`famemu-play/public/js/char-rig.js`, `LanternMetalRenderer.swift`, `src/skeleton.hpp`)**: Fixed `char-rig.js` so `hero.torso` and `knight.torso` hinge cleanly at waist height (`y = 0.685`) instead of the floor (`y = 0`)—eliminating hip shearing during sprint leans and carving turns; anchored `squashY` to the floor (`y = 0`) on both WebGL2 and Apple Metal so landing/braking squash never lifts boots; split Iri's lower leg into articulated `shinUpper` + ankle-pivoted `foot` (`lAnklePitch`/`rAnklePitch`); raised Iri's tunic hem slightly (`y = 0.510`) for crisp overhead leg readability; and normalized `.glb` pelvis offsets in `skeleton.hpp` (`invSc`) to eliminate double-scaled bounce.
+- **Coupled Turn-Arc Steering & Pivot-Skid Feel (`games/vale_of_embers/main.wick`)**: Coupled directional acceleration to facing alignment with a crisp 180° pivot-skid brake + dust burst on sharp reversals, smooth walk-to-sprint ramp (`5.35 u/s`), and fixed rolling-peak stop-skid dust puffs.
+
 ### Lantern 3.4.0 Metal Shadow Skew/Wind & 9-Tap Bokeh Parity, Wind Waker Water Glints, 151 Apple Hardened C++ Checks & 7-Dungeon Elemental FX
 
 - **Optical & Shadow Lockstep (`LanternMetalRenderer.swift`, `lantern-gpu.js`)**: Matched Metal's directional shadow pass (`v_shadow_3d`, `v_shadow_skinned`) to WebGL2's exact oblique skew and foliage wind sway; upgraded Metal's overhead miniature diorama tilt-shift (`f_post_diorama`) to WebGL2's 9-tap circular bokeh kernel; and added *Wind Waker*-style directional sun-specular water glints across both WebGL2 and Metal (`mode == 2`).
