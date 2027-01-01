@@ -2590,7 +2590,7 @@ fn draw_hud() {
     if (run_time < 3.25 and zone <= 2) or (trial_started and not trial_complete) {
       lt.caption(name, 200, 10, 145, 12, 1, 0.93, 0.67, 1)
     }
-    lt.caption(str(gems) + " GEMS", 360, 11, 54, 9, 0.74, 1, 0.85, 1)
+    lt.caption(str(gems) + " COPPERS", 356, 11, 64, 9, 0.96, 0.84, 0.56, 1)
   }
   if ember_t > 0 {
     lt.caption("Carry the flame   " + str(ceil(ember_t)) + "s", 200, 8, 140, 10, 1, 0.84, 0.32, 1)
@@ -2658,7 +2658,7 @@ fn draw() {
     lt.rect(38, 176, 144, 0.65, 1, 0.74, 0.34, pulse)
     lt.caption("Tap or press Space to begin", 110, 183, 170, 9.5, 1, 0.98, 0.86, 1)
     lt.rect(38, 200, 144, 0.65, 1, 0.74, 0.34, pulse)
-    if best_gems > 0 { lt.caption("Best haul   " + str(best_gems) + " gems", 110, 212, 155, 8, 0.72, 0.97, 0.92, 1) }
+    if best_gems > 0 { lt.caption("Best haul   " + str(best_gems) + " coppers", 110, 212, 165, 8, 0.96, 0.86, 0.62, 1) }
     return
   }
 
@@ -2706,14 +2706,14 @@ fn draw() {
     lt.panel9(48, 50, 304, 138, 2)
     draw_iri(177, 13, 46)
     lt.caption("The stove burns warm again", 200, 63, 266, 22, 1, 0.88, 0.54, 1)
-    lt.caption(str(floor(run_time)) + "s    /    " + str(gems) + " gems    /    " + str(3 - trial_hp) + " Cinder marks", 200, 103, 255, 10, 1, 0.96, 0.85, 1)
-    lt.caption("Personal best    " + str(best_time) + "s    /    " + str(best_gems) + " gems", 200, 124, 252, 9, 0.68, 0.94, 0.76, 1)
+    lt.caption(str(floor(run_time)) + "s    /    " + str(gems) + " coppers    /    " + str(3 - trial_hp) + " Ford marks", 200, 103, 265, 10, 1, 0.96, 0.85, 1)
+    lt.caption("Personal best    " + str(best_time) + "s    /    " + str(best_gems) + " coppers", 200, 124, 256, 9, 0.68, 0.94, 0.76, 1)
     lt.caption("Tap or press Space to play again", 200, 158, 240, 9, 1, 1, 1, 1)
   } elif mode == "gameover" {
     lt.panel9(72, 66, 256, 106, 2)
     draw_iri(177, 29, 46)
-    lt.print("FALLEN IN THE VALE", 126, 86, 1.0, 0.42, 0.32, 1)
-    lt.print("GEMS COLLECTED: " + str(gems), 120, 112, 0.95, 0.88, 0.72, 1)
+    lt.print("STOVE WENT COLD", 136, 86, 1.0, 0.42, 0.32, 1)
+    lt.print("COPPERS CARRIED: " + str(gems), 120, 112, 0.95, 0.88, 0.72, 1)
     lt.print("A / START : RETRY CHECKPOINT", 102, 144, 1, 1, 1, 1)
   }
 }
