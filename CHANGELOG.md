@@ -6,6 +6,11 @@ while the stack is pre-1.0 (`engine=0.7` in `.lant` manifests).
 
 ## [Unreleased]
 
+### Lantern 3.6.1 Iri's Route-Bark True-Compass Birch Cartography & Grounded Northern Hearth Folklore Rewrite
+
+- **Compass-Truthful Hand-Inked Birch-Bark Map (`games/vale_of_embers/atlas.wick`, `world_ext.wick`, `lantern-gpu.js`)**: Replaced the inaccurate dark-navy flowchart with **Iri's Route-Bark**—a hand-cut birch-bark scroll derived 1:1 from real N/S/E/W exits (straight south from Twin-Lamp Alaas to Red-Ochre Sand-Bluffs, fixed north/south polarity between Kettle-Well Village → Rime-Scour Snow-Ridge → Permafrost Ice-Cellar, aligned south dungeon archways in Zones 5 & 7, dedicated **SMOKE-SIDE** charred soot-bark inset for the mirror realm, eastern river bank, `N` compass needle, gold seal pips, zero orphan floating dots, and luma-aware letterpress ink in `lantern-gpu.js`).
+- **Grounded Sakha / Northern Hearth Folklore Voice (`mode_data.wick`, `world_ext.wick`, `dungeons_full.wick`, `lens.wick`, `main.wick`, `online_modes.wick`)**: Stripped generic fantasy names and tutorial-bot exposition across all 16 regions, 7 bosses (`Khoro`, `Chugun`, `Nalim`, `Kolkun`, `Slyuda`, `Oymya`, `Kul-Toyon`), Zone 2 boss (`Kharai, Soot-Kettle`), 4 distinct village voices (`Bridge Warden`, `Bram`, `Orin`, `Granny Maren`), timber road posts, and Iri's Courier Pack journal.
+
 ### Lantern 3.6.0 WASM SIMD 128, WebGL2 & Apple Metal GPU Instancing, Opt-In WebGPU WGSL Backend, Zero-Build TypeScript Checking & Famemu Play UI Polish
 
 - **WebAssembly SIMD 128 + Bulk Memory (`famemu-play/scripts/build-wasm.py`, `lantern-media.wasm`, `ember-all.wasm`)**: Recompiled both browser WASM runtimes with WASI SDK 35 (`-O3 -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext`), verified live `0xFD` SIMD instructions inside both binaries, and synced `RUNTIME_SHA` across `famemu-play/public/sdk/famemu.mjs` and `lantern/tools/famemu-cli/famemu.mjs`.

@@ -18,13 +18,13 @@ let d_wave_on = false
 let d_boss_phase = 1   // 1..3 for Hollow Sovereign finale!
 
 fn dungeon_boss_name(idx: num): str {
-  if idx == 0 { return "Bramble Wyrm" }
-  if idx == 1 { return "Cinder Colossus" }
-  if idx == 2 { return "Sunken Leviathan" }
-  if idx == 3 { return "Tempest Automaton" }
-  if idx == 4 { return "Mirror Warden" }
-  if idx == 5 { return "Glacier Matriarch" }
-  return "The Hollow Sovereign"
+  if idx == 0 { return "Khoro, Briar-Antlered Stag" }
+  if idx == 1 { return "Chugun, Half-Poured Kiln" }
+  if idx == 2 { return "Nalim, Mud-Whiskered Serpent" }
+  if idx == 3 { return "Kolkun, Stuck Curfew-Bell" }
+  if idx == 4 { return "Slyuda, Rime-Tally Keeper" }
+  if idx == 5 { return "Oymya, Hoarfrost Mother-Owl" }
+  return "Kul-Toyon, Unlit Smoke-Twin"
 }
 
 fn dungeon_boss_rig(idx: num): num {
@@ -57,23 +57,23 @@ fn init_dungeons_state() {
 }
 
 fn dungeon_intro_line(idx: num): str {
-  if idx == 0 { return "Bramble Wyrm coils beneath Hollow Root: kindle both switches to break its thorn ward." }
-  if idx == 1 { return "Cinder Colossus wakes inside Brimstone Kiln — dash into its ember shockwave to expose it!" }
-  if idx == 2 { return "Sunken Leviathan guards Tideglass Cistern: awaken the twin beacons to part the tide." }
-  if idx == 3 { return "Tempest Automaton chimes atop Glasswind Spire; match its rhythm with a timed dash!" }
-  if idx == 4 { return "Mirror Warden watches the Cinder Archive — twin embers unveil the hidden chamber." }
-  if idx == 5 { return "Glacier Matriarch freezes Frostvault Depths; carry hearth-fire to melt her seal." }
-  return "The Hollow Sovereign awaits atop Obsidian Citadel — unite the Two Hearths!"
+  if idx == 0 { return "No horsehair on my larch, courier? Then pay the toll in boot-leather." }
+  if idx == 1 { return "Forty winters holding one red pig of ore, and nobody brings the tongs!" }
+  if idx == 2 { return "Three brass pails I swallowed this spring. Did you bring me a fourth?" }
+  if idx == 3 { return "SLEDS IN THE DRIFT! STAND STILL AND BE STRUCK ON THE HOUR, POST-GIRL!" }
+  if idx == 4 { return "Every late parcel and borrowed pinch of salt freezes neat on my panes." }
+  if idx == 5 { return "Warm things spoil, little bird. Tuck under my wing and freeze clean." }
+  return "Why haul live coals up icy steps, courier? A cold stove asks nothing."
 }
 
 fn dungeon_victory_line(idx: num): str {
-  if idx == 0 { return "Hollow Root breathes green again! One Hearth Seal returns to Highvale." }
-  if idx == 1 { return "Brimstone Kiln cools to golden forge-light; the second Hearth answers." }
-  if idx == 2 { return "Tideglass Cistern clears to crystal azure; another Seal illuminates." }
-  if idx == 3 { return "Glasswind Spire hums in bright harmony — Highvale's skies clear." }
-  if idx == 4 { return "The Cinder Archive opens its ancient courier records to the light." }
-  if idx == 5 { return "Frostvault's aurora blooms warm; only the Obsidian Citadel remains." }
-  return "The Two Hearths burn as one across Highvale and Undervale — dawn endures!"
+  if idx == 0 { return "Stag-pitch on your coat and burrs in your braid. Sit. Tea is still hot." }
+  if idx == 1 { return "Orin's granddad left that kiln burning. Men never shut an oven door." }
+  if idx == 2 { return "Wring your socks by the door. You smell like fen-mud and river pike." }
+  if idx == 3 { return "Thank mercy that clatter stopped. My teeth ached clear down the flue." }
+  if idx == 4 { return "Folks who tally every borrowed spoon freeze alone. Eat your fish soup." }
+  if idx == 5 { return "Cellars are for whitefish and berries, not post-girls. Get by the stove." }
+  return "A stove eats wood and makes soot, yes. Still beats freezing in the dark."
 }
 
 fn enter_dungeon_zone(z: num) {
@@ -162,14 +162,14 @@ fn damage_dungeon_boss(dmg: num) {
   lt.play(s_hit_plate, 0.68, 0)
   lt.actor_impulse(a_dboss, sin(yaw) * 3.0, -0.45, cos(yaw) * 3.0, 0.045)
   spawn_sparks(d_boss_x, 1.3, d_boss_z, 1.0, 0.65, 0.22, 12)
-  // Hollow Sovereign 3-phase transition!
+  // Kul-Toyon 3-phase transition
   if idx == 6 {
     if d_boss_hp <= d_boss_max * 0.66 and d_boss_phase == 1 {
       d_boss_phase = 2
-      show_notice("PHASE 2: The Hollow Sovereign tears open an Ember Rift!", 3.0)
+      show_notice("Kul-Toyon cracks the flue! Watch the soot-rift!", 3.0)
     } elif d_boss_hp <= d_boss_max * 0.33 and d_boss_phase == 2 {
       d_boss_phase = 3
-      show_notice("FINAL PHASE: Return the Sovereign's shockwaves to shatter its crown!", 3.0)
+      show_notice("FINAL DRAFT! Dash back Kul-Toyon's rings to shatter the cold stove!", 3.0)
     }
   }
   if d_boss_hp <= 0 {
@@ -186,13 +186,13 @@ fn damage_dungeon_boss(dmg: num) {
     react(iri_win, 0.52, 1.2)
     spawn_sparks(d_boss_x, 1.4, d_boss_z, 1.0, 0.88, 0.32, 26)
     save_campaign_progress()
-    npc_say("Elder Maren", dungeon_victory_line(idx))
+    npc_say("Granny Maren", dungeon_victory_line(idx))
     if idx == 6 {
       campaign_complete = true
       mode = "victory"
-      show_notice("THE TWO HEARTHS ARE RESTORED! (" + str(completion_percent()) + "% Complete)", 5.0)
+      show_notice("BOTH STOVES LIT! (" + str(completion_percent()) + "% Complete)", 5.0)
     } else {
-      show_notice("HEARTH SEAL CLAIMED (" + str(seals_count) + "/7)! +1 Heart & +25 Gems", 3.8)
+      show_notice("HEARTH SEAL BACK (" + str(seals_count) + "/7)! +1 Heart & +25 Coppers", 3.8)
     }
   }
 }

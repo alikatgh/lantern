@@ -1,18 +1,55 @@
-// Discovered places, independent of campaign resets and other save formats.
+// Iri's Route-Bark: hand-inked birch-bark map derived 1:1 from true compass exits.
+// Living world (zones 0..7, 9..11, 14) on upper bark; Smoke-Side mirror realm (8, 12, 13, 15) in lower inset.
 let atlas_mask = num(lt.load_save("vale_atlas_v1") ?? "") ?? 0
 if not (atlas_mask >= 0 and atlas_mask <= 65535 and floor(atlas_mask) == atlas_mask) {
   atlas_mask = 0
 }
 let atlas_current = -1
 let atlas_bits = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768]
-let atlas_x = [73, 73, 73, 48, 48, 85, 20, 48, 65, 48, 85, 20, 20, 89, 24, 65]
-let atlas_y = [98, 83, 70, 98, 83, 116, 98, 116, 141, 70, 130, 83, 141, 141, 116, 127]
-let atlas_code = ["EV", "SS", "OS", "HV", "WW", "SC", "SM", "FR", "AU", "HR", "BK", "TC", "GS", "CA", "FD", "OC"]
-let atlas_name = ["Emerald", "Sunken", "Obsidian", "Hearthhaven", "Whispering", "Sunsteppe", "Sapphire", "Frostspire", "Ashen", "Hollow Root", "Brimstone", "Tideglass", "Glasswind", "Cinder", "Frostvault", "Obsidian"]
-let atlas_place = ["Vale", "Shrine", "Sanctum", "Village", "Weald", "Crags", "Marsh", "Ridge", "Undervale", "Sanctum", "Kiln", "Cistern", "Spire", "Archive", "Depths", "Citadel"]
+
+// Exact true-compass layout (North=up, South=down, West=left, East=right). Zero fake bends.
+// Upper bark: Cols 24, 56, 90; Rows 62, 76, 91, 106, 120.
+// Lower Smoke-Side inset: Cols 30, 62, 94; Rows 138, 151.
+let atlas_x = [90, 90, 90, 56, 56, 90, 24, 56,  62, 56, 90, 24, 30, 94, 56, 62]
+let atlas_y = [91, 76, 62, 91, 76, 106, 91, 106, 151, 62, 120, 76, 151, 151, 120, 138]
+let atlas_code = ["TA", "FR", "SH", "KW", "WL", "OB", "RF", "SR", "SS", "AD", "BK", "PC", "BT", "LH", "IC", "HK"]
+let atlas_full = [
+  "Twin-Lamp Alaas",
+  "Flood-Stone Relay",
+  "Soot-Beam Smoke-Hall",
+  "Kettle-Well Village",
+  "White-Bark Larchwood",
+  "Red-Ochre Sand-Bluffs",
+  "Split-Plank River-Fen",
+  "Rime-Scour Snow-Ridge",
+  "Cold-Flue Smoke-Side",
+  "Tangle-Root Antler-Den",
+  "Bog-Iron Slag-Kiln",
+  "Peat-Water Cistern",
+  "Brass-Vane Bell-Tower",
+  "Frost-Pane Ledger-Hall",
+  "Permafrost Ice-Cellar",
+  "Unlit-Stove Hearth-Keep"
+]
+
+// Canonical N/S/E/W trail pairs (exact match to main.wick + world_ext.wick).
+let atlas_ea = [0, 1, 0, 3, 4, 0, 5,  3, 6,  3,  7,  8,  8,  8]
+let atlas_eb = [1, 2, 3, 4, 9, 5, 10, 6, 11, 7, 14, 12, 13, 15]
 
 fn atlas_seen(z: num): bool {
   return floor(atlas_mask / atlas_bits[z]) % 2 == 1
+}
+
+fn atlas_is_smoke(z: num): bool {
+  return z == 8 or z == 12 or z == 13 or z == 15
+}
+
+fn atlas_has_seen_neighbor(z: num): bool {
+  for i in 0..len(atlas_ea) {
+    if atlas_ea[i] == z and atlas_seen(atlas_eb[i]) { return true }
+    if atlas_eb[i] == z and atlas_seen(atlas_ea[i]) { return true }
+  }
+  return false
 }
 
 fn atlas_visit(z: num) {
@@ -23,84 +60,143 @@ fn atlas_visit(z: num) {
   lt.save("vale_atlas_v1", str(atlas_mask))
 }
 
-// Axis-aligned trails keep the tiny schematic crisp at handheld size.
-fn atlas_trail(a: num, b: num) {
+fn atlas_draw_trail(a: num, b: num, dark: bool) {
   if not atlas_seen(a) and not atlas_seen(b) { return }
-  let bright = atlas_seen(a) and atlas_seen(b)
-  let r = 0.23
-  let g = 0.28
-  let blue = 0.40
-  if bright { r = 0.30 g = 0.58 blue = 0.66 }
+  let both = atlas_seen(a) and atlas_seen(b)
+  let r = 0.56  let g = 0.45  let bl = 0.32  let al = 0.55
+  if dark { r = 0.48  g = 0.44  bl = 0.38  al = 0.55 }
+  if both {
+    if dark { r = 0.78  g = 0.64  bl = 0.42  al = 0.92 }
+    else { r = 0.28  g = 0.19  bl = 0.12  al = 0.92 }
+  }
   let ax = atlas_x[a]
   let ay = atlas_y[a]
   let bx = atlas_x[b]
   let by = atlas_y[b]
-  // The Emerald Vale / Sunsteppe bridge bends east before turning south.
-  if ax != bx and ay != by {
-    lt.rect(min(ax, bx), ay, abs(bx - ax) + 1, 1, r, g, blue, 0.90)
-    lt.rect(bx, min(ay, by), 1, abs(by - ay) + 1, r, g, blue, 0.90)
+  if both {
+    lt.rect(min(ax, bx), min(ay, by), max(1, abs(bx - ax)), max(1, abs(by - ay)), r, g, bl, al)
   } else {
-    lt.rect(min(ax, bx), min(ay, by), max(1, abs(bx - ax)), max(1, abs(by - ay)), r, g, blue, 0.90)
+    // Dashed frontier trail toward an unvisited adjacent room (hand-sketched charcoal ticks)
+    let dx = bx - ax
+    let dy = by - ay
+    let steps = max(abs(dx), abs(dy))
+    let s = 2
+    while s < steps - 1 {
+      let px2 = ax + dx * s / max(1, steps)
+      let py2 = ay + dy * s / max(1, steps)
+      lt.rect(px2, py2, 1.2, 1.2, r, g, bl, al)
+      s += 3
+    }
   }
 }
 
 fn draw_atlas() {
   if not (atlas_current >= 0 and atlas_current <= 15 and floor(atlas_current) == atlas_current) { return }
-  // Entire panel stays inside x=6..101, y=40..173, above the heart row.
-  lt.rect(6, 40, 95, 133, 0.21, 0.25, 0.39, 0.96)
-  lt.rect(7, 41, 93, 131, 0.035, 0.045, 0.10, 0.97)
-  lt.rect(13, 41, 31, 1, 1.0, 0.74, 0.34, 0.90)
-  lt.caption("EMBER ATLAS", 53.5, 45, 83, 9, 1.0, 0.83, 0.52, 1)
-  let count = 0
-  for z in 0..16 { if atlas_seen(z) { count += 1 } }
-  lt.caption(str(count) + " / 16 discovered", 53.5, 56, 83, 6.3, 0.61, 0.71, 0.84, 1)
-  lt.rect(12, 64, 83, 1, 0.20, 0.25, 0.39, 0.8)
+  let dark = atlas_is_smoke(atlas_current)
 
-  // Canonical gates: main.wick 0-1-2; world_ext.wick all solid trails.
-  atlas_trail(0, 1)
-  atlas_trail(1, 2)
-  atlas_trail(0, 3)
-  atlas_trail(3, 4)
-  atlas_trail(4, 9)
-  atlas_trail(0, 5)
-  atlas_trail(5, 10)
-  atlas_trail(3, 6)
-  atlas_trail(6, 11)
-  atlas_trail(3, 7)
-  atlas_trail(7, 14)
-  atlas_trail(8, 12)
-  atlas_trail(8, 13)
-  atlas_trail(8, 15)
-
-  // One real rift (tools_weave.wick 3 <-> 8), dashed to distinguish realms.
-  // Other tool/fast-travel routes are deliberately omitted from this schematic.
-  if atlas_seen(3) or atlas_seen(8) {
-    for i in 0..13 {
-      lt.rect(57, 102 + i * 3, 1, 1.5, 0.63, 0.54, 0.79, 0.75)
-    }
-    lt.rect(49, 101, 4, 1, 0.63, 0.54, 0.79, 0.75)
-    lt.rect(54, 101, 4, 1, 0.63, 0.54, 0.79, 0.75)
-    lt.rect(57, 140, 3, 1, 0.63, 0.54, 0.79, 0.75)
-    lt.rect(62, 140, 3, 1, 0.63, 0.54, 0.79, 0.75)
+  // Hand-cut birch-bark scroll (x=6..118, y=32..178 — sits cleanly above Iri's portrait at y=181)
+  let rim_r = 0.36   let rim_g = 0.25   let rim_b = 0.16
+  let bg_r  = 0.91   let bg_g  = 0.85   let bg_b  = 0.72
+  let sub_r = 0.76   let sub_g = 0.67   let sub_b = 0.51
+  let ink_r = 0.22   let ink_g = 0.15   let ink_b = 0.09
+  let mut_r = 0.45   let mut_g = 0.35   let mut_b = 0.24
+  let wax_r = 0.76   let wax_g = 0.22   let wax_b = 0.14
+  if dark {
+    rim_r = 0.52  rim_g = 0.41  rim_b = 0.28
+    bg_r  = 0.13  bg_g  = 0.12  bg_b  = 0.15
+    sub_r = 0.30  sub_g = 0.26  sub_b = 0.24
+    ink_r = 0.90  ink_g = 0.83  ink_b = 0.68
+    mut_r = 0.64  mut_g = 0.58  mut_b = 0.50
+    wax_r = 0.88  wax_g = 0.34  wax_b = 0.15
   }
 
+  // Bark shadow, walnut border, scraped birch sheet & inner stitched rule
+  lt.rect(8, 34, 112, 146, 0.04, 0.03, 0.02, 0.42)
+  lt.rect(6, 32, 112, 146, rim_r, rim_g, rim_b, 0.98)
+  lt.rect(7, 33, 110, 144, bg_r, bg_g, bg_b, 0.98)
+  lt.rect(9, 35, 106, 140, sub_r, sub_g, sub_b, 0.45)
+  lt.rect(10, 36, 104, 138, bg_r, bg_g, bg_b, 0.98)
+
+  // Subtle horizontal birch-bark grain marks (authentic scraped-bark texture)
+  lt.rect(14, 54, 18, 0.7, sub_r, sub_g, sub_b, 0.55)
+  lt.rect(82, 54, 14, 0.7, sub_r, sub_g, sub_b, 0.45)
+  lt.rect(16, 114, 12, 0.7, sub_r, sub_g, sub_b, 0.50)
+
+  // Hand-painted eastern river bank curving beside Twin-Lamp Alaas & Flood-Stone Relay
+  if not dark {
+    lt.rect(104, 59, 2.5, 16, 0.28, 0.54, 0.62, 0.68)
+    lt.rect(103, 74, 2.5, 18, 0.28, 0.54, 0.62, 0.68)
+    lt.rect(104, 91, 2.5, 16, 0.28, 0.54, 0.62, 0.68)
+    lt.rect(105, 106, 2.0, 14, 0.28, 0.54, 0.62, 0.55)
+  }
+
+  // Header & crisp North compass rose
+  lt.caption("IRI'S ROUTE-BARK", 56, 37, 88, 7.6, ink_r, ink_g, ink_b, 1)
+  // Tiny N compass needle (top-right corner)
+  lt.rect(107, 42, 1, 6, ink_r, ink_g, ink_b, 0.85)
+  lt.rect(106, 43, 3, 1, wax_r, wax_g, wax_b, 0.95)
+  lt.caption("N", 107.5, 36.5, 8, 5.2, wax_r, wax_g, wax_b, 1)
+
+  let count = 0
+  for z in 0..16 { if atlas_seen(z) { count += 1 } }
+  lt.caption(str(count) + " / 16 mapped", 56, 46, 86, 5.8, mut_r, mut_g, mut_b, 1)
+  lt.rect(12, 53, 100, 1, sub_r, sub_g, sub_b, 0.85)
+
+  // Smoke-Side inset separator (distinct mirror realm reached by stove-crack rift, never a south road!)
+  let smoke_known = atlas_seen(8) or atlas_seen(12) or atlas_seen(13) or atlas_seen(15)
+  let dx_s = 12
+  while dx_s < 110 {
+    lt.rect(dx_s, 128, 3, 1, sub_r, sub_g, sub_b, 0.85)
+    dx_s += 5
+  }
+  if smoke_known {
+    lt.rect(13, 130, 98, 28, 0.14, 0.13, 0.16, 0.16)
+    lt.caption("SMOKE-SIDE", 29, 131.5, 34, 4.8, mut_r, mut_g, mut_b, 0.92)
+  } else {
+    lt.caption("SMOKE-SIDE  (via wall-rift)", 62, 141, 96, 5.4, mut_r, mut_g, mut_b, 0.72)
+  }
+
+  // Draw all real N/S/E/W trails
+  for i in 0..len(atlas_ea) {
+    atlas_draw_trail(atlas_ea[i], atlas_eb[i], dark)
+  }
+
+  // Draw rooms: ONLY visited rooms + direct unvisited frontier stubs (ZERO floating orphan dots!)
   for z in 0..16 {
     let x = atlas_x[z]
     let y = atlas_y[z]
     if z == atlas_current {
-      lt.rect(x - 8, y - 5, 16, 10, 1.0, 0.75, 0.34, 1)
-      lt.rect(x - 7, y - 4, 14, 8, 0.25, 0.16, 0.12, 1)
-      lt.caption(atlas_code[z], x, y - 3, 13, 5.8, 1.0, 0.90, 0.62, 1)
+      // Vermilion wax-seal current location pin
+      lt.rect(x - 8, y - 5, 16, 10, ink_r, ink_g, ink_b, 0.92)
+      lt.rect(x - 7, y - 4, 14, 8, wax_r, wax_g, wax_b, 1)
+      lt.caption(atlas_code[z], x, y - 3, 13, 5.6, 0.99, 0.95, 0.86, 1)
     } elif atlas_seen(z) {
-      lt.rect(x - 7, y - 4, 14, 8, 0.24, 0.47, 0.59, 1)
-      lt.rect(x - 6, y - 3, 12, 6, 0.07, 0.14, 0.23, 1)
-      lt.caption(atlas_code[z], x, y - 3, 12, 5.8, 0.51, 0.87, 0.94, 1)
-    } else {
-      lt.rect(x - 1, y - 1, 3, 3, 0.23, 0.27, 0.39, 0.8)
+      let box_r = 0.84  let box_g = 0.77  let box_b = 0.62
+      let brd_r = 0.34  let brd_g = 0.24  let brd_b = 0.15
+      if dark or atlas_is_smoke(z) {
+        box_r = 0.22  box_g = 0.20  box_b = 0.25
+        brd_r = 0.64  brd_g = 0.54  brd_b = 0.38
+      }
+      lt.rect(x - 7, y - 4, 14, 8, brd_r, brd_g, brd_b, 0.95)
+      lt.rect(x - 6, y - 3, 12, 6, box_r, box_g, box_b, 0.98)
+      if dark or atlas_is_smoke(z) {
+        lt.caption(atlas_code[z], x, y - 2.8, 12, 5.4, 0.92, 0.86, 0.72, 1)
+      } else {
+        lt.caption(atlas_code[z], x, y - 2.8, 12, 5.4, ink_r, ink_g, ink_b, 1)
+      }
+      // Gold hearth-seal pip on cleared Seal dungeons (zones 9..15)
+      if z >= 9 and z <= 15 and seals_done[z - 9] {
+        lt.rect(x + 4, y - 4, 3, 3, 0.94, 0.66, 0.16, 1)
+      }
+    } elif atlas_has_seen_neighbor(z) {
+      // Unvisited adjacent frontier marker (small hollow charcoal square)
+      lt.rect(x - 2, y - 2, 4, 4, mut_r, mut_g, mut_b, 0.75)
+      lt.rect(x - 1, y - 1, 2, 2, bg_r, bg_g, bg_b, 0.95)
     }
   }
-  lt.rect(12, 147, 83, 1, 0.20, 0.25, 0.39, 0.8)
-  lt.caption("YOU ARE HERE", 53.5, 150, 83, 5.5, 0.66, 0.72, 0.85, 1)
-  lt.caption(atlas_name[atlas_current], 53.5, 156, 85, 8, 1.0, 0.86, 0.57, 1)
-  lt.caption(atlas_place[atlas_current], 53.5, 165, 85, 7, 0.79, 0.86, 0.94, 1)
+
+  // Footer: Iri's boots pin & crisp full place name (single cohesive ink tone)
+  lt.rect(12, 159, 100, 1, sub_r, sub_g, sub_b, 0.85)
+  lt.caption("MY BOOTS HERE", 62, 161.5, 96, 5.0, wax_r, wax_g, wax_b, 1)
+  lt.caption(atlas_full[atlas_current], 62, 168, 100, 6.8, ink_r, ink_g, ink_b, 1)
 }

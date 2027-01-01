@@ -52,34 +52,34 @@ fn req_zone(z: num, x: num, zz: num) {
 }
 
 fn zone_display_name(z: num): str {
-  if z == 0 { return "Emerald Vale" }
-  if z == 1 { return "Sunken Shrine" }
-  if z == 2 { return "Obsidian Sanctum" }
-  if z == 3 { return "Hearthhaven Village" }
-  if z == 4 { return "Whispering Weald" }
-  if z == 5 { return "Sunsteppe Crags" }
-  if z == 6 { return "Sapphire Marsh" }
-  if z == 7 { return "Frostspire Ridge" }
-  if z == 8 { return "Ashen Undervale" }
-  if z == 9 { return "Hollow Root Sanctum" }
-  if z == 10 { return "Brimstone Kiln" }
-  if z == 11 { return "Tideglass Cistern" }
-  if z == 12 { return "Glasswind Spire" }
-  if z == 13 { return "Cinder Archive" }
-  if z == 14 { return "Frostvault Depths" }
-  if z == 15 { return "Obsidian Citadel" }
+  if z == 0 { return "Twin-Lamp Alaas" }
+  if z == 1 { return "Flood-Stone Relay" }
+  if z == 2 { return "Soot-Beam Smoke-Hall" }
+  if z == 3 { return "Kettle-Well Village" }
+  if z == 4 { return "White-Bark Larchwood" }
+  if z == 5 { return "Red-Ochre Sand-Bluffs" }
+  if z == 6 { return "Split-Plank River-Fen" }
+  if z == 7 { return "Rime-Scour Snow-Ridge" }
+  if z == 8 { return "Cold-Flue Smoke-Side" }
+  if z == 9 { return "Tangle-Root Antler-Den" }
+  if z == 10 { return "Bog-Iron Slag-Kiln" }
+  if z == 11 { return "Peat-Water Cistern" }
+  if z == 12 { return "Brass-Vane Bell-Tower" }
+  if z == 13 { return "Frost-Pane Ledger-Hall" }
+  if z == 14 { return "Permafrost Ice-Cellar" }
+  if z == 15 { return "Unlit-Stove Hearth-Keep" }
   if mode_active { return mode_title }
-  return "Ember Arena"
+  return "Kettle-Well Ring"
 }
 
 fn tool_name(idx: num): str {
-  if idx == 0 { return "Ember-Slip" }
-  if idx == 1 { return "Boomerang" }
-  if idx == 2 { return "Fire-Rod" }
-  if idx == 3 { return "Spark Bomb" }
-  if idx == 4 { return "Hookshot" }
-  if idx == 5 { return "Gust Rod" }
-  return "Hearth Bell"
+  if idx == 0 { return "Smoke-Slip" }
+  if idx == 1 { return "Birch-Wing" }
+  if idx == 2 { return "Coal-Tongs" }
+  if idx == 3 { return "Pitch-Bomb" }
+  if idx == 4 { return "Sled-Hook" }
+  if idx == 5 { return "Bellows-Fan" }
+  return "Hearth-Bell"
 }
 
 fn completion_percent(): num {

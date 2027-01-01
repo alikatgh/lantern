@@ -42,7 +42,7 @@ fn init_campaign_collectibles() {
   orin_prev_sw = 0.0
   for i in 0..7 { seals_done[i] = false }
   for i in 0..6 { region_intro_seen[i] = false }
-  last_lore_note = "Strike both meadow lanterns to wake the Sun Gate."
+  last_lore_note = "Light both bridge-lamps before river-fog rolls in."
 
   // 40 Ember Wisps distributed across all 6 Highvale regions, Undervale & 7 Dungeons
   let wz = [0,0,0, 3,3,3, 4,4,4,4, 5,5,5,5, 6,6,6,6, 7,7,7,7, 8,8,8,8, 9,9, 10,10, 11,11, 12,12, 13,13, 14,14, 15,15]
@@ -73,18 +73,18 @@ fn interact_vale_sentinel() {
   sentinel_lore_i += 1
   if not gate_open {
     if not sw0_lit and not sw1_lit {
-      if li == 0 { npc_say("Sun Gate Sentinel", "Courier of the Hearth! Strike both meadow lanterns to awaken the Sun Gate.") }
-      elif li == 1 { npc_say("Sun Gate Sentinel", "My bronze halberd has kept this vigil since the Two Hearths first parted.") }
-      else { npc_say("Sun Gate Sentinel", "Follow the west oak trail whenever you seek Hearthhaven's shops and forge.") }
+      if li == 0 { npc_say("Bridge Warden", "Left knee says sleet by dusk. Right knee just hates wet river-grass.") }
+      elif li == 1 { npc_say("Bridge Warden", "East bridge-lamp smokes if you look at it crooked. Strike both lamps.") }
+      else { npc_say("Bridge Warden", "Brick-tea with a thumb of salted butter. Keeps river-fog out of my ribs.") }
     } else {
-      npc_say("Sun Gate Sentinel", "One ember answers across the vale. Kindle the second beacon and the Gate shall rise.")
+      npc_say("Bridge Warden", "One lamp is burning. Run that spark across to its twin before mist hits.")
     }
   } elif not has_sunblade {
-    if li == 0 { npc_say("Sun Gate Sentinel", "The Sun Gate stands open! Step north into the Sunken Shrine and claim the Sunblade.") }
-    else { npc_say("Sun Gate Sentinel", "Carry the shrine's west flame through both linked rings to wake the Sunblade chest.") }
+    if li == 0 { npc_say("Bridge Warden", "Gate latch dropped. Head north to Flood-Stone Relay and mind your dry tea.") }
+    else { npc_say("Bridge Warden", "Carry the west relay flame through both rings or the stone chest stays shut.") }
   } else {
-    if li == 0 { npc_say("Sun Gate Sentinel", "You bear the Sunblade! Carry its dawn west to Hearthhaven and seal all Seven Hearths.") }
-    else { npc_say("Sun Gate Sentinel", "With Sunblade in hand, dash straight into an Obsidian shockwave to shatter its shell!") }
+    if li == 0 { npc_say("Bridge Warden", "Good iron on your hip now. Take the west trail to Kettle-Well Village.") }
+    else { npc_say("Bridge Warden", "North in Smoke-Hall, dash straight through the kettle's ring to crack soot.") }
   }
 }
 
@@ -94,33 +94,33 @@ fn on_enter_extended_zone(z: num) {
   if region_intro_seen[ri] { return }
   region_intro_seen[ri] = true
   if z == 3 {
-    npc_say("Elder Maren", "Welcome home to Hearthhaven, Iri! Visit Bram's shop or Orin's forge before seeking the Seven Seals.")
+    npc_say("Granny Maren", "Kettle-Well Village. Scrape your boots before Bram starts grumbling.")
   } elif z == 4 {
-    npc_say("Elder Maren", "Whispering Weald: ancient roots hide the Hollow Root Sanctum beyond the northern oak arch.")
+    npc_say("Granny Maren", "White-Bark Larchwood. Tie one horsehair to a bough; Antler-Den lies north.")
   } elif z == 5 {
-    npc_say("Orin the Smith", "Sunsteppe Crags! My finest iron came from Brimstone Kiln south of these sandstone mesas.")
+    npc_say("Orin", "Red-Ochre Sand-Bluffs. Granddad's old slag-kiln still smokes straight south.")
   } elif z == 6 {
-    npc_say("Bram's Shop", "Sapphire Marsh — watch the deep tides! Tideglass Cistern rests beyond the northern causeway.")
+    npc_say("Bram", "Split-Plank River-Fen. Stay on pegged larch planks. Peat-mud eats loose boots.")
   } elif z == 7 {
-    npc_say("Elder Maren", "Frostspire Ridge: cold winds guard Frostvault Depths, where winter's Hearth Seal sleeps.")
+    npc_say("Granny Maren", "Rime-Scour Snow-Ridge. Button your collar; Ice-Cellar sits straight south.")
   } else {
-    npc_say("Elder Maren", "The Ashen Undervale mirrors Highvale in twilight. Gather 3 Seals to unbar the Obsidian Citadel.")
+    npc_say("Granny Maren", "Cold-Flue Smoke-Side. Everything we forgot to shut ends up behind the mortar.")
   }
 }
 
 fn interact_vale_landmarks() {
-  // Poetic environmental lore on lit Sun Altars & Courier Cottage porch
+  // Hand-carved timber posts and hearth markers in Twin-Lamp Alaas
   if sw0_lit and dist(px, pz, -3.5, 2.2) < 2.1 {
-    npc_say("Elder Maren", "West Meadow Altar: 'Here the first couriers pledged to keep the Two Hearths linked.'")
+    npc_say("Bridge Warden", "WEST WICK FOR RIVER FOG - EAST WICK FOR NIGHT SLEDS. Shut brass latch.")
   } elif sw1_lit and dist(px, pz, 3.5, 2.2) < 2.1 {
-    npc_say("Elder Maren", "East Meadow Altar: 'When river fog rises, a twin flame calls the Sun Gate awake.'")
+    npc_say("Bridge Warden", "NORTH: Flood-Stone Relay 400 paces. High water in spring - mind dry tea.")
   } elif dist(px, pz, -5.6, -0.8) < 2.1 {
-    npc_say("Bram's Shop", "Iri's Hearth Cottage: follow the west trail past the oaks to reach Hearthhaven Village!")
+    npc_say("Granny Maren", "IRI - HEARTH-COURIER. Leave dry kindling on the porch if I am out.")
   }
 }
 
 fn interact_hearthhaven_npcs() {
-  // Bram's Hearthshop (-4.6, -2.0): buy/unlock all 7 tools!
+  // Bram's dry-goods stall (-4.6, -2.0): buy/unlock all 7 tools
   if dist(px, pz, -4.6, -2.0) < 2.2 {
     let bought = false
     for ti in 1..7 {
@@ -133,11 +133,11 @@ fn interact_hearthhaven_npcs() {
           bought = true
           lt.sfx(5, 0.45)
           spawn_sparks(px, py + 1.2, pz, 1.0, 0.85, 0.28, 16)
-          npc_say("Bram's Shop", "Bought " + tool_name(ti) + " for " + str(cost) + " gems! Press C to use.")
+          npc_say("Bram", "Sold: " + tool_name(ti) + " for " + str(cost) + " coppers. Press C. No refunds.")
           save_campaign_progress()
           return
         } else {
-          npc_say("Bram's Shop", tool_name(ti) + " costs " + str(cost) + " gems (you have " + str(gems) + "). Slay foes or open chests!")
+          npc_say("Bram", tool_name(ti) + " is " + str(cost) + " coppers (you have " + str(gems) + "). Lay coins flat on the barrel.")
           return
         }
       }
@@ -145,13 +145,13 @@ fn interact_hearthhaven_npcs() {
     if not bought {
       let bi = bram_lore_i % 3
       bram_lore_i += 1
-      if bi == 0 { npc_say("Bram's Shop", "You own every tool in Highvale! Rescue Ember Wisps to upgrade them to Lv.2.") }
-      elif bi == 1 { npc_say("Bram's Shop", "My striped awning weathered three Undervale eclipses — good tools endure the storm!") }
-      else { npc_say("Bram's Shop", "Check the South-East path toward Frostspire Ridge if you haven't found all 16 Heart Shards.") }
+      if bi == 0 { npc_say("Bram", "Scrape your heels on the larch step. I sell axle-grease, not floor-mud.") }
+      elif bi == 1 { npc_say("Bram", "Three coats of hot birch-tar on that canvas. Sheds sleet like a goose.") }
+      else { npc_say("Bram", "Biting a copper piece isn't rude, courier. Soft lead spends too easy.") }
     }
     return
   }
-  // Orin's Blacksmith Forge (4.8, -2.0): upgrade Sword Tier (Iron -> Ember -> Dawn) or Tool Lv.2 via Wisps!
+  // Orin's bog-iron forge (4.8, -2.0): upgrade blade or empower tools with wisps
   if dist(px, pz, 4.8, -2.0) < 2.2 {
     if sword_tier < 3 and gems >= 25 * sword_tier {
       gems -= 25 * sword_tier
@@ -159,8 +159,8 @@ fn interact_hearthhaven_npcs() {
       has_sunblade = true
       lt.sfx(5, 0.48)
       spawn_sparks(px, py + 1.2, pz, 1.0, 0.62, 0.16, 18)
-      if sword_tier == 2 { npc_say("Orin the Smith", "Forged the Emberblade! +1 attack power.") }
-      else { npc_say("Orin the Smith", "Masterwork Dawnblade complete! Maximum strike power!") }
+      if sword_tier == 2 { npc_say("Orin", "Quenched your Red-Iron Blade. Heavy balance. Don't pry nails with it.") }
+      else { npc_say("Orin", "Folded Birch-Coal Steel. Best edge I've hammered since frost-break.") }
       save_campaign_progress()
       return
     }
@@ -169,7 +169,7 @@ fn interact_hearthhaven_npcs() {
         if owned_tools[ti] and tool_level[ti] < 2 {
           tool_level[ti] = 2
           lt.sfx(4, 0.48)
-          npc_say("Orin the Smith", "Your Ember Wisps empowered " + tool_name(ti) + " to Lv.2!")
+          npc_say("Orin", "Riveted a hotter latch onto your " + tool_name(ti) + ". Lv.2. Mind your thumbs.")
           return
         }
       }
@@ -177,69 +177,69 @@ fn interact_hearthhaven_npcs() {
     let oi = orin_lore_i % 3
     orin_lore_i += 1
     if oi == 0 {
-      npc_say("Orin the Smith", "Bring " + str(25 * sword_tier) + " gems to forge your blade, or 5+ Ember Wisps for tool upgrades!")
+      npc_say("Orin", "Bog-iron digs up ugly. Bring " + str(25 * sword_tier) + " coppers or 5 wisps for a proper edge.")
     } elif oi == 1 {
-      npc_say("Orin the Smith", "Hear that anvil ring? Highvale steel remembers every hearth-fire it was tempered in.")
+      npc_say("Orin", "Burnt my left thumb Tuesday. Burnt the right today. Evened them out.")
     } else {
-      npc_say("Orin the Smith", "My grandfather hauled ember-iron up from Brimstone Kiln south of Sunsteppe Crags.")
+      npc_say("Orin", "Granddad hauled ore on that larch sled. Runners outlasted three ponies.")
     }
     return
   }
-  // Elder Maren (0.0, -5.6): Multi-page Two Hearths lore + 100% campaign completion tracker
+  // Granny Maren (0.0, -5.6): Village hearth-keeper & completion tracker
   if dist(px, pz, 0.0, -5.6) < 2.3 {
     let mi = maren_lore_i % 3
     maren_lore_i += 1
-    let lead = "Seek the Seven Hearths across Highvale."
-    if not has_sunblade { lead = "Awaken Emerald Vale's Sun Gate first." }
-    elif seals_count >= 7 { lead = "The Two Hearths burn as one — peace returns!" }
-    elif seals_count >= 3 { lead = "Three Seals shine! The Obsidian Citadel awaits in the Undervale." }
+    let lead = "Sixty winters feeding one clay stove. Bring the seven hearth-seals home."
+    if not has_sunblade { lead = "Light the twin bridge-lamps east of here before the river mist settles." }
+    elif seals_count >= 7 { lead = "A stove eats wood and makes soot, yes. Still beats freezing in the dark." }
+    elif seals_count >= 3 { lead = "Three seals warm again. Unlit-Stove Keep waits north on the Smoke-Side." }
     if mi == 0 {
-      npc_say("Elder Maren", lead + " (" + str(seals_count) + "/7 Seals · " + str(wisps_found) + "/40 Wisps · " + str(completion_percent()) + "%)")
+      npc_say("Granny Maren", lead + " (" + str(seals_count) + "/7 · " + str(wisps_found) + "/40)")
     } elif mi == 1 {
-      npc_say("Elder Maren", "Before the Split, Highvale and the Undervale warmed each other like twin lanterns on one beam.")
+      npc_say("Granny Maren", "Spirits aren't wicked, Iri. Just cranky when folks skimp on hearth-salt.")
     } else {
-      npc_say("Elder Maren", "Press R anytime to open the Field Journal and trace every rescued Wisp and Shrine Seal.")
+      npc_say("Granny Maren", "Don't fuss over cold wind. Button your collar and carry dry birch-bark.")
     }
     return
   }
-  // Central Hearthhaven Fountain & Carved Trail Waystones (Environmental Storytelling)
+  // Kettle-Well Curbing & Hand-Carved Timber Road Posts
   if dist(px, pz, 0.0, 0.0) < 2.2 {
-    npc_say("Elder Maren", "Hearthhaven Fountain: 'Drink of clear valley water; every compass road meets at the First Hearth.'")
+    npc_say("Granny Maren", "DIP WITH THE BRASS LADLE, NOT YOUR MUDDY PAIL. - By order of Maren.")
     return
   }
   if dist(px, pz, 0.0, -7.2) < 2.1 {
-    npc_say("Elder Maren", "North Waystone: 'Whispering Weald — step beneath ancient roots toward Hollow Root Sanctum.'")
+    npc_say("Granny Maren", "NORTH: Larchwood Line. Tie one horsehair to a bough. Take deadfall only.")
     return
   }
   if dist(px, pz, -7.0, 0.0) < 2.1 {
-    npc_say("Bram's Shop", "West Waystone: 'Sapphire Marsh — watch the deep tides guarding Tideglass Cistern.'")
+    npc_say("Bram", "WEST FEN: Stay on pegged larch planks. Peat-mud keeps loose boots.")
     return
   }
   if dist(px, pz, 4.6, 6.8) < 2.1 {
-    npc_say("Orin the Smith", "South-East Waystone: 'Frostspire Ridge — cold summit winds shelter Frostvault Depths.'")
+    npc_say("Orin", "SOUTH PASS: Snow-Ridge & Ice-Cellar. Shut both trapdoors or answer to Maren.")
     return
   }
-  // Online Hub Rift Gate (0.0, 6.2): jump into Arena / Custom Mode or host online
+  // Online Hub Ring Gate (0.0, 6.2)
   if dist(px, pz, 0.0, 6.2) < 2.2 {
     req_zone(16, 0.0, 5.5)
-    show_notice("Entered Ember Arena / Online Mode Gate!", 2.5)
+    show_notice("Stepped into Kettle-Well Ring!", 2.5)
     return
   }
 }
 
 fn interact_biome_waystone() {
-  // Interactive carved story waystone standing near each Highvale / Undervale entrance (-3.2, 4.8)
+  // Interactive carved timber road markers standing near each region entrance (-3.2, 4.8)
   if dist(px, pz, -3.2, 4.8) > 2.3 { return }
   if zone == 4 {
-    npc_say("Elder Maren", "Weald Waystone: 'Follow emerald lantern-moss north to reach Hollow Root Sanctum.'")
+    npc_say("Granny Maren", "LARCHWOOD LINE: Antler-Den sits straight north under the windfall roots.")
   } elif zone == 5 {
-    npc_say("Orin the Smith", "Crags Waystone: 'Sandstone ridges guard Brimstone Kiln — watch the heated vents!'")
+    npc_say("Orin", "SOUTH BLUFFS: Old slag-kiln straight south. Soft sandstone - mind the edge.")
   } elif zone == 6 {
-    npc_say("Bram's Shop", "Marsh Waystone: 'Step stone-to-stone across clear water toward Tideglass Cistern.'")
+    npc_say("Bram", "WEST FEN: Pegged planks lead straight north to Peat-Water Cistern.")
   } elif zone == 7 {
-    npc_say("Elder Maren", "Frostspire Waystone: 'Alpine winds carry songs of the Fifth Hearth from Frostvault Depths.'")
+    npc_say("Granny Maren", "SNOW-RIDGE: Village north behind you; Permafrost Ice-Cellar straight south.")
   } elif zone == 8 {
-    npc_say("Elder Maren", "Undervale Waystone: 'West lies Skyforge, East Mirror Hall, North the Obsidian Citadel.'")
+    npc_say("Granny Maren", "SMOKE-SIDE: Bell-Tower west, Ledger-Hall east, Unlit-Stove Keep north.")
   }
 }
 
@@ -269,24 +269,24 @@ fn setup_extended_zone_physics() {
 }
 
 fn check_extended_portals() {
-  // Zone 0 (Emerald Vale) -> Hearthhaven Village (West Trail) & Sunsteppe Crags (South Bridge)
+  // Zone 0 (Twin-Lamp Alaas): West -> Kettle-Well Village (3), South -> Red-Ochre Sand-Bluffs (5)
   if zone == 0 {
     if px < -8.2 and pz > 1.0 and pz < 4.8 {
       req_zone(3, 7.6, 2.0)
-      show_notice("Hearthhaven Village — Shop, Blacksmith & Online Rift Gate", 3.0)
+      show_notice("Kettle-Well Village - Trader, Forge & Well", 2.8)
       return
     }
     if pz > 8.4 and abs(px) < 1.6 {
       req_zone(5, 0.0, -7.2)
-      show_notice("Sunsteppe Crags — South-East Canyon & Brimstone Kiln", 2.8)
+      show_notice("Red-Ochre Sand-Bluffs - South to Bog-Iron Slag-Kiln", 2.8)
       return
     }
   } elif zone == 3 {
-    // Hearthhaven exits: East -> Emerald Vale, North -> Whispering Weald, West -> Sapphire Marsh, South-East -> Frostspire
+    // Kettle-Well Village: East -> Twin-Lamp Alaas (0), North -> Larchwood (4), West -> River-Fen (6), South -> Snow-Ridge (7)
     if px > 8.6 and abs(pz - 2.0) < 3.0 { req_zone(0, -7.4, 2.8)  return }
     if pz < -8.6 and abs(px) < 2.6 { req_zone(4, 0.0, 7.4)  return }
     if px < -8.6 and abs(pz) < 3.0 { req_zone(6, 7.4, 0.0)  return }
-    if pz > 8.6 and px > 3.0 { req_zone(7, 0.0, 7.4)  return }
+    if pz > 8.6 and px > 3.0 { req_zone(7, 0.0, -7.2)  return }
   } elif zone == 4 {
     if pz > 8.6 and abs(px) < 2.8 { req_zone(3, 0.0, -7.4)  return }
     if pz < -8.6 and abs(px) < 2.6 { req_zone(9, 0.0, 7.6)  return }
@@ -297,8 +297,9 @@ fn check_extended_portals() {
     if px > 8.6 and abs(pz) < 3.0 { req_zone(3, -7.4, 0.0)  return }
     if pz < -8.6 and abs(px) < 2.6 { req_zone(11, 0.0, 7.6)  return }
   } elif zone == 7 {
-    if pz > 8.6 and abs(px) < 3.0 { req_zone(3, 4.5, 7.2)  return }
-    if pz < -8.6 and abs(px) < 2.6 { req_zone(14, 0.0, 7.6)  return }
+    // True compass N/S: North returns to Kettle-Well Village (3), South descends to Permafrost Ice-Cellar (14)
+    if pz < -8.6 and abs(px) < 3.0 { req_zone(3, 4.5, 7.2)  return }
+    if pz > 8.6 and abs(px) < 2.6 { req_zone(14, 0.0, 7.6)  return }
   } elif zone == 8 {
     if px < -8.6 and abs(pz) < 2.8 { req_zone(12, 0.0, 7.6)  return }
     if px > 8.6 and abs(pz) < 2.8 { req_zone(13, 0.0, 7.6)  return }
@@ -307,7 +308,7 @@ fn check_extended_portals() {
         req_zone(15, 0.0, 7.6)
       } else {
         pz = -8.2
-        show_notice("Obsidian Citadel requires 3+ Hearth Seals (" + str(seals_count) + "/7)", 2.8)
+        show_notice("Unlit-Stove Keep needs 3+ Hearth Seals (" + str(seals_count) + "/7)", 2.8)
       }
       return
     }
@@ -318,7 +319,7 @@ fn check_extended_portals() {
       elif zone == 11 { req_zone(6, 0.0, -7.2) }
       elif zone == 12 { req_zone(8, -7.2, 0.0) }
       elif zone == 13 { req_zone(8, 7.2, 0.0) }
-      elif zone == 14 { req_zone(7, 0.0, -7.2) }
+      elif zone == 14 { req_zone(7, 0.0, 7.2) }
       else { req_zone(8, 0.0, -7.2) }
       return
     }
@@ -553,8 +554,10 @@ fn draw_extended_world() {
     }
     lt.toon(4, 0.32, 0.24)
     lens_fog(22, 52, 0.28, 0.34, 0.48)
-    // Dungeon Entrance Archways + Interactive Carved Biome Story Waystone grounded on sculpted terrain
-    lt.draw_fx(p_arch, 0, ground_y(0, -9.2) - 0.05, -9.2, 0, 0, 0, 1.25, 1.25, 1.25, 0.92, 0.84, 0.66, -1, 0.32, 0, 0.18)
+    // Dungeon Entrance Archway aligned to the TRUE compass door (South in Zones 5 & 7, North in Zones 4, 6, 8)
+    let arch_z = -9.2
+    if zone == 5 or zone == 7 { arch_z = 9.2 }
+    lt.draw_fx(p_arch, 0, ground_y(0, arch_z) - 0.05, arch_z, 0, 0, 0, 1.25, 1.25, 1.25, 0.92, 0.84, 0.66, -1, 0.32, 0, 0.18)
     let wsy = ground_y(-3.2, 4.8)
     let w_r = 0.40  let w_g = 0.96  let w_b = 0.56
     if zone == 5 { w_r = 1.0  w_g = 0.68  w_b = 0.24 }
