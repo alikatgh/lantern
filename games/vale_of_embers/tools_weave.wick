@@ -128,7 +128,7 @@ fn try_enter_wall_weave(): bool {
       if w.is_rift and dist(px, pz, midx, midz) < 2.2 {
         lt.sfx(4, 0.45)
         spawn_sparks(px, py + 1.0, pz, 0.88, 0.44, 1.0, 18)
-        show_notice("Slipped through Ember Rift -> " + zone_display_name(w.dest_zone), 2.8)
+        show_notice("Slipped through stove-crack -> " + zone_display_name(w.dest_zone), 2.8)
         req_zone(w.dest_zone, w.dest_x, w.dest_z)
         weave_cd = 0.45
         return true
@@ -145,7 +145,7 @@ fn try_enter_wall_weave(): bool {
       weave_z1 = max(w.z0, w.z1)
       lt.tone(540, 0.16, 5, 0.25, 280)
       spawn_sparks(px, py + 0.9, pz, 1.0, 0.82, 0.28, 12)
-      show_notice("EMBER-SLIP: Glide along the wall (C to pop out)", 2.2)
+      show_notice("SMOKE-SLIP: Slide along the wall (C to step out)", 2.2)
       return true
     }
   }
@@ -157,7 +157,7 @@ fn use_active_tool() {
   // Tool 0: Ember-Slip Cloak (Wall-Weave / Dimension Rift)
   if cur_tool == 0 {
     if not try_enter_wall_weave() {
-      show_notice("Move near a carved wall or Ember Rift to Ember-Slip!", 1.8)
+      show_notice("Stand by carved stone or a stove-crack to Smoke-Slip", 1.8)
     }
     return
   }
@@ -209,7 +209,7 @@ fn use_active_tool() {
       boss_timer = 2.6
       reflected_waves += 1
       lt.play(s_counter, 0.72, 0)
-      show_notice("GUST REFLECT! Boss staggered!", 1.8)
+      show_notice("BELLOWS PARRY! Boss staggered!", 1.8)
     }
     for ei in 0..len(enemies) {
       let e = enemies[ei]

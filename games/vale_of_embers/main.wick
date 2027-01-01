@@ -858,7 +858,7 @@ fn claim_sunblade() {
   ember_t = 0.0
   lt.sfx(5, 0.48)
   spawn_sparks(0, 1, -1.8, 1, 0.86, 0.28, 18)
-  show_notice("SUNBLADE! DASH INTO WAVES TO BREAK BOSS ARMOR", 4.5)
+  show_notice("HEARTH-BLADE! DASH INTO RINGS TO CRACK SOOT-ARMOR", 4.5)
 }
 
 fn do_sword_hit() {
@@ -894,7 +894,7 @@ fn do_sword_hit() {
       trial_started = true
       trial_state = 1
       trial_timer = 1.15
-      show_notice("CINDER TRIAL: DASH INTO THE AMBER LUNGE", 3.6)
+      show_notice("FORD DUEL: DASH INTO THE AMBER LUNGE", 3.6)
     } elif trial_state == 3 and trial_countered {
       trial_hp -= 1
       trial_countered = false
@@ -1016,7 +1016,7 @@ fn do_sword_hit() {
 
   if zone == 2 and boss_alive and boss_hurt <= 0 {
     if boss_state != 3 {
-      show_notice("ARMOR SEALED: EMBER-DASH THROUGH ITS WAVE", 2.0)
+      show_notice("SOOT-CRUST SEALED: DASH THROUGH ITS RING", 2.0)
       if dist(px + fx * 1.2, pz + fz * 1.2, boss_x, boss_z) < reach + 1.2 {
         impact_sound = s_hit_plate
         impact_gain = max(impact_gain, 0.38)
@@ -1586,7 +1586,7 @@ fn update(dt: num) {
     enter_zone(0, 0.0, -7.2)
   } elif zone == 1 and pz < -9.3 and abs(px) < 2.2 {
     if has_sunblade { enter_zone(2, 0.0, 8.2) }
-    else { pz = -9.1  show_notice("THE GATE NEEDS THE SUNBLADE FROM THE CHEST", 2.2) }
+    else { pz = -9.1  show_notice("THE SMOKE-HALL GATE NEEDS THE BLADE FROM THE CHEST", 2.2) }
   } elif zone == 2 and pz > 9.3 and abs(px) < 2.2 and not boss_alive {
     enter_zone(1, 0.0, -8.0)
   } else {
