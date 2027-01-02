@@ -4,7 +4,7 @@
 
 record RemotePeer {
   id: num, slot: num, zone: num, x: num, z: num, yaw: num,
-  walk: num, spd: num, swing: num, dash: num, hp: num, active: bool
+  walk: num, spd: num, swing: num, dash: num, hp: num, prev_hp: num, score: num, active: bool
 }
 
 let net_enabled = false
@@ -12,6 +12,12 @@ let net_tx_tick = 0
 let net_role = 0       // 0=offline, 1=coop, 2=pvp, 3=hub
 let net_peers: list<RemotePeer> = []
 let pvp_score = 0
+let pvp_deaths = 0
+let pvp_respawn_t = 0.0
+let pvp_hit_cd: list<num> = [0.0, 0.0, 0.0, 0.0]
+let pvp_clash_cd = 0.0
+let pvp_tagged_peer: list<num> = [0.0, 0.0, 0.0, 0.0]
+let pvp_lava_cd = 0.0
 let mode_wave = 1
 let mode_kills = 0
 let mode_timer = 0.0
@@ -77,9 +83,17 @@ fn init_online_and_mode() {
   let np_empty: list<RemotePeer> = []
   net_peers = np_empty
   for i in 0..8 {
-    push(net_peers, RemotePeer { id: i, slot: i, zone: -1, x: 0, z: 0, yaw: 0, walk: 0, spd: 0, swing: 0, dash: 0, hp: 10, active: false })
+    push(net_peers, RemotePeer { id: i, slot: i, zone: -1, x: 0, z: 0, yaw: 0, walk: 0, spd: 0, swing: 0, dash: 0, hp: 10, prev_hp: 10, score: 0, active: false })
   }
   pvp_score = 0
+  pvp_deaths = 0
+  pvp_respawn_t = 0.0
+  pvp_clash_cd = 0.0
+  pvp_lava_cd = 0.0
+  for i in 0..4 {
+    pvp_hit_cd[i] = 0.0
+    pvp_tagged_peer[i] = 0.0
+  }
   mode_wave = 1
   mode_kills = 0
   mode_timer = mode_time_limit
@@ -148,17 +162,174 @@ fn setup_mode_arena_physics() {
   }
 }
 
+fn pvp_is_active(): bool {
+  return zone == 16 and (net_role == 2 or mode_kind == "pvp" or mode_friendly_fire)
+}
+
+fn pvp_corner_respawn() {
+  let corner = (pvp_deaths + floor(t)) % 4
+  if corner == 0 { px = -5.6  pz = -3.8 }
+  elif corner == 1 { px = 5.6  pz = -3.8 }
+  elif corner == 2 { px = -5.6  pz = 3.8 }
+  else { px = 5.6  pz = 3.8 }
+  pvx = 0.0
+  pvz = 0.0
+  hp = max_hp
+  invuln = 1.6
+  hurt_t = 0.0
+  spawn_sparks(px, ground_y(px, pz) + 0.8, pz, 0.42, 0.92, 1.0, 14)
+  show_notice("BACK IN THE RING! Shield up!", 1.8)
+}
+
+fn pvp_take_hit(dmg: num, kbx: num, kbz: num, msg: str) {
+  if invuln > 0 or pvp_respawn_t > 0 { return }
+  hp = max(0, hp - dmg)
+  pvx = kbx
+  pvz = kbz
+  hurt_t = 0.28
+  invuln = 0.65
+  shake = max(shake, 0.28)
+  hitstop_t = 0.04
+  lt.sfx(2, 0.56)
+  spawn_sparks(px, ground_y(px, pz) + 0.7, pz, 1.0, 0.36, 0.16, 14)
+  if hp <= 0 {
+    pvp_deaths += 1
+    pvp_respawn_t = 1.6
+    spawn_sparks(px, ground_y(px, pz) + 0.9, pz, 1.0, 0.72, 0.18, 22)
+    lt.sfx(3, 0.64)
+    show_notice("KO! Respawning at ring corner...", 1.6)
+  } elif msg != "" {
+    show_notice(msg, 1.4)
+  }
+}
+
+fn update_pvp_combat(dt: num) {
+  if pvp_clash_cd > 0 { pvp_clash_cd = max(0, pvp_clash_cd - dt) }
+  if pvp_lava_cd > 0 { pvp_lava_cd = max(0, pvp_lava_cd - dt) }
+  for i in 0..4 {
+    if pvp_hit_cd[i] > 0 { pvp_hit_cd[i] = max(0, pvp_hit_cd[i] - dt) }
+    if pvp_tagged_peer[i] > 0 { pvp_tagged_peer[i] = max(0, pvp_tagged_peer[i] - dt) }
+  }
+
+  // Handle KO respawn countdown in PvP Ring
+  if pvp_respawn_t > 0 {
+    pvp_respawn_t = max(0, pvp_respawn_t - dt)
+    pvx = 0.0
+    pvz = 0.0
+    if pvp_respawn_t <= 0 { pvp_corner_respawn() }
+    return
+  }
+
+  // 1. Center Coal-Pit Lava Hazard (grid tile code == 5) -> Ring-Out Scorch!
+  if len(mode_grid) >= 192 and not wall_weave and not hook_pulling and dash_t <= 0 and pvp_lava_cd <= 0 {
+    let gx = floor(px / 1.18 + 7.5 + 0.5)
+    let gy = floor(pz / 1.35 + 5.5 + 0.5)
+    if gx >= 0 and gx < 16 and gy >= 0 and gy < 12 {
+      if mode_grid[gy * 16 + gx] == 5 {
+        pvp_lava_cd = 0.75
+        let ldx = px
+        let ldz = pz
+        let ldist = max(0.2, sqrt(ldx * ldx + ldz * ldz))
+        pvp_take_hit(4, (ldx / ldist) * 14.0, (ldz / ldist) * 14.0, "COAL-PIT SCORCH! -2 Hearts!")
+        if pvp_respawn_t > 0 { return }
+      }
+    }
+  }
+
+  // 2. Peer-vs-Peer Sword Clashes, Knockback & KO Scoring
+  if net_enabled {
+    let goal = mode_goal_kills
+    if goal <= 0 { goal = 10 }
+    for pi in 0..4 {
+      let p = net_peers[pi]
+      if not p.active or p.zone != zone { continue }
+
+      // Credit KO if a peer we tagged within 3.5s dropped to 0 HP (sword KO or lava ring-out!)
+      if p.prev_hp > 0 and p.hp <= 0 and pvp_tagged_peer[pi] > 0 {
+        pvp_tagged_peer[pi] = 0.0
+        pvp_score += 1
+        gems += 5
+        lt.sfx(4, 0.58)
+        spawn_sparks(p.x, ground_y(p.x, p.z) + 0.9, p.z, 1.0, 0.86, 0.24, 20)
+        show_notice("RING KO! " + str(pvp_score) + " / " + str(goal), 2.2)
+        if pvp_score >= goal {
+          mode = "victory"
+          show_notice("KETTLE-WELL RING CHAMPION! " + str(pvp_score) + " KOs!", 4.5)
+          return
+        }
+      }
+
+      let dx = px - p.x
+      let dz = pz - p.z
+      let dist = sqrt(dx * dx + dz * dz)
+      if dist > 2.35 { continue }
+      let ndist = max(0.15, dist)
+      let nx = dx / ndist
+      let nz = dz / ndist
+
+      let i_swing = slash_t > 0.06
+      let p_swing = p.swing > 0.06
+
+      // Simultaneous Sword Clash -> CLANG parry rebound, zero damage!
+      if i_swing and p_swing and pvp_clash_cd <= 0 {
+        pvp_clash_cd = 0.42
+        pvx = nx * 9.5
+        pvz = nz * 9.5
+        shake = max(shake, 0.20)
+        hitstop_t = 0.045
+        lt.sfx(1, 0.56)
+        spawn_sparks((px + p.x) * 0.5, ground_y(px, pz) + 0.8, (pz + p.z) * 0.5, 1.0, 0.96, 0.72, 16)
+        show_notice("BLADE CLASH!", 1.1)
+        continue
+      }
+
+      // My sword lands on rival -> spark + tag for KO credit!
+      if i_swing and pvp_hit_cd[pi] <= 0 and dist <= 2.15 {
+        let fx = sin(yaw)
+        let fz = cos(yaw)
+        let to_x = (p.x - px) / ndist
+        let to_z = (p.z - pz) / ndist
+        if fx * to_x + fz * to_z > 0.15 {
+          pvp_hit_cd[pi] = 0.36
+          pvp_tagged_peer[pi] = 3.5
+          shake = max(shake, 0.14)
+          hitstop_t = 0.03
+          lt.sfx(1, 0.46)
+          spawn_sparks(p.x, ground_y(p.x, p.z) + 0.75, p.z, 1.0, 0.78, 0.26, 12)
+        }
+      }
+
+      // Rival sword lands on me -> knockback + 1 Heart damage!
+      if p_swing and not wall_weave and dash_t <= 0 and invuln <= 0 and dist <= 2.05 {
+        let pfx = sin(p.yaw)
+        let pfz = cos(p.yaw)
+        if pfx * nx + pfz * nz > 0.15 {
+          pvp_take_hit(2, nx * 13.5, nz * 13.5, "SLASHED! Push back into the Ring!")
+          if pvp_respawn_t > 0 { return }
+        }
+      }
+    }
+  }
+}
+
 fn update_mode_arena(dt: num) {
   if mode_active { mode_on_tick(dt) }
+  if pvp_is_active() {
+    update_pvp_combat(dt)
+  }
   if mode_time_limit > 0 {
     mode_timer = max(0, mode_timer - dt)
     if mode_timer <= 0 {
       mode = "victory"
-      show_notice("TIME COMPLETE! Score: " + str(gems + mode_kills * 10), 4.0)
+      if pvp_is_active() {
+        show_notice("RING TIME UP! Your KOs: " + str(pvp_score), 4.5)
+      } else {
+        show_notice("TIME COMPLETE! Score: " + str(gems + mode_kills * 10), 4.0)
+      }
       return
     }
   }
-  if mode_goal_kills > 0 and mode_kills >= mode_goal_kills {
+  if not pvp_is_active() and mode_goal_kills > 0 and mode_kills >= mode_goal_kills {
     mode = "victory"
     show_notice("MODE CLEARED! " + str(mode_kills) + " foes defeated!", 4.0)
     return
@@ -265,6 +436,7 @@ fn poll_host_commands_and_net() {
       let pk = "vale_peer_" + str(pi)
       let p_act = lt.load_save(pk + "_on") ?? ""
       if p_act == "1" {
+        net_peers[pi].prev_hp = net_peers[pi].hp
         net_peers[pi].active = true
         net_peers[pi].zone = num(lt.load_save(pk + "_z") ?? "-1") ?? -1
         net_peers[pi].x = num(lt.load_save(pk + "_x") ?? "0") ?? 0
@@ -272,6 +444,9 @@ fn poll_host_commands_and_net() {
         net_peers[pi].yaw = num(lt.load_save(pk + "_y") ?? "0") ?? 0
         net_peers[pi].spd = num(lt.load_save(pk + "_s") ?? "0") ?? 0
         net_peers[pi].swing = num(lt.load_save(pk + "_sw") ?? "0") ?? 0
+        net_peers[pi].dash = num(lt.load_save(pk + "_d") ?? "0") ?? 0
+        net_peers[pi].hp = num(lt.load_save(pk + "_hp") ?? "10") ?? 10
+        net_peers[pi].score = num(lt.load_save(pk + "_sc") ?? "0") ?? 0
         net_peers[pi].walk += net_peers[pi].spd * 0.14
       } else {
         net_peers[pi].active = false
@@ -327,5 +502,26 @@ fn draw_extended_hud() {
     elif net_role == 2 { badge = badge + " [PVP]" }
     elif net_role == 3 { badge = badge + " [HUB]" }
     lt.caption(badge, 110, 8, 204, 8.5, 1.0, 0.92, 0.68, 1)
+  }
+
+  // Live Kettle-Well Ring PvP Match Scoreboard (KOs / Goal + Timer)
+  if pvp_is_active() {
+    let goal = mode_goal_kills
+    if goal <= 0 { goal = 10 }
+    let best_pvp = pvp_score
+    for pi in 0..4 {
+      if net_peers[pi].active {
+        let p_kos = floor(net_peers[pi].score / 10)
+        if p_kos > best_pvp { best_pvp = p_kos }
+      }
+    }
+    let mins = floor(mode_timer / 60)
+    let secs = floor(mode_timer) % 60
+    let sec_s = str(secs)
+    if secs < 10 { sec_s = "0" + sec_s }
+    let hud_s = "KOs " + str(pvp_score) + "/" + str(goal) + " · TOP " + str(best_pvp)
+    if mode_time_limit > 0 { hud_s = hud_s + " · " + str(mins) + ":" + sec_s }
+    lt.panel9(226, 24, 168, 20, 1)
+    lt.caption(hud_s, 310, 30, 160, 8.0, 1.0, 0.86, 0.42, 1)
   }
 }
