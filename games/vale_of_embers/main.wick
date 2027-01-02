@@ -1,6 +1,3 @@
-// VALE OF EMBERS 5.2 — The Two Hearths (Full 3DS Campaign + Online Co-op/PvP/Hub + Mode Maker)
-// Modular Wick 0.8 + Lantern 1.4: Motion Core 1.3 biomechanics (40-float pose, 2-bone IK, 2-stage cloth),
-// 5-bone GPU-skinned banners driven by C++-compiled locomotion.wasm extern, 7 dungeons, 7 ALBW tools.
 
 import "mode_data.wick"
 
@@ -19,7 +16,6 @@ record Bush { zone: num, x: num, z: num, cut: bool }
 record Pickup { zone: num, kind: num, x: num, z: num, age: num, alive: bool }
 record Spark { x: num, y: num, z: num, vx: num, vy: num, vz: num, life: num, r: num, g: num, b: num }
 
-// ---- Primitives & Lantern 1.0 Beveled 3DS Architectural / Organic Props ----
 let m_cube     = lt.cube()
 let m_sphere   = lt.sphere(12)
 let m_cyl      = lt.cylinder(12)
@@ -47,7 +43,6 @@ let p_flower   = lt.prop(13) // Blooming meadow wildflower & grass clump
 let p_brazier  = lt.prop(14) // Carved stone torch brazier with flickering 3D flame
 let p_pillar   = lt.prop(15) // Carved ancient dungeon rune pillar
 
-// ---- Real Hand-Painted 3DS Textures (with automatic procedural fallback if unpacked) ----
 let t_grass = lt.load_img("tex_grass.webp")
 if t_grass < 0 { t_grass = lt.gen_texture(0, 1, 0.22, 0.72, 0.24) }
 let t_brick = lt.load_img("tex_stone_brick.webp")
@@ -71,7 +66,6 @@ let cut_stems = lt.load_mesh("bush_cut.obj")
 let lamp_core = lt.load_mesh("lamp_core.obj")
 let basalt = lt.load_mesh("basalt_cluster.obj")
 
-// Authored combat and lantern foley, decoded once by Lantern's native WAV mixer.
 let s_cut1 = lt.load_sound("iri_cut_1.wav")
 let s_cut2 = lt.load_sound("iri_cut_2.wav")
 let s_cut3 = lt.load_sound("iri_cut_3.wav")
@@ -90,14 +84,12 @@ let iri_discover = lt.try_load_sound("iri_discover.wav")
 let iri_win = lt.try_load_sound("iri_win.wav")
 let voice_wait = 0.0
 
-// Keep repeated inputs from stacking voices over the action cues.
 fn react(sample: num, gain: num, gap: num) {
   if voice_wait > 0 or sample < 0 { return }
   lt.play(sample, gain, 0)
   voice_wait = gap
 }
 
-// Lantern 1.3 Deterministic Motion Core Actors (2-bone IK, foot locking, 2nd-order springs, gaze)
 let a_hero = lt.actor_create(0, 1.12)
 lt.actor_spring(a_hero, lt.SPRING_TORSO, 5.2, 0.66, 0.48)
 lt.actor_spring(a_hero, lt.SPRING_CLOTH, 3.3, 0.42, 0.90)
@@ -118,7 +110,6 @@ let a_knights: list<num> = [
 lt.actor_spring(a_title, lt.SPRING_CLOTH, 3.0, 0.42, 0.90)
 lt.actor_spring(a_title, lt.SPRING_HEAD, 5.8, 0.76, 0.65)
 
-// Lantern 1.4 5-Bone GPU/CPU Skinned Sun-Crest Banner driven by C++-compiled locomotion.wasm!
 let skel_banner = lt.skel_create(5)
 lt.skel_bone(skel_banner, 0, -1, 0.0,  0.00, 0.0)
 lt.skel_bone(skel_banner, 1,  0, 0.0, -0.45, 0.0)
@@ -164,7 +155,6 @@ fn draw_skinned_banner(bx: num, by: num, bz: num, time_now: num, phase: num, win
   lt.skel_draw(skel_banner, bx, by, bz, 0, 0, 0, 1, 1, 1, 1.0, 0.92, 0.72, -1, 0.14)
 }
 
-// Lantern 1.4 Live Studio .glb 14-Bone Skinned Cast (Sentinel, Elder Maren, Bram, Orin & Obsidian Guardian!)
 let skel_sentinel = lt.skel_load_glb("shrine_sentinel.glb")
 let skel_maren = lt.skel_load_glb("elder_maren.glb")
 let skel_bram = lt.skel_load_glb("bram_merchant.glb")
@@ -181,7 +171,6 @@ fn draw_glb_sentinel(sx: num, sy: num, sz: num, base_yaw: num, lx: num, ly: num,
   lt.skel_draw(skel_sentinel, sx, sy, sz, 0, base_yaw, 0, 1.12, 1.12, 1.12, 1.0, 0.96, 0.88, -1, 0.14)
 }
 
-// Blooming wildflower clumps scattered across Emerald Vale
 let flw_x = [-2.4, -3.9, 2.2, 3.8, -1.9, 2.7, -5.2, 4.1, -3.1, 1.8]
 let flw_z = [ 5.5,  0.6, 5.1, 1.4, -2.8, -3.5, 4.8, -4.8, -7.2, -5.8]
 
@@ -193,7 +182,6 @@ let run_time = 0.0
 let notice_text = ""
 let notice_timer = 0.0
 
-// Hero state (smooth acceleration, traction, articulated stride, hitstop & input buffering!)
 let px = 0.0
 let pz = 5.4
 let py = 0.0
@@ -227,6 +215,48 @@ let attack_kick = 0.0
 let dash_t = 0.0
 let dash_dx = 0.0
 let dash_dz = 0.0
+
+let jump_y = 0.0
+let pvy = 0.0
+let jumpsquat_t = 0.0
+let air_jumps = 1
+let dj_flip_t = 0.0
+let fast_falling = false
+let init_dash_t = 0.0
+let dash_dir_x = 0.0
+let dash_dir_z = 0.0
+let wavedash_t = 0.0
+let air_dodge_t = 0.0
+let air_dodge_used = false
+let up_b_used = false
+let shield_on = false
+let shield_hp = 100.0
+let shield_stun_t = 0.0
+let shield_break_t = 0.0
+let parry_win_t = 0.0
+let spot_dodge_t = 0.0
+let smash_charge_t = 0.0
+let smash_charging = false
+let smash_power = 0.0
+let atk_kind = 0
+let tipper_flash_t = 0.0
+let smash_pct = 0.0
+let tumble_t = 0.0
+let tech_buf_t = 0.0
+let tech_flash_t = 0.0
+let prev_jump_held = false
+let prev_shield_held = false
+let prev_atk_held = false
+let prev_down_held = false
+let atk_hold_t = 0.0
+let dj_ring_t = 0.0
+let dj_ring_x = 0.0
+let dj_ring_y = 0.0
+let dj_ring_z = 0.0
+let kill_spark_t = 0.0
+let kill_spark_x = 0.0
+let kill_spark_y = 0.0
+let kill_spark_z = 0.0
 let cam_x = 0.0
 let cam_y = 0.0
 let cam_z = 0.0
@@ -252,8 +282,6 @@ let gate_lift = 0.0
 let boss_rise = 0.0
 let echo_primed = false
 
-// Optional east-meadow mastery duel. Read a committed lunge, dash into it,
-// then punish the opening; the earned counter technique works in every zone.
 let trial_seen = false
 let trial_started = false
 let trial_complete = false
@@ -285,8 +313,6 @@ let wave_hit = false
 let best_gems = num(lt.load_save("vale_best_gems") ?? "") ?? 0
 let best_time = num(lt.load_save("vale_best_time") ?? "") ?? 999
 
-// Original 32-bar scores: 16-bar themes return with changing orchestration.
-// MIDI pitches keep the authored harmony readable; zero is a deliberate breath.
 let bgm_timer = 0.0
 let bgm_step = 0
 let audio_zone = -1
@@ -348,7 +374,6 @@ let bushes: list<Bush> = []
 let pickups: list<Pickup> = []
 let sparks: list<Spark> = []
 
-// Lush Oak Trees framing Emerald Vale (like a windbreak)
 let tree_x = [-8.6, -7.8, -8.8, -5.8, 5.2, -6.2, 4.8]
 let tree_z = [-5.8,  0.4,  6.2, -9.2, -8.8, 7.6, 7.2]
 
@@ -401,23 +426,106 @@ fn save_campaign_progress() {
   }
 }
 
+fn smash_kb(pct: num, dmg_p: num, bkb: num, kbg: num, weight: num): num {
+  let pt = pct + dmg_p
+  let base = ((pt / 10.0 + (pt * dmg_p) / 20.0) * (200.0 / (weight + 100.0)) * 1.4) + 18.0
+  return base * (kbg / 100.0) + bkb
+}
+
+fn smash_hitlag(dmg_p: num, mult: num): num {
+  let frames = max(2, floor((dmg_p / 2.6 + 4.5) * mult))
+  return clamp(frames / 60.0, 0.033, 0.18)
+}
+
+fn smash_action_code(): num {
+  if tumble_t > 0 or shield_break_t > 0 { return 10 }
+  if spot_dodge_t > 0 { return 8 }
+  if shield_on { return 7 }
+  if air_dodge_t > 0 or wavedash_t > 0 { return 9 }
+  if smash_charging { return 1 }
+  if slash_t > 0 {
+    if atk_kind == 6 { return 6 }
+    if atk_kind == 5 { return 5 }
+    if atk_kind == 4 { return 4 }
+    if atk_kind == 2 { return 2 }
+    if atk_kind == 12 { return 12 }
+    return 0
+  }
+  if jump_y > 0.08 { return 3 }
+  if init_dash_t > 0 and dash_t <= 0 { return 11 }
+  return 0
+}
+
+fn trigger_perfect_parry(kx: num, kz: num) {
+  parry_win_t = 0.0
+  shield_stun_t = 0.0
+  dodge_flash = 0.30
+  counter_t = 3.2
+  stamina = 1.0
+  invuln = max(invuln, 0.35)
+  hitstop_t = 0.095
+  shake = max(shake, 0.22)
+  lt.play(s_counter, 0.72, 0)
+  lt.play(s_gate_bell, 0.42, 0)
+  lt.rumble(0.55, 0.65, 130)
+  spawn_sparks(px, py + 0.9, pz, 1.0, 0.95, 0.48, 18)
+  pvx = kx * 2.4
+  pvz = kz * 2.4
+  show_notice("PERFECT PARRY! Counter Ready!", 1.8)
+}
+
 fn hurt_hero(dmg: num, kx: num, kz: num) {
-  if invuln > 0 or dash_t > 0 { return }
+  if invuln > 0 or dash_t > 0 or spot_dodge_t > 0.06 or air_dodge_t > 0.08 { return }
+  if parry_win_t > 0 {
+    trigger_perfect_parry(kx, kz)
+    return
+  }
+  if shield_on and shield_hp > 0 {
+    shield_hp = max(0, shield_hp - dmg * 18.0)
+    shield_stun_t = 0.16
+    hitstop_t = 0.045
+    pvx = kx * 5.8
+    pvz = kz * 5.8
+    lt.play(s_hit_plate, 0.52, 0)
+    spawn_sparks(px, py + 0.9, pz, 0.36, 0.92, 1.0, 10)
+    if shield_hp <= 0 {
+      shield_on = false
+      shield_break_t = 2.2
+      pvy = 8.4
+      jump_y = max(jump_y, 0.12)
+      shake = 0.38
+      hitstop_t = 0.11
+      lt.sfx(3, 0.65)
+      spawn_sparks(px, py + 1.0, pz, 1.0, 0.32, 0.24, 22)
+      show_notice("SHIELD BREAK! Dizzy!", 2.2)
+    }
+    return
+  }
   hp = max(0, hp - dmg)
-  hurt_t = 0.22
+  let dmg_p = dmg * 12.0
+  smash_pct = min(300.0, smash_pct + dmg_p)
+  let kb = smash_kb(smash_pct, dmg_p, 28.0, 68.0, 100.0)
+  let launch_h = clamp(kb * 0.085, 6.5, 17.5)
+  let launch_v = clamp(kb * 0.046, 3.6, 11.2)
+  hurt_t = clamp(kb * 0.0042, 0.24, 0.68)
+  if kb >= 72.0 { tumble_t = clamp(kb * 0.0065, 0.42, 1.15) }
   combo_window = 0
   slash_t = 0
-  invuln = 1.15
-  shake = 0.28
-  hitstop_t = 0.055
+  smash_charging = false
+  smash_charge_t = 0.0
+  invuln = 1.05
+  shake = max(shake, clamp(kb * 0.0028, 0.24, 0.48))
+  hitstop_t = smash_hitlag(dmg_p, 1.0)
   lt.play(s_hit_flesh, 0.68, 0)
   if hp <= 1 { react(iri_hurt_01, 0.44, 0.75) }
   else { react(iri_hurt_02, 0.38, 0.65) }
   lt.rumble(0.7, 0.4, 180)
-  lt.actor_impulse(a_hero, kx * 2.6, -0.6, kz * 2.6, 0.055)
-  spawn_sparks(px, py + 0.8, pz, 1.0, 0.28, 0.22, 10)
-  pvx = kx * 9.5
-  pvz = kz * 9.5
+  lt.actor_impulse(a_hero, kx * 2.8, 1.2, kz * 2.8, hitstop_t)
+  spawn_sparks(px, py + 0.8, pz, 1.0, 0.28, 0.22, 12)
+  pvx = kx * launch_h
+  pvz = kz * launch_h
+  pvy = launch_v
+  jump_y = max(jump_y, 0.08)
   if hp <= 0 {
     mode = "gameover"
     if gems > best_gems {
@@ -473,10 +581,8 @@ fn setup_zone_physics() {
     // South Mossy Stone Fences
     lt.phys_box(-3.4, 7.4, 1.48, 0.44)
     lt.phys_box( 3.2, 7.4, 1.48, 0.44)
-    // Wooden Bridge Side Railings (clean open center deck, solid side rails!)
     lt.phys_box(-1.38, 7.2, 0.16, 1.32)
     lt.phys_box( 1.38, 7.2, 0.16, 1.32)
-    // North Stepped Temple Archway Pillars & Braziers (open center doorway!)
     lt.phys_box(-2.35, -9.2, 0.88, 0.88)
     lt.phys_box( 2.35, -9.2, 0.88, 0.88)
     lt.phys_circle(-3.5, -8.2, 0.52)
@@ -486,7 +592,6 @@ fn setup_zone_physics() {
       lt.phys_circle(tree_x[i], tree_z[i], 0.82)
     }
   } elif zone == 1 {
-    // Sunken Shrine Crystal Pedestals, Rune Pillars, Braziers, Treasure Chest & Archway
     lt.phys_box(-6.0, -5.6, 0.80, 0.80)
     lt.phys_box( 6.0, -5.6, 0.80, 0.80)
     lt.phys_circle(-7.8, 3.2, 0.72)
@@ -518,6 +623,8 @@ fn reset_world() {
 
   px = 0.0
   pz = 5.2
+  jump_y = 0.0
+  pvy = 0.0
   py = ground_y(px, pz)
   pvx = 0.0
   pvz = 0.0
@@ -543,6 +650,34 @@ fn reset_world() {
   dodge_flash = 0
   attack_kick = 0
   dash_t = 0.0
+  jump_y = 0.0
+  pvy = 0.0
+  jumpsquat_t = 0.0
+  air_jumps = 1
+  dj_flip_t = 0.0
+  fast_falling = false
+  init_dash_t = 0.0
+  wavedash_t = 0.0
+  air_dodge_t = 0.0
+  air_dodge_used = false
+  up_b_used = false
+  shield_on = false
+  shield_hp = 100.0
+  shield_stun_t = 0.0
+  shield_break_t = 0.0
+  parry_win_t = 0.0
+  spot_dodge_t = 0.0
+  smash_charge_t = 0.0
+  smash_charging = false
+  smash_power = 0.0
+  atk_kind = 0
+  tipper_flash_t = 0.0
+  smash_pct = 0.0
+  tumble_t = 0.0
+  tech_buf_t = 0.0
+  tech_flash_t = 0.0
+  dj_ring_t = 0.0
+  kill_spark_t = 0.0
   shake = 0.0
 
   sw0_lit = false
@@ -646,8 +781,6 @@ fn score_hz(note: num): num {
   return hz
 }
 
-// Layer environmental detail around the sampled impacts, without consuming
-// gameplay RNG or retriggering sounds every frame while an action is held.
 fn step_soundscape(dt: num) {
   audio_air -= dt
   audio_detail -= dt
@@ -659,7 +792,6 @@ fn step_soundscape(dt: num) {
   if last_step_n != audio_foot and dash_t <= 0 {
     let variation = last_step_n % 3
     if zone == 0 and pz > 5.9 and abs(px) < 1.4 {
-      // Hollow wood on the bridge, dry grass elsewhere, hard soles in stone rooms.
       lt.tone(185 + variation * 19, 0.065, 2, 0.045, -180)
     } elif zone > 0 {
       lt.tone(1020 + variation * 170, 0.035, 3, 0.040, -2400)
@@ -678,7 +810,6 @@ fn step_soundscape(dt: num) {
     }
   }
   if hp <= 3 and audio_pulse <= 0 {
-    // Quiet, widely spaced low-health cue leaves the threat telegraph audible.
     audio_pulse = 1.45
     lt.tone(76, 0.22, 6, 0.065, -25)
   }
@@ -700,7 +831,6 @@ fn step_soundscape(dt: num) {
   if audio_detail <= 0 {
     audio_detail += 3.6 + (audio_tick % 4) * 0.47
     if zone == 0 {
-      // Short bending bird calls above rustling leaves, never a repeating melody.
       lt.tone(1820 + (audio_tick % 5) * 180, 0.15, 1, 0.035, 950)
       lt.tone(2550 - (audio_tick % 3) * 160, 0.09, 5, 0.018, -1600)
     } elif zone == 1 {
@@ -751,7 +881,6 @@ fn step_bgm(dt: num, has_score: bool) {
     step_dur = 0.215
     if boss_hp <= boss_max * 0.5 { step_dur = 0.185 }
   }
-  // Carry fractional time so the score never drifts against its own pulse.
   bgm_timer = max(0, bgm_timer + step_dur)
   let beat = bgm_step % 8
   let bar = floor(bgm_step / 8) % 16
@@ -779,7 +908,6 @@ fn step_bgm(dt: num, has_score: bool) {
   elif score_arp[beat] == 3 { arp = root + 24 }
 
   if zone == 0 {
-    // Open-air chamber folk: breathed lead, uneven harp, changing inner voices.
     if note > 0 {
       let length = step_dur * 0.90
       if mel_vale[(phrase + 1) % 128] == 0 { length = step_dur * 1.85 }
@@ -803,7 +931,6 @@ fn step_bgm(dt: num, has_score: bool) {
       lt.tone(score_hz(root), 0.16, 6, 0.045 * gain, -15)
     }
   } elif zone == 1 {
-    // Submerged stone: suspended harmony, space between bell phrases, low bows.
     if note > 0 {
       let lead_wave = 5
       if section == 2 { lead_wave = 1 }
@@ -821,7 +948,6 @@ fn step_bgm(dt: num, has_score: bool) {
       lt.tone(score_hz(third + 12), 1.05, 5, 0.026 * gain, 0)
     }
   } else {
-    // Guardian: asymmetric low ostinato; brass answers grow in the second half.
     let intensity = 1.0
     if boss_state == 1 { intensity = 0.60 }
     if boss_state == 3 { intensity = 0.72 }
@@ -862,20 +988,21 @@ fn claim_sunblade() {
 }
 
 fn do_sword_hit() {
-  // One contact cue per swing, even when the blade reaches several targets.
-  // Plate takes priority so a mixed hit still reads as striking armor.
   let impact_sound = -1
   let impact_gain = 0.0
   let dmg = 1
   if has_sunblade { dmg = 2 }
   if slash_combo == 3 { dmg += 1 }
+  if atk_kind == 2 { dmg = floor(dmg * (1.8 + smash_power * 1.1)) + 1 }
+  elif atk_kind == 5 or atk_kind == 6 { dmg += 1 }
   if counter_t > 0 { dmg += 2 }
-  let reach = 2.5
-  if has_sunblade { reach = 3.0 }
+  let reach = 2.6
+  if has_sunblade { reach = 3.15 }
+  if atk_kind == 2 { reach += 0.55 }
+  elif atk_kind == 4 or atk_kind == 6 { reach += 0.25 }
   let fx = sin(yaw)
   let fz = cos(yaw)
 
-  // Either lantern can be the source. Once caught, its spark never expires.
   if zone == 0 and first_lamp == 0 and not gate_open {
     for i in 0..2 {
       let side = i * 2 - 1
@@ -931,7 +1058,6 @@ fn do_sword_hit() {
         impact_gain = max(impact_gain, 0.30)
         let by = ground_y(b.x, b.z) + 0.5
         spawn_sparks(b.x, by, b.z, 0.35, 0.90, 0.36, 9)
-        // Deterministic tumbling ruby berries + bright lime leaf petals (zero RNG perturbation)
         for bi in 0..4 {
           let ba = bi * 1.5708 + b.x
           push(sparks, Spark {
@@ -973,41 +1099,74 @@ fn do_sword_hit() {
     }
   }
 
-  // Wick 0.5 record-field compound assignment in action!
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone == zone and e.alive {
       let to_x = e.x - px
       let to_z = e.z - pz
-      let facing = (to_x * fx + to_z * fz) / max(0.01, dist(px, pz, e.x, e.z))
-      if dist(px + fx * 1.1, pz + fz * 1.1, e.x, e.z) < reach and facing > -0.18 {
-        e.hp -= dmg
+      let raw_d = dist(px, pz, e.x, e.z)
+      let facing = (to_x * fx + to_z * fz) / max(0.01, raw_d)
+      let in_arc = (slash_combo == 3 or atk_kind == 6) or facing > -0.22
+      if dist(px + fx * 1.1, pz + fz * 1.1, e.x, e.z) < reach and in_arc {
+        let is_tipper = raw_d >= reach * 0.60 and raw_d <= reach + 0.55
+        let edmg = dmg
+        if is_tipper {
+          edmg = max(dmg + 1, floor(dmg * 1.45 + 0.5))
+          tipper_flash_t = 0.22
+        }
+        e.hp -= edmg
         counter_t = 0
-        e.hurt = 0.25
+        let missing_pct = clamp((1.0 - max(0, e.hp) / max(1, e.maxhp)) * 135.0, 0, 180.0)
+        let bkb = 26.0
+        let kbg = 65.0
+        let dmg_p = 8.0 + edmg * 3.5
+        if slash_combo == 3 { bkb = 50.0  kbg = 105.0 }
+        elif atk_kind == 2 { bkb = 58.0 + smash_power * 24.0  kbg = 128.0  dmg_p = 18.0 + smash_power * 12.0 }
+        elif atk_kind == 4 { bkb = 38.0  kbg = 92.0 }
+        elif atk_kind == 5 { bkb = 54.0  kbg = 115.0 }
+        elif atk_kind == 6 { bkb = 56.0  kbg = 110.0 }
+        elif atk_kind == 12 { bkb = 42.0  kbg = 88.0 }
+        let kb = smash_kb(missing_pct, dmg_p, bkb, kbg, 95.0)
+        if is_tipper { kb *= 1.35 }
+        let launch_spd = clamp(kb * 0.092, 6.2, 19.5)
+        e.hurt = clamp(kb * 0.0044, 0.28, 0.72)
         e.state = 3
-        e.timer = 0.38
-        if slash_combo == 3 { e.hurt = 0.42  e.timer = 0.82 }
+        e.timer = clamp(kb * 0.0068, 0.45, 1.10)
         let dx = e.x - px
         let dz = e.z - pz
         let dl = max(0.01, sqrt(dx * dx + dz * dz))
-        e.vx = (dx / dl) * 8.2
-        e.vz = (dz / dl) * 8.2
-        if slash_combo == 3 { e.vx *= 1.35  e.vz *= 1.35 }
-        hitstop_t = 0.042
-        if slash_combo == 3 { hitstop_t = 0.072 }
-        shake = max(shake, 0.10)
+        e.vx = (dx / dl) * launch_spd
+        e.vz = (dz / dl) * launch_spd
+        let h_mult = 1.0
+        if is_tipper { h_mult = 1.52 }
+        elif atk_kind == 2 { h_mult = 1.38 }
+        elif atk_kind == 5 { h_mult = 1.45 }
+        hitstop_t = max(hitstop_t, smash_hitlag(dmg_p, h_mult))
+        shake = max(shake, clamp(kb * 0.0022, 0.10, 0.36))
         if impact_sound < 0 { impact_sound = s_hit_flesh }
-        if e.kind == 1 { impact_sound = s_hit_plate }
-        impact_gain = max(impact_gain, 0.56 + slash_combo * 0.025)
-        lt.rumble(0.35, 0.2, 80)
-        lt.actor_impulse(a_hero, -sin(slash_dir) * 1.4, -0.18, -cos(slash_dir) * 1.4, hitstop_t * 0.65)
+        if e.kind == 1 or is_tipper { impact_sound = s_hit_plate }
+        impact_gain = max(impact_gain, clamp(0.56 + slash_combo * 0.03 + (kb / 400.0), 0.56, 0.85))
+        lt.rumble(0.42, 0.28, 95)
+        lt.actor_impulse(a_hero, -sin(slash_dir) * 1.6, -0.22, -cos(slash_dir) * 1.6, hitstop_t * 0.65)
         if e.kind == 1 {
-          lt.actor_impulse(a_knights[i % 6], (dx / dl) * 2.6, -0.35, (dz / dl) * 2.6, 0.04)
+          lt.actor_impulse(a_knights[i % 6], (dx / dl) * 3.4, 1.2, (dz / dl) * 3.4, hitstop_t)
         }
-        spawn_sparks(e.x, ground_y(e.x, e.z) + 0.7, e.z, 0.98, 0.78, 0.32, 9)
+        if is_tipper {
+          spawn_sparks(e.x, ground_y(e.x, e.z) + 0.9, e.z, 1.0, 0.95, 0.52, 16)
+          if atk_kind == 2 or kb >= 140.0 {
+            kill_spark_t = 0.26
+            kill_spark_x = e.x
+            kill_spark_y = ground_y(e.x, e.z) + 0.9
+            kill_spark_z = e.z
+          }
+          show_notice("TIPPER SWEETSPOT!", 0.9)
+        } else {
+          spawn_sparks(e.x, ground_y(e.x, e.z) + 0.7, e.z, 0.98, 0.78, 0.32, 10)
+        }
         if e.hp <= 0 {
           e.alive = false
           gems += 5
+          spawn_sparks(e.x, ground_y(e.x, e.z) + 0.9, e.z, 1.0, 0.62, 0.16, 16)
           push(pickups, Pickup { zone: zone, kind: 0, x: e.x, z: e.z, age: 0, alive: true })
         }
       }
@@ -1031,8 +1190,6 @@ fn do_sword_hit() {
       boss_hp = max(0, boss_hp - bdmg)
       counter_t = 0
       if first_shell and boss_hp <= 12 {
-        // Break away and send a pair of pulses. The first reflected wave
-        // strips the outer shell, the second exposes the core.
         boss_hp = 12
         boss_state = 1
         boss_timer = 1.4
@@ -1101,6 +1258,10 @@ fn enter_zone(next_z: num, nx: num, nz: num) {
   pz = nz
   pvx = 0.0
   pvz = 0.0
+  jump_y = 0.0
+  pvy = 0.0
+  tumble_t = 0.0
+  air_jumps = 1
   py = ground_y(px, pz)
   cam_x = px
   cam_z = pz - 0.22
@@ -1182,7 +1343,6 @@ fn update_trial(dt: num) {
   }
   trial_timer -= dt
   if trial_state == 0 {
-    // Return to the ring between exchanges rather than chasing forever.
     trial_x = damp(trial_x, 3.3, 0.12, dt)
     trial_z = damp(trial_z, -4.5, 0.12, dt)
     if dist(trial_x, trial_z, 3.3, -4.5) < 0.2 {
@@ -1190,8 +1350,6 @@ fn update_trial(dt: num) {
       trial_timer = 1.15
     }
   } elif trial_state == 1 {
-    // Commit the direction before the charge: moving sideways is a safe dodge,
-    // while a dash into the amber lane creates the valuable counter opening.
     if trial_timer > 0.4 {
       let dl = max(0.01, dist(px, pz, trial_x, trial_z))
       trial_dx = (px - trial_x) / dl
@@ -1240,8 +1398,6 @@ fn update_trial(dt: num) {
   lt.actor_step(a_trial, dt, trial_x, t_gy, trial_z, t_face, t_spd, 0.0, 0.0, 0)
 }
 
-// Called by draw_world: the encounter explains itself with a blue invitation,
-// an amber committed charge lane, and a bright blue punish window.
 fn draw_encounter() {
   if counter_t > 0 {
     lt.arc3d(px, py + 0.16, pz, 0.72, 0.88, -pi * 0.5, -pi * 0.5 + tau * min(1, counter_t / 3), 0.2, 0.9, 1, 0.9)
@@ -1392,15 +1548,29 @@ fn update(dt: num) {
   if lt.pressed("return") { mode = "pause"  return }
   if notice_timer > 0 { notice_timer -= dt }
   if shake > 0 { shake = max(0, shake - dt * 1.5) }
-  // Preserve action edges even while an impact freezes the simulation.
+  let sm_bits = num(lt.load_save("smash_in") ?? "0") ?? 0
+  let jump_held = (sm_bits % 2) == 1
+  let shield_held = (floor(sm_bits / 2) % 2) == 1
+  let atk_held = lt.key("z") or lt.key("space") or (floor(sm_bits / 4) % 2) == 1
+  let jump_pressed = jump_held and not prev_jump_held
+  let shield_pressed = shield_held and not prev_shield_held
+  let shield_released = prev_shield_held and not shield_held
+  let down_held = lt.key("down")
+  let down_pressed = down_held and not prev_down_held
+  prev_jump_held = jump_held
+  prev_shield_held = shield_held
+  prev_atk_held = atk_held
+  prev_down_held = down_held
+
   if hitstop_t > 0 {
-    if lt.pressed("x") or lt.pressed("c") { dash_buf = 0.12 }
-    if lt.pressed("z") or lt.pressed("space") or lt.touch_pressed() { slash_buf = max(0.16, slash_cd + 0.04) }
+    if lt.pressed("x") or shield_pressed { dash_buf = 0.14  tech_buf_t = 0.16 }
+    if lt.pressed("z") or lt.pressed("space") or lt.touch_pressed() { slash_buf = max(0.18, slash_cd + 0.05) }
     hitstop_t = max(0, hitstop_t - dt)
     return
   }
   if invuln > 0 { invuln -= dt }
   hurt_t = max(0, hurt_t - dt)
+  tumble_t = max(0, tumble_t - dt)
   dodge_flash = max(0, dodge_flash - dt)
   combo_window = max(0, combo_window - dt)
   attack_kick = damp(attack_kick, 0, 0.065, dt)
@@ -1409,6 +1579,19 @@ fn update(dt: num) {
   if dash_t > 0 { dash_t -= dt }
   if slash_buf > 0 { slash_buf -= dt }
   if dash_buf > 0 { dash_buf -= dt }
+  if init_dash_t > 0 { init_dash_t = max(0, init_dash_t - dt) }
+  if wavedash_t > 0 { wavedash_t = max(0, wavedash_t - dt) }
+  if air_dodge_t > 0 { air_dodge_t = max(0, air_dodge_t - dt) }
+  if dj_flip_t > 0 { dj_flip_t = max(0, dj_flip_t - dt) }
+  if dj_ring_t > 0 { dj_ring_t = max(0, dj_ring_t - dt) }
+  if spot_dodge_t > 0 { spot_dodge_t = max(0, spot_dodge_t - dt) }
+  if shield_stun_t > 0 { shield_stun_t = max(0, shield_stun_t - dt) }
+  if shield_break_t > 0 { shield_break_t = max(0, shield_break_t - dt) }
+  if parry_win_t > 0 { parry_win_t = max(0, parry_win_t - dt) }
+  if tipper_flash_t > 0 { tipper_flash_t = max(0, tipper_flash_t - dt) }
+  if tech_buf_t > 0 { tech_buf_t = max(0, tech_buf_t - dt) }
+  if tech_flash_t > 0 { tech_flash_t = max(0, tech_flash_t - dt) }
+  if kill_spark_t > 0 { kill_spark_t = max(0, kill_spark_t - dt) }
   counter_t = max(0, counter_t - dt)
   stamina = min(1.0, stamina + dt * 0.44)
   if ember_t > 0 and ember_t <= dt {
@@ -1417,7 +1600,6 @@ fn update(dt: num) {
   }
   ember_t = max(0, ember_t - dt)
 
-  // Movement input (Keyboard WASD / Arrows / D-Pad + Mouse Hold-to-Walk!)
   let ix = 0.0
   let iz = 0.0
   if lt.key("left")  { ix -= 1 }
@@ -1438,30 +1620,51 @@ fn update(dt: num) {
       ilen = 1.0
     }
   }
+  let airborne = jump_y > 0.04 or pvy > 0.05
   if ilen > 0.01 {
     ix /= ilen
     iz /= ilen
     let tgt_yaw = atan2(ix, iz)
     let cur_spd_pre = sqrt(pvx * pvx + pvz * pvz)
     let turn_dot = ix * sin(yaw) + iz * cos(yaw)
-    // Sharp >120 deg reversal while sprinting triggers a crisp Nintendo pivot-skid (no backward slide!)
-    if cur_spd_pre > 3.2 and turn_dot < -0.45 and pivot_skid_t <= 0 and dash_t <= 0 {
-      pivot_skid_t = 0.11
-      push(sparks, Spark { x: px, y: py + 0.06, z: pz, vx: pvx * 0.22, vy: 0.95, vz: pvz * 0.22, life: 0.28, r: 0.86, g: 0.82, b: 0.68 })
+    if not airborne and not shield_on and not smash_charging and shield_break_t <= 0 and dash_t <= 0 and slash_t <= 0 and spot_dodge_t <= 0 {
+      if cur_spd_pre < 1.35 and init_dash_t <= 0 {
+        init_dash_t = 0.16
+        dash_dir_x = ix
+        dash_dir_z = iz
+        yaw = tgt_yaw
+        pvx = ix * 8.4
+        pvz = iz * 8.4
+        push(sparks, Spark { x: px - ix * 0.2, y: py + 0.08, z: pz - iz * 0.2, vx: -ix * 2.2, vy: 1.1, vz: -iz * 2.2, life: 0.24, r: 0.90, g: 0.88, b: 0.78 })
+      } elif init_dash_t > 0 and (ix * dash_dir_x + iz * dash_dir_z) < -0.42 {
+        init_dash_t = 0.16
+        dash_dir_x = ix
+        dash_dir_z = iz
+        yaw = tgt_yaw
+        pvx = ix * 8.6
+        pvz = iz * 8.6
+        lt.actor_impulse(a_hero, ix * 1.4, -0.35, iz * 1.4, 0.0)
+        push(sparks, Spark { x: px, y: py + 0.08, z: pz, vx: -ix * 2.6, vy: 1.25, vz: -iz * 2.6, life: 0.26, r: 0.94, g: 0.90, b: 0.78 })
+      } elif cur_spd_pre > 3.6 and turn_dot < -0.45 and pivot_skid_t <= 0 {
+        pivot_skid_t = 0.10
+        push(sparks, Spark { x: px, y: py + 0.06, z: pz, vx: pvx * 0.22, vy: 0.95, vz: pvz * 0.22, life: 0.28, r: 0.86, g: 0.82, b: 0.68 })
+      }
     }
-    let turn_tau = 0.020
-    if pivot_skid_t > 0 { turn_tau = 0.011 }
-    yaw = damp_angle(yaw, tgt_yaw, turn_tau, dt)
+    if not shield_on and not smash_charging and shield_break_t <= 0 {
+      let turn_tau = 0.018
+      if pivot_skid_t > 0 or init_dash_t > 0 { turn_tau = 0.008 }
+      if airborne { turn_tau = 0.055 }
+      yaw = damp_angle(yaw, tgt_yaw, turn_tau, dt)
+    }
   }
   pivot_skid_t = max(0, pivot_skid_t - dt)
 
-  // Queue a sword press through its remaining recovery; dash edges stay crisp.
-  if lt.pressed("x") { dash_buf = 0.12 }
+  if lt.pressed("x") { dash_buf = 0.12  tech_buf_t = 0.16 }
+  if shield_pressed { tech_buf_t = 0.16 }
   if lt.pressed("c") { use_active_tool() }
   let click_slash = lt.touch_pressed()
   if click_slash {
-    // 3DS bottom-right tool wheel tap cycles equipped tool!
-    if lt.touch_x() >= 300 and lt.touch_y() >= 175 and lt.touch_y() <= 204 {
+    if lt.touch_x() >= 324 and lt.touch_y() >= 216 {
       cycle_tool(1)
       click_slash = false
     } else {
@@ -1474,57 +1677,305 @@ fn update(dt: num) {
   }
   if lt.pressed("z") or lt.pressed("space") or click_slash { slash_buf = max(0.16, slash_cd + 0.04) }
 
-  // Heroic Acrobatic Dash Roll (B / X / Shift / Right-Click)
-  if dash_buf > 0 and stamina >= 0.35 and dash_t <= 0 {
+  if shield_break_t > 0 {
+    shield_on = false
+    smash_charging = false
+    if shield_break_t <= dt { shield_hp = 60.0 }
+  } elif not airborne and not wall_weave and hurt_t <= 0 and tumble_t <= 0 and dash_t <= 0 and slash_t <= 0 and spot_dodge_t <= 0 and jumpsquat_t <= 0 {
+    if shield_pressed and shield_hp > 8.0 {
+      shield_on = true
+      parry_win_t = 0.14
+      smash_charging = false
+      smash_charge_t = 0.0
+      init_dash_t = 0.0
+    }
+    if shield_on and shield_released {
+      shield_on = false
+      parry_win_t = 0.14 // Smash Ultimate Shield-Drop Perfect Parry window!
+    }
+    if shield_on and not shield_held and shield_stun_t <= 0 {
+      shield_on = false
+    }
+    if shield_on {
+      shield_hp = max(0, shield_hp - dt * 7.5)
+      if shield_hp <= 0 {
+        shield_on = false
+        shield_break_t = 2.2
+        pvy = 8.4
+        jump_y = 0.12
+        show_notice("SHIELD BREAK!", 2.0)
+      } elif down_pressed and ilen <= 0.1 and shield_stun_t <= 0 {
+        // SPOT DODGE (Shield + Down)
+        shield_on = false
+        spot_dodge_t = 0.22
+        lt.play(s_dash, 0.42, 0)
+        spawn_sparks(px, py + 0.45, pz, 0.42, 0.96, 1.0, 7)
+      } elif dash_buf > 0 and shield_stun_t <= 0 {
+        shield_on = false
+        dash_buf = 0.0
+        if ilen > 0.1 {
+          dash_t = 0.24
+          dash_dx = ix
+          dash_dz = iz
+          pvx = dash_dx * 11.4
+          pvz = dash_dz * 11.4
+          lt.play(s_dash, 0.56, 0)
+          spawn_sparks(px, py + 0.3, pz, 0.46, 0.92, 1.0, 8)
+        } else {
+          spot_dodge_t = 0.22
+          lt.play(s_dash, 0.42, 0)
+          spawn_sparks(px, py + 0.45, pz, 0.42, 0.96, 1.0, 7)
+        }
+      }
+    } else {
+      shield_hp = min(100.0, shield_hp + dt * 15.0)
+    }
+  } else {
+    shield_on = false
+    if shield_break_t <= 0 { shield_hp = min(100.0, shield_hp + dt * 12.0) }
+  }
+
+  if jump_pressed and not wall_weave and not hook_pulling and hurt_t <= 0 and tumble_t <= 0 and shield_break_t <= 0 and air_dodge_t <= 0 {
+    if not airborne and jumpsquat_t <= 0 {
+      shield_on = false
+      smash_charging = false
+      wavedash_t = 0.0
+      jumpsquat_t = 0.052
+      lt.actor_impulse(a_hero, 0.0, -1.5, 0.0, 0.0)
+    } elif airborne and air_jumps > 0 and slash_t <= 0.08 {
+      air_jumps -= 1
+      pvy = 10.4
+      fast_falling = false
+      dj_flip_t = 0.34
+      dj_ring_t = 0.30
+      dj_ring_x = px
+      dj_ring_y = py
+      dj_ring_z = pz
+      if ilen > 0.01 {
+        pvx = lerp(pvx, ix * 6.0, 0.65)
+        pvz = lerp(pvz, iz * 6.0, 0.65)
+      }
+      lt.tone(420, 0.12, 2, 0.16, 260)
+      lt.actor_impulse(a_hero, 0.0, 1.6, 0.0, 0.0)
+      spawn_sparks(px, py + 0.1, pz, 0.94, 0.97, 1.0, 8)
+    }
+  }
+  if jumpsquat_t > 0 {
+    jumpsquat_t -= dt
+    if jumpsquat_t <= 0 {
+      jumpsquat_t = 0.0
+      if jump_held { pvy = 11.4 }
+      else { pvy = 7.4 }
+      jump_y = max(jump_y, 0.06)
+      fast_falling = false
+      airborne = true
+      lt.tone(310, 0.10, 2, 0.14, 180)
+      spawn_sparks(px, ground_y(px, pz) + 0.08, pz, 0.92, 0.90, 0.80, 6)
+    }
+  }
+  if airborne and not fast_falling and pvy <= 0.3 and down_pressed and air_dodge_t <= 0 and hurt_t <= 0 {
+    fast_falling = true
+    pvy = min(pvy, -13.6)
+    spawn_sparks(px, py + 0.95, pz, 1.0, 1.0, 0.92, 6)
+    lt.tone(860, 0.07, 5, 0.10, -280)
+  }
+
+  if airborne and not wall_weave and not hook_pulling and hurt_t <= 0 and tumble_t <= 0 and shield_break_t <= 0 {
+    if (shield_pressed or (dash_buf > 0 and not lt.key("up"))) and not air_dodge_used and air_dodge_t <= 0 {
+      dash_buf = 0.0
+      air_dodge_used = true
+      air_dodge_t = 0.28
+      slash_t = 0.0
+      let adx = sin(yaw)
+      let adz = cos(yaw)
+      if ilen > 0.01 { adx = ix  adz = iz }
+      if jump_y < 1.15 {
+        pvx = adx * 12.2
+        pvz = adz * 12.2
+        pvy = -12.5
+      } else {
+        pvx = adx * 9.8
+        pvz = adz * 9.8
+        pvy = max(pvy * 0.25, 1.8)
+      }
+      lt.play(s_dash, 0.56, 0)
+      spawn_sparks(px, py + 0.55, pz, 0.58, 0.94, 1.0, 10)
+    } elif dash_buf > 0 and lt.key("up") and not up_b_used and air_dodge_t <= 0 {
+      dash_buf = 0.0
+      up_b_used = true
+      atk_kind = 6
+      slash_combo = 3
+      slash_duration = 0.36
+      slash_t = 0.36
+      slash_cd = 0.38
+      slash_dir = yaw
+      pvy = 13.6
+      fast_falling = false
+      pvx = lerp(pvx, sin(yaw) * 4.8, 0.65)
+      pvz = lerp(pvz, cos(yaw) * 4.8, 0.65)
+      lt.play(s_cut3, 0.74, 0)
+      lt.tone(540, 0.24, 2, 0.16, 420)
+      spawn_sparks(px, py + 0.5, pz, 0.38, 0.88, 1.0, 14)
+      do_sword_hit()
+    }
+  }
+
+  if not airborne and not shield_on and dash_buf > 0 and stamina >= 0.35 and dash_t <= 0 and shield_break_t <= 0 {
     dash_buf = 0.0
     dash_t = 0.24
+    smash_charging = false
     slash_t = 0
     slash_cd = min(slash_cd, 0.06)
     stamina -= 0.35
     if ilen > 0.01 { dash_dx = ix  dash_dz = iz }
     else { dash_dx = sin(yaw)  dash_dz = cos(yaw) }
-    pvx = dash_dx * 11.2
-    pvz = dash_dz * 11.2
+    pvx = dash_dx * 11.4
+    pvz = dash_dz * 11.4
     lt.play(s_dash, 0.60, 0)
     lt.actor_impulse(a_hero, dash_dx * 1.9, -0.5, dash_dz * 1.9, 0.0)
     react(iri_dash_01, 0.34, 1.25)
     spawn_sparks(px, py + 0.35, pz, 0.82, 0.65, 1.0, 7)
   }
 
-  // Sword Slash (A / Z / Space OR Mouse Left-Click Aim-to-Slash!)
-  if slash_buf > 0 and slash_cd <= 0 and hurt_t <= 0 {
-    slash_buf = 0.0
-    if combo_window > 0 and slash_combo < 3 { slash_combo += 1 }
-    else { slash_combo = 1 }
-    combo_window = 0.72
-    slash_t = 0.22
-    slash_cd = 0.26
-    if slash_combo == 2 { slash_cd = 0.23 }
-    if slash_combo == 3 { slash_cd = 0.38 }
-    slash_dir = yaw
-    attack_kick = 0.42 + slash_combo * 0.18
-    // Slight forward combat lunge for crisp sword feel!
-    pvx += sin(yaw) * (2.0 + slash_combo * 0.6)
-    pvz += cos(yaw) * (2.0 + slash_combo * 0.6)
-    if slash_combo == 1 { lt.play(s_cut1, 0.64, 0) }
-    elif slash_combo == 2 { lt.play(s_cut2, 0.64, 0) }
-    else { lt.play(s_cut3, 0.72, 0) }
-    do_sword_hit()
-    if slash_combo == 3 and mode == "play" { react(iri_cut_03, 0.42, 0.80) }
+  if atk_held and not airborne and not shield_on and hurt_t <= 0 and tumble_t <= 0 and shield_break_t <= 0 and dash_t <= 0 {
+    atk_hold_t += dt
+    if atk_hold_t >= 0.16 and not smash_charging and slash_t <= 0.12 {
+      smash_charging = true
+      smash_charge_t = 0.0
+      slash_t = 0.0
+      slash_cd = 0.0
+      slash_buf = 0.0
+      lt.tone(240, 0.18, 2, 0.12, 160)
+    }
+  } else {
+    atk_hold_t = 0.0
   }
 
-  // Smooth Traction, Acceleration & Braking Physics!
+  if smash_charging {
+    smash_charge_t = min(1.0, smash_charge_t + dt)
+    pvx *= max(0, 1.0 - dt * 16.0)
+    pvz *= max(0, 1.0 - dt * 16.0)
+    if floor(t * 24) % 3 == 0 {
+      spawn_sparks(px - sin(yaw) * 0.45, py + 0.85, pz - cos(yaw) * 0.45, 1.0, 0.84, 0.24, 1)
+    }
+    if not atk_held or smash_charge_t >= 1.0 {
+      // RELEASE CHARGED FORWARD SMASH!!
+      smash_power = smash_charge_t
+      smash_charging = false
+      smash_charge_t = 0.0
+      atk_kind = 2
+      slash_combo = 3
+      slash_duration = 0.32
+      slash_t = 0.32
+      slash_cd = 0.40
+      slash_dir = yaw
+      attack_kick = 0.85 + smash_power * 0.35
+      pvx = sin(yaw) * (5.2 + smash_power * 3.4)
+      pvz = cos(yaw) * (5.2 + smash_power * 3.4)
+      lt.play(s_cut3, 0.82, 0)
+      lt.tone(180 + smash_power * 160, 0.22, 4, 0.16, 220)
+      react(iri_cut_03, 0.48, 0.70)
+      do_sword_hit()
+    }
+  } elif slash_buf > 0 and slash_cd <= 0 and hurt_t <= 0 and tumble_t <= 0 and shield_break_t <= 0 and air_dodge_t <= 0 {
+    slash_buf = 0.0
+    shield_on = false
+    slash_dir = yaw
+    if airborne {
+      if down_held or fast_falling {
+        atk_kind = 5
+        slash_combo = 3
+        slash_duration = 0.30
+        slash_t = 0.30
+        slash_cd = 0.34
+        pvy = min(pvy, -11.8)
+        lt.play(s_cut3, 0.72, 0)
+        do_sword_hit()
+      } else {
+        atk_kind = 4
+        slash_combo = 1
+        slash_duration = 0.24
+        slash_t = 0.24
+        slash_cd = 0.26
+        pvx += sin(yaw) * 1.6
+        pvz += cos(yaw) * 1.6
+        lt.play(s_cut2, 0.68, 0)
+        do_sword_hit()
+      }
+    } elif init_dash_t > 0 or wavedash_t > 0 {
+      // DASH ATTACK LUNGE!
+      atk_kind = 12
+      slash_combo = 2
+      slash_duration = 0.26
+      slash_t = 0.26
+      slash_cd = 0.30
+      init_dash_t = 0.0
+      wavedash_t = 0.0
+      pvx = sin(yaw) * 9.2
+      pvz = cos(yaw) * 9.2
+      lt.play(s_cut2, 0.70, 0)
+      do_sword_hit()
+    } else {
+      atk_kind = 0
+      if combo_window > 0 and slash_combo < 3 { slash_combo += 1 }
+      else { slash_combo = 1 }
+      combo_window = 0.72
+      slash_duration = 0.22
+      if slash_combo == 3 { slash_duration = 0.30 }
+      slash_t = slash_duration
+      slash_cd = 0.21
+      if slash_combo == 2 { slash_cd = 0.20 }
+      if slash_combo == 3 { slash_cd = 0.34 }
+      attack_kick = 0.44 + slash_combo * 0.20
+      pvx += sin(yaw) * (2.6 + slash_combo * 0.75)
+      pvz += cos(yaw) * (2.6 + slash_combo * 0.75)
+      if slash_combo == 1 { lt.play(s_cut1, 0.66, 0) }
+      elif slash_combo == 2 { lt.play(s_cut2, 0.68, 0) }
+      else { lt.play(s_cut3, 0.76, 0) }
+      do_sword_hit()
+      if slash_combo == 3 and mode == "play" { react(iri_cut_03, 0.42, 0.80) }
+    }
+  }
+
   if dash_t > 0 {
     pvx = lerp(pvx, dash_dx * 10.8, min(1, dt * 12))
     pvz = lerp(pvz, dash_dz * 10.8, min(1, dt * 12))
-  } elif hurt_t > 0 {
-    // Brief recoil keeps a hit readable. A dash can still break out immediately.
-    pvx *= max(0, 1 - dt * 5)
-    pvz *= max(0, 1 - dt * 5)
+  } elif hurt_t > 0 or tumble_t > 0 {
+    if ilen > 0.01 {
+      pvx += ix * 4.2 * dt
+      pvz += iz * 4.2 * dt
+    }
+    let kdrag = 2.6
+    if not airborne { kdrag = 6.2 }
+    pvx *= max(0, 1 - dt * kdrag)
+    pvz *= max(0, 1 - dt * kdrag)
+  } elif wavedash_t > 0 {
+    let wdrag = max(0, 1.0 - dt * 5.2)
+    pvx *= wdrag
+    pvz *= wdrag
+    if floor(t * 60) % 2 == 0 {
+      push(sparks, Spark { x: px, y: py + 0.05, z: pz, vx: -pvx * 0.14, vy: 0.7, vz: -pvz * 0.14, life: 0.22, r: 0.88, g: 0.90, b: 0.94 })
+    }
+  } elif shield_on or shield_stun_t > 0 or shield_break_t > 0 or spot_dodge_t > 0 or smash_charging {
+    let sdrag = max(0, 1.0 - dt * 18.0)
+    pvx *= sdrag
+    pvz *= sdrag
+  } elif airborne {
+    // Responsive Smash Air Drift!
+    if air_dodge_t > 0 {
+      pvx *= max(0, 1.0 - dt * 3.2)
+      pvz *= max(0, 1.0 - dt * 3.2)
+    } elif ilen > 0.01 {
+      pvx = lerp(pvx, ix * 5.8, min(1, dt * 7.8))
+      pvz = lerp(pvz, iz * 5.8, min(1, dt * 7.8))
+    } else {
+      pvx *= max(0, 1.0 - dt * 2.2)
+      pvz *= max(0, 1.0 - dt * 2.2)
+    }
   } elif ilen > 0.01 {
-    let target_spd = 5.35
-    if slash_t > 0.06 { target_spd = 2.6 }
-    // Real-world physics: steep uphill gravity resistance, brisk downhill momentum, and shallow-water wade drag!
+    let target_spd = 5.85
+    if init_dash_t > 0 { target_spd = 8.4 }
+    if slash_t > 0.06 { target_spd = 2.8 }
     let sgx = (ground_y(px + 0.30, pz) - ground_y(px - 0.30, pz)) / 0.60
     let sgz = (ground_y(px, pz + 0.30) - ground_y(px, pz - 0.30)) / 0.60
     let slope_dot = sgx * ix + sgz * iz
@@ -1534,20 +1985,20 @@ fn update(dt: num) {
     if zone == 6 and py < 0.06 {
       target_spd *= 0.84
     }
-    // Coupled Nintendo steering: brief brake during 180-deg pivot skid + smooth walk-to-sprint ramp!
     let align = clamp(ix * sin(yaw) + iz * cos(yaw), 0.0, 1.0)
     if pivot_skid_t > 0 {
       let skid_drag = max(0, 1.0 - dt * 18.0)
       pvx *= skid_drag
       pvz *= skid_drag
     } else {
-      let steer_spd = target_spd * (0.45 + 0.55 * align)
-      let accel_rate = lerp(9.5, 13.5, clamp(move_spd, 0.0, 1.0))
+      let steer_spd = target_spd * (0.52 + 0.48 * align)
+      let accel_rate = lerp(11.0, 16.5, clamp(move_spd, 0.0, 1.0))
+      if init_dash_t > 0 { accel_rate = 22.0 }
       pvx = lerp(pvx, ix * steer_spd, min(1, dt * accel_rate))
       pvz = lerp(pvz, iz * steer_spd, min(1, dt * accel_rate))
     }
   } else {
-    let drag = max(0, 1.0 - dt * 14.0)
+    let drag = max(0, 1.0 - dt * 15.0)
     pvx *= drag
     pvz *= drag
   }
@@ -1555,17 +2006,89 @@ fn update(dt: num) {
   if not wall_weave and not hook_pulling {
     px += pvx * dt
     pz += pvz * dt
+    let grav = 28.0
+    if fast_falling { grav = 44.0 }
+    if jump_y > 0 or pvy > 0 {
+      pvy -= grav * dt
+      jump_y += pvy * dt
+      if jump_y <= 0.0 {
+        let impact_vy = -pvy
+        jump_y = 0.0
+        pvy = 0.0
+        air_jumps = 1
+        fast_falling = false
+        up_b_used = false
+        let was_air_dodging = air_dodge_t > 0
+        air_dodge_used = false
+        air_dodge_t = 0.0
+        if was_air_dodging and sqrt(pvx * pvx + pvz * pvz) > 2.5 {
+          wavedash_t = 0.24
+          slash_cd = 0.0
+          lt.sfx(8, 0.28)
+          spawn_sparks(px, ground_y(px, pz) + 0.08, pz, 0.72, 0.96, 1.0, 10)
+        } elif tumble_t > 0 {
+          if tech_buf_t > 0 {
+            tumble_t = 0.0
+            hurt_t = 0.0
+            tech_buf_t = 0.0
+            tech_flash_t = 0.28
+            invuln = max(invuln, 0.32)
+            if ilen > 0.01 { pvx = ix * 9.5  pvz = iz * 9.5 }
+            else { pvx *= 0.25  pvz *= 0.25 }
+            lt.tone(720, 0.14, 5, 0.18, 220)
+            spawn_sparks(px, ground_y(px, pz) + 0.25, pz, 0.25, 1.0, 0.55, 14)
+            show_notice("TECH!", 1.1)
+          } else {
+            if impact_vy > 6.5 {
+              pvy = impact_vy * 0.32
+              jump_y = 0.05
+              shake = max(shake, 0.18)
+              lt.sfx(8, 0.36)
+              spawn_sparks(px, ground_y(px, pz) + 0.08, pz, 0.88, 0.82, 0.72, 8)
+            } else {
+              tumble_t = 0.0
+            }
+          }
+        } elif atk_kind == 5 and slash_t > 0 {
+          shake = max(shake, 0.24)
+          lt.play(s_hit_plate, 0.52, 0)
+          spawn_sparks(px, ground_y(px, pz) + 0.12, pz, 1.0, 0.76, 0.26, 14)
+          do_sword_hit()
+        } elif impact_vy > 3.5 {
+          lt.sfx(8, 0.22)
+          spawn_sparks(px, ground_y(px, pz) + 0.06, pz, 0.84, 0.82, 0.70, 5)
+        }
+      }
+    }
 
-    // Solid 2.5D/3D Circle-vs-AABB & Circle-vs-Cylinder Sliding Collision Resolution!
+    let pre_x = px
+    let pre_z = pz
     if lt.phys_resolve(px, pz, 0.44) {
       px = lt.phys_x()
       pz = lt.phys_z()
+      let w_spd = sqrt(pvx * pvx + pvz * pvz)
+      if (hurt_t > 0 or tumble_t > 0) and w_spd > 6.2 {
+        let wx = px - pre_x
+        let wz = pz - pre_z
+        let wl = max(0.001, sqrt(wx * wx + wz * wz))
+        let wn_x = wx / wl
+        let wn_z = wz / wl
+        let vn = pvx * wn_x + pvz * wn_z
+        if vn < 0 {
+          pvx = (pvx - 1.68 * vn * wn_x) * 0.72
+          pvz = (pvz - 1.68 * vn * wn_z) * 0.72
+          pvy = max(pvy, 4.4)
+          jump_y = max(jump_y, 0.14)
+          shake = max(shake, 0.24)
+          lt.sfx(2, 0.48)
+          spawn_sparks(px, py + 0.7, pz, 0.94, 0.86, 0.68, 10)
+        }
+      }
     }
   }
   update_tools_and_weave(dt, ix, iz)
   poll_host_commands_and_net()
 
-  // Advance articulated stride phase with slope-adaptive C++ WASM cadence!
   let cur_spd = sqrt(pvx * pvx + pvz * pvz)
   prev_move_spd = move_spd
   move_spd = clamp(cur_spd / 5.35, 0.0, 1.25)
@@ -1605,7 +2128,6 @@ fn update(dt: num) {
     enter_zone(tz, tx, tzz)
   }
 
-  // Keep hero off the east caustic riverbank cliff in Zone 0
   if zone == 0 {
     px = clamp(px, -8.8, 5.4)
     pz = clamp(pz, -9.2, 8.8)
@@ -1613,7 +2135,8 @@ fn update(dt: num) {
     px = clamp(px, -9.4, 9.4)
     pz = clamp(pz, -9.4, 9.4)
   }
-  py = ground_y(px, pz)
+  let gy_here = ground_y(px, pz)
+  py = gy_here + jump_y
 
   if zone == 0 and not gate_open and first_lamp != 0 and dash_t > 0 {
     let target_x = -3.2 * first_lamp
@@ -1629,7 +2152,6 @@ fn update(dt: num) {
   }
   if gate_open { gate_lift = min(1, gate_lift + dt * 1.35) }
 
-  // The same dash carries shrine fire and later returns the Guardian's wave.
   if zone == 1 and ember_t > 0 and dash_t > 0 {
     if not relay_west and dist(px, pz, -3.0, -5.6) < 1.2 {
       relay_west = true
@@ -1659,7 +2181,6 @@ fn update(dt: num) {
 
   update_trial(dt)
 
-  // Update Enemies (Wick 0.5 field compound ops!)
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone != zone or not e.alive { continue }
@@ -1686,7 +2207,6 @@ fn update(dt: num) {
             e.state = 1
             e.timer = 0.62
             if e.kind == 1 { e.timer = 0.88 }
-            // Commit immediately. Side-stepping the lane is real counterplay.
             e.ax = dx / dl
             e.az = dz / dl
             e.hx = e.ax
@@ -1739,6 +2259,14 @@ fn update(dt: num) {
     }
     if e.kind == 1 {
       let k_gy = ground_y(e.x, e.z)
+      let k_spd_kb = sqrt(e.vx * e.vx + e.vz * e.vz)
+      let k_lift = 0.0
+      if e.hurt > 0 and k_spd_kb > 4.2 {
+        k_lift = sin(clamp(e.hurt / 0.55, 0, 1) * pi) * min(2.1, k_spd_kb * 0.13)
+        if floor(t * 30) % 2 == 0 {
+          push(sparks, Spark { x: e.x, y: k_gy + k_lift + 0.5, z: e.z, vx: -e.vx * 0.1, vy: 0.6, vz: -e.vz * 0.1, life: 0.24, r: 0.92, g: 0.92, b: 0.95 })
+        }
+      }
       let k_face = atan2(px - e.x, pz - e.z)
       if e.state == 1 or e.state == 2 { k_face = atan2(e.ax, e.az) }
       let k_spd = 0.35
@@ -1746,20 +2274,18 @@ fn update(dt: num) {
       elif e.state == 2 { k_spd = 1.15 }
       lt.actor_ground(a_knights[i % 6], k_gy, 0.0, 0.0)
       lt.actor_look(a_knights[i % 6], px, py + 1.25, pz, 0.90)
-      lt.actor_step(a_knights[i % 6], dt, e.x, k_gy, e.z, k_face, k_spd, 0.0, 0.0, 0)
+      lt.actor_step(a_knights[i % 6], dt, e.x, k_gy + k_lift, e.z, k_face, k_spd, 0.0, 0.0, 0)
     }
 
   }
 
   update_boss(dt)
 
-  // Step Lantern 1.3 Motion Core for Iri (terrain-normal foot-locking, gaze tracking & dust)
   let gx1 = ground_y(px + 0.28, pz)
   let gx0 = ground_y(px - 0.28, pz)
   let gz1 = ground_y(px, pz + 0.28)
   let gz0 = ground_y(px, pz - 0.28)
-  lt.actor_ground(a_hero, py, (gx1 - gx0) / 0.56, (gz1 - gz0) / 0.56)
-  // Upper-body gaze tracks nearest active threat, boss, or village elder
+  lt.actor_ground(a_hero, gy_here, (gx1 - gx0) / 0.56, (gz1 - gz0) / 0.56)
   let look_w = 0.0
   let look_x = px + sin(yaw) * 4.0
   let look_y = py + 1.35
@@ -1788,6 +2314,7 @@ fn update(dt: num) {
   if slash_t > 0 { sw_p = clamp(1.0 - slash_t / slash_duration, 0.01, 1.0) }
   let ds_p = 0.0
   if dash_t > 0 { ds_p = clamp(1.0 - dash_t / 0.24, 0.01, 1.0) }
+  elif dj_flip_t > 0 { ds_p = clamp(1.0 - dj_flip_t / 0.34, 0.01, 1.0) }
   let h_face = yaw
   if sw_p > 0 and dash_t <= 0 and not wall_weave { h_face = slash_dir }
   let ww_flag = 0
@@ -1811,7 +2338,6 @@ fn update(dt: num) {
       life: 0.26, r: 0.80, g: 0.78, b: 0.64
     })
   }
-  // Nintendo stop-skid dust puff on abrupt halt from sprint (rolling peak window so it actually fires!)
   if peak_move_spd > 0.64 and move_spd < 0.22 and dash_t <= 0 and not wall_weave {
     peak_move_spd = move_spd
     push(sparks, Spark { x: px + cos(yaw) * 0.16, y: py + 0.06, z: pz - sin(yaw) * 0.16, vx: sin(yaw) * 0.55, vy: 0.9, vz: cos(yaw) * 0.55, life: 0.30, r: 0.84, g: 0.80, b: 0.66 })
@@ -1852,7 +2378,14 @@ fn update(dt: num) {
       sp.x += sp.vx * dt
       sp.y += sp.vy * dt
       sp.z += sp.vz * dt
-      sp.vy -= 9.8 * dt
+      sp.vy -= 14.5 * dt
+      let sgy = ground_y(sp.x, sp.z) + 0.04
+      if sp.y < sgy {
+        sp.y = sgy
+        sp.vy = abs(sp.vy) * 0.46
+        sp.vx *= 0.72
+        sp.vz *= 0.72
+      }
       push(next_sparks, sp)
     }
   }
@@ -1860,8 +2393,6 @@ fn update(dt: num) {
 
   let sx = (rand() - 0.5) * shake * 0.8
   let sy = (rand() - 0.5) * shake * 0.8
-  // Track a focus point instead of swinging the eye around each time Iri turns.
-  // Cap the lead during a dash. Keep shake out of the tracking integrator.
   let lead_x = clamp(pvx * 0.22, -1.15, 1.15)
   let lead_z = clamp(pvz * 0.21, -1.25, 1.25)
   let aim_x = px + lead_x
@@ -1876,7 +2407,6 @@ fn update(dt: num) {
       widen = 1.6
     }
   } elif zone == 1 {
-    // Pull out as the two halves of the relay come into view.
     widen = 1.0 - smoothstep(-4, 0, pz)
     aim_x = clamp(aim_x, -6.2 + widen * 3, 6.2 - widen * 3)
     aim_z = max(-7.6, aim_z)
@@ -1897,64 +2427,105 @@ fn update(dt: num) {
 }
 
 fn draw_hero() {
+  let gy_sh = ground_y(px, pz)
+  lt.shadow(px, gy_sh + 0.03, pz, max(0.32, 0.78 - jump_y * 0.14), max(0.18, 0.44 - jump_y * 0.08))
 
-  lt.shadow(px, py + 0.03, pz, 0.78, 0.44)
+  // Expanding White Smash Double-Jump Air-Ring!
+  if dj_ring_t > 0 {
+    let dr_p = 1.0 - dj_ring_t / 0.30
+    let dr0 = 0.30 + dr_p * 1.15
+    lt.arc3d(dj_ring_x, dj_ring_y + 0.12, dj_ring_z, dr0, dr0 + 0.14, 0, tau, 0.94, 0.98, 1.0, (1.0 - dr_p) * 0.82)
+  }
+
+  if shield_on and shield_hp > 0 {
+    let sh_r = 0.52 + (shield_hp / 100.0) * 0.62
+    let scr = 0.32  let scg = 0.90  let scb = 1.0
+    if shield_hp < 35 { scr = 1.0  scg = 0.28  scb = 0.22 }
+    elif shield_hp < 65 { scr = 1.0  scg = 0.80  scb = 0.26 }
+    lt.arc3d(px, py + 0.88, pz, sh_r - 0.12, sh_r, 0, tau, scr, scg, scb, 0.78)
+    lt.arc3d(px, py + 0.42, pz, sh_r * 0.72, sh_r * 0.84, 0, tau, scr, scg, scb, 0.58)
+    lt.arc3d(px, py + 1.32, pz, sh_r * 0.62, sh_r * 0.74, 0, tau, scr, scg, scb, 0.58)
+  }
+
+  if smash_charging {
+    let ch_r = 0.75 + sin(t * 28.0) * 0.12 + smash_charge_t * 0.55
+    lt.arc3d(px, py + 0.20, pz, ch_r, ch_r + 0.14, 0, tau, 1.0, 0.82, 0.18, 0.75)
+    lt.arc3d(px, py + 0.92, pz, ch_r * 0.68, ch_r * 0.78, t * 7, t * 7 + 4.4, 1.0, 0.94, 0.52, 0.85)
+  }
+
+  // Ground Tech Green Flash Ring!
+  if tech_flash_t > 0 {
+    let tp = 1.0 - tech_flash_t / 0.28
+    lt.arc3d(px, py + 0.35, pz, 0.4 + tp * 1.1, 0.58 + tp * 1.1, 0, tau, 0.26, 1.0, 0.56, (1.0 - tp) * 0.92)
+  }
+
+  if kill_spark_t > 0 {
+    let kp = 1.0 - kill_spark_t / 0.26
+    let kr = 0.45 + kp * 2.2
+    lt.arc3d(kill_spark_x, kill_spark_y, kill_spark_z, kr, kr + 0.26, 0, tau, 1.0, 0.24, 0.12, (1.0 - kp) * 0.95)
+    lt.arc3d(kill_spark_x, kill_spark_y + 0.14, kill_spark_z, kr * 0.6, kr * 0.8, 0, tau, 1.0, 0.92, 0.38, (1.0 - kp) * 0.92)
+  }
 
   let swing_prog = 0.0
   if slash_t > 0 {
-    swing_prog = clamp(1.0 - slash_t / slash_duration, 0.01, 1.0)
-    // The blade winds up, crosses the body, then settles. The trail follows
-    // the leading edge for a fraction of a swing, leaving the target visible.
-    let reach = 2.08
-    let sweep = 1.18
-    let sr = 0.42  let sg = 0.94  let sb = 1.0
-    if has_sunblade or slash_combo == 3 { sr = 1.0  sg = 0.76  sb = 0.18 }
-    if slash_combo == 3 { reach = 2.38  sweep = 1.49 }
+    swing_prog = clamp(1.0 - slash_t / max(0.08, slash_duration), 0.01, 1.0)
+    let reach = 2.25
+    let sweep = 1.32
+    let sr = 0.36  let sg = 0.92  let sb = 1.0
+    if has_sunblade or slash_combo == 3 or atk_kind == 2 { sr = 1.0  sg = 0.72  sb = 0.16 }
+    if atk_kind == 2 { reach = 2.95  sweep = 1.75  sr = 1.0  sg = 0.42  sb = 0.14 }
+    elif atk_kind == 6 { reach = 2.45  sweep = 2.80  sr = 0.32  sg = 0.86  sb = 1.0 }
+    elif slash_combo == 3 { reach = 2.55  sweep = 2.65 }
     let arc_a = atan2(cos(slash_dir), sin(slash_dir))
-    let head = smoothstep(0.16, 0.67, swing_prog)
-    let tail = smoothstep(0.28, 0.96, swing_prog)
+    let head = smoothstep(0.10, 0.48, swing_prog)
+    let tail = smoothstep(0.24, 0.92, swing_prog)
     let a = arc_a - sweep + tail * sweep * 2
     let b = arc_a - sweep + head * sweep * 2
-    if slash_combo == 2 {
+    if slash_combo == 2 and atk_kind == 0 {
       a = arc_a + sweep - head * sweep * 2
       b = arc_a + sweep - tail * sweep * 2
     }
     if b - a > 0.04 {
-      // Tier 6: Multi-tiered 3D swept sword ribbon trail + live weapon-tip spark wake!
-      let height = py + 0.72 + (1 - head) * 0.34
-      let tilt_h = 0.06
+      let height = py + 0.76 + (1 - head) * 0.36
+      if atk_kind == 6 { height = py + 0.45 + head * 1.15 }
+      elif atk_kind == 5 { height = py + 0.25 }
+      let tilt_h = 0.08
       if slash_combo == 2 { tilt_h = -0.14 }
-      elif slash_combo == 3 { tilt_h = 0.18 }
-      lt.arc3d(px, height, pz, reach - 0.76, reach, a, b, sr, sg, sb, 0.42)
-      lt.arc3d(px, height + 0.03 + tilt_h * 0.4, pz, reach - 0.16, reach + 0.05, a, b, 1, 1, 0.96, 0.94)
-      lt.arc3d(px, height - 0.09 - tilt_h * 0.5, pz, reach - 0.48, reach - 0.14, a, b, sr * 0.95, sg * 0.85, sb, 0.48)
-      if slash_combo == 3 {
-        lt.arc3d(px, height + 0.14, pz, reach - 0.38, reach + 0.12, a, b, 1, 0.62, 0.08, 0.92)
+      elif slash_combo == 3 or atk_kind == 2 { tilt_h = 0.18 }
+      lt.arc3d(px, height, pz, reach - 0.82, reach, a, b, sr, sg, sb, 0.48)
+      lt.arc3d(px, height + 0.03 + tilt_h * 0.4, pz, reach - 0.22, reach + 0.08, a, b, 1, 1, 0.96, 0.96)
+      lt.arc3d(px, height - 0.09 - tilt_h * 0.5, pz, reach - 0.52, reach - 0.16, a, b, sr * 0.95, sg * 0.85, sb, 0.52)
+      if slash_combo == 3 or atk_kind == 2 or atk_kind == 6 {
+        lt.arc3d(px, height + 0.14, pz, reach - 0.40, reach + 0.16, a, b, 1, 0.62, 0.08, 0.94)
       }
       let wtx = lt.actor_bone_x(a_hero, lt.BONE_WEAPON_TIP)
       let wty = lt.actor_bone_y(a_hero, lt.BONE_WEAPON_TIP)
       let wtz = lt.actor_bone_z(a_hero, lt.BONE_WEAPON_TIP)
-      lt.draw_fx(m_sphere, wtx, wty, wtz, 0, 0, 0, 0.16, 0.16, 0.16, 1.0, 0.94, 0.64, -1, 0, 0, 0.95)
+      lt.draw_fx(m_sphere, wtx, wty, wtz, 0, 0, 0, 0.18, 0.18, 0.18, 1.0, 0.94, 0.64, -1, 0, 0, 0.96)
     }
   }
   let dash_prog = 0.0
   if dash_t > 0 { dash_prog = clamp(1.0 - (dash_t / 0.24), 0.01, 1.0) }
-  let upg = 0.0
-  if has_sunblade { upg = 1.0 }
+  let upg = 0
+  if has_sunblade { upg += 1 }
   if swing_prog > 0 { upg += 2 * max(0, slash_combo - 1) }
+  let act_code = smash_action_code()
+  upg += act_code * 32
+  if fast_falling { upg += 512 }
+  if tipper_flash_t > 0 { upg += 1024 }
   if dodge_flash > 0 {
     let spread = 0.7 + 1.22 * (1 - dodge_flash / 0.24)
     lt.arc3d(px, py + 0.08, pz, spread, spread + 0.1, 0, tau, 0.4, 1, 0.94, dodge_flash * 3)
   }
   let hflash = 0.0
   if invuln > 0 { hflash = 0.46 + 0.35 * cos(t * 14) }
+  if tipper_flash_t > 0 { hflash = max(hflash, 0.65) }
 
   if ember_t > 0 or (has_sunblade and dash_t > 0) {
     lt.arc3d(px, py + 0.12, pz, 0.5, 0.8, t * 3, t * 3 + 4.6, 1, 0.74, 0.18, 0.8)
     lt.draw_fx(m_sphere, px - sin(yaw) * 0.6, py + 1.2, pz - cos(yaw) * 0.6, 0, 0, 0, 0.25, 0.4, 0.25, 1, 0.75, 0.2, -1, 0, 0, 0.7)
   }
-  // Shallow-water wade ripples around Iri's ankles when crossing wet marsh basins or riverbanks!
-  if (zone == 6 or zone == 0) and py < 0.08 {
+  if (zone == 6 or zone == 0) and py < 0.08 and jump_y <= 0.04 {
     let rip = (t * 2.2) % 1.0
     let r0 = 0.24 + rip * (0.42 + move_spd * 0.32)
     lt.arc3d(px, 0.07, pz, r0, r0 + 0.09, 0, tau, 0.72, 0.96, 1.0, (1.0 - rip) * (0.45 + move_spd * 0.35))
@@ -1968,17 +2539,14 @@ fn draw_hero() {
     rig = 3
     lt.point_light(3, px, py + 1.2, pz, 3.5, 1, 0.46, 0.08)
   }
-  let facing = yaw
-  if swing_prog > 0 and dash_t <= 0 and not wall_weave { facing = slash_dir }
   let calm_bit = 0
-  if dialogue_t > 0 and slash_t <= 0 and not wall_weave { calm_bit = 16 }
+  if dialogue_t > 0 and slash_t <= 0 and not wall_weave and act_code == 0 { calm_bit = 16 }
   lt.actor_draw(a_hero, rig, upg + calm_bit, hflash)
   draw_online_peers()
 }
 
 fn draw_meadow_cluster(x: num, z: num, seed: num, scale: num) {
   let y = ground_y(x, z)
-  // Broad curled fern leaves, cream flowers and occasional red-capped fungi.
   lt.draw_fx(fern, x, y, z, 0, seed, 0, scale, scale, scale, 0.21, 0.63, 0.28, -1, 0.16, 0.022, 0)
   lt.draw_fx(p_flower, x + 0.24 * scale, y, z - 0.12 * scale, 0, seed, 0, 0.68 * scale, 0.82 * scale, 0.68 * scale, 1.0, 0.91, 0.78, -1, 0.15, 0.035, 0)
   if seed % 3 < 1 {
@@ -1988,13 +2556,11 @@ fn draw_meadow_cluster(x: num, z: num, seed: num, scale: num) {
 }
 
 fn draw_world() {
-  // Enable real-time 1024x1024 PCF Directional Soft Shadows + ACES filmic bloom/vignette!
   lt.shadows(true)
   lt.bloom(0.29, 0.31)
   if mode != "title" and zone == 0 { lt.bloom(0.18, 0.12) }
 
   if zone == 0 {
-    // Zone 0: Emerald Vale (Warm Golden Sun + Cool Emerald Bounce + 4-Tex Splatting + Caustic River!)
     lt.sky(0.18, 0.52, 0.92, 0.92, 0.88, 0.68)
     lens_fog(15, 30, 0.25, 0.62, 0.76)
     lt.hemi_light(0.72, -1.0, 0.46, 1.32, 1.12, 0.81, 0.32, 0.43, 0.66)
@@ -2007,12 +2573,9 @@ fn draw_world() {
     lt.point_light(0, 0, 2.4, -8.5, 7.5, 1.0, 0.82, 0.38)
     lt.point_light(1, -5.6, 2.2, -1.0, 6.0, 1.0, 0.84, 0.48)
 
-    // 4-Channel Splatted Meadow Terrain (Hand-Painted Grass + Golden Dirt Road + Stone Courtyard + Terracotta Cliff!)
     lt.terrain_splat(m_terr, t_grass, t_dirt, t_marble, t_cliff, 11)
-    // Shimmering Dual-Layer Cerulean Caustic River along the East Cliff!
     lt.water(10.2, 0.08, 0.0, 6.8, 40.0, t)
 
-    // Broken, mossy stones and reeds mark the carved riverbank cliff waterline.
     for bank in 0..18 {
       let bz = bank * 1.25 - 11
       let bx = 6.79 + 0.22 * sin(bank * 1.35)
@@ -2022,7 +2585,6 @@ fn draw_world() {
         lt.draw_fx(p_flower, bx - 0.85, ground_y(bx - 0.85, bz), bz, 0, bank, 0, 1.25, 1.62, 1, 0.8, 0.96, 0.9, -1, 0.18, 0.07, 0)
       }
     }
-    // Reeds and a far bank continue past the meadow, safely below the carved riverbed.
     lt.draw_fx(m_plane, 0, -1.35, 0, 0, 0, 0, 56, 1, 52, 0.36, 0.66, 0.56, t_grass, 0, 0, 0)
     for i in 0..12 {
       let z0 = -12 + i * 2.3
@@ -2030,7 +2592,6 @@ fn draw_world() {
       lt.draw_fx(p_oak, 13.3 + sin(i * 3), -0.8, z0, 0, i, 0, 1.3, 1.45, 1.3, 0.78, 0.98, 0.87, -1, 0.18, 0.02, 0)
       lt.draw_fx(p_oak, -11.4 + cos(i), -0.4, z0, 0, i, 0, 1.35, 1.48, 1.25, 0.78, 0.98, 0.87, -1, 0.18, 0.02, 0)
     }
-    // The far bank and a misty ridgeline hide the ends of the terrain.
     for i in 0..11 {
       let ridge = 4.0 + sin(i * 2.1) * 2
       lt.draw_fx(m_cone, i * 5.0 - 25, -0.8, -19 - cos(i * 3.4) * 3, 0, i, 0,
@@ -2041,7 +2602,6 @@ fn draw_world() {
       lt.draw_fx(p_oak, 2.5 * i - 15, -1.55, -13.8 + sin(i), 0, i, 0,
         scale, scale, scale, 0.42, 0.71, 0.67, -1, 0.32, 0.03, 0)
     }
-    // Slow drifting seed lights. No random draws that could change combat.
     for i in 0..18 {
       let phase = i * 37.34 + t * 0.48
       let mote = 0.04 + sin(phase * 3) * 0.022
@@ -2051,7 +2611,6 @@ fn draw_world() {
     // The courier's cottage.
     let cy = ground_y(-5.6, -2.6)
     lt.draw_fx(p_cottage, -5.6, cy - 0.05, -2.6, 0, 0.25, 0, 0.88, 0.88, 0.88, 1, 1, 1, -1, 0.40, 0, 0)
-    // Chimney smoke, doorstep flagstones and window boxes tell a lived-in story.
     for i in 0..4 {
       let puff = (t * 0.23 + i * 0.25) % 1
       let ps = 0.18 + puff * 0.46
@@ -2065,8 +2624,6 @@ fn draw_world() {
       lt.draw_fx(p_flower, wx, cy + 1.14, -0.98 - i * 0.65, 0, i, 0, 0.60, 0.48, 0.48, 1, 0.75, 0.85, -1, 0.14, 0.035, 0)
     }
 
-    // The two relay lanterns are tall crafted landmarks, with visible cages,
-    // patinated roofs and animated light instead of unsupported color blocks.
     for i in 0..2 {
       let side = i * 2 - 1
       let lx = side * 3.2
@@ -2074,16 +2631,13 @@ fn draw_world() {
       let lit = first_lamp == side or gate_open
       draw_vale_lantern(lx, ly, 2, lit, i * 1.9)
       if lit { lt.point_light(2 + i, lx, ly + 2.05, 2, 3.8, 1, 0.52, 0.14) }
-      // Broken fan-shaped paving joins each lantern to the main trail.
       for j in 0..3 {
         let x = side * (1.7 + j * 0.41)
         lt.draw_fx(m_cube, x, ground_y(x, 2) + 0.055, 2.0 + sin(j * 1.3) * 0.11, 0, j * 0.12, 0, 0.35, 0.09, 0.70, 0.80, 0.78, 0.58, t_marble, 0.08, 0, 0)
       }
     }
-    // Wooden Plank Bridge at South entry + Mossy Stone Fences
     let bridge_y = ground_y(0, 7.2) + 0.02
     lt.draw_fx(p_bridge, 0, bridge_y, 7.2, 0, 0, 0, 1.05, 1, 1, 1, 1, 1, -1, 0.20, 0, 0)
-    // Bronze post caps and crossed rope braces preserve the open central deck.
     for i in 0..2 {
       let side = i * 2 - 1
       for j in 0..2 {
@@ -2098,7 +2652,6 @@ fn draw_world() {
     lt.draw_fx(p_fence, -3.4, ground_y(-3.4, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.40, 0, 0)
     lt.draw_fx(p_fence,  3.2, ground_y( 3.2, 7.4), 7.4, 0, 0, 0, 1.25, 1, 1, 1, 1, 1, t_marble, 0.40, 0, 0)
 
-    // Individually set trail stones leave an uninterrupted central play lane.
     for j in 0..14 {
       let z = 5.55 - j * 0.91
       for side_n in 0..2 {
@@ -2112,7 +2665,6 @@ fn draw_world() {
       }
     }
 
-    // Layered fern, flower and mushroom clusters vary the meadow silhouettes.
     for i in 0..len(flw_x) {
       let fx0 = flw_x[i]
       let fz0 = flw_z[i]
@@ -2122,7 +2674,6 @@ fn draw_world() {
     }
 
     if mode != "title" {
-      // Small, deterministic meadow details stay off the walkable golden path.
       for i in 0..40 {
         let gx = sin(i * 32.71) * 6.5
         let gz = cos(i * 17.37) * 9.0
@@ -2131,7 +2682,6 @@ fn draw_world() {
           lt.draw_fx(p_flower, gx, ground_y(gx, gz) + 0.015, gz, 0, i * 2.4, 0, gs, gs * 0.85, gs, 0.97, 0.92 + 0.12 * sin(i), 0.82 + 0.12 * cos(i), -1, 0.18, 0.025, 0)
         }
       }
-      // The courier's six little herb beds make a useful landmark by the cottage.
       for row in 0..2 {
         for col in 0..3 {
           let gx = -5.9 + col * 0.78
@@ -2143,7 +2693,6 @@ fn draw_world() {
       }
     }
 
-    // Lush Rounded Layered Oak Trees gently swaying in the breeze!
     for i in 0..len(tree_x) {
       let tx = tree_x[i]
       let tz = tree_z[i]
@@ -2158,7 +2707,6 @@ fn draw_world() {
       lt.arc3d(-6.2, ground_y(-6.2, 5.3) + 0.06, 5.3, 0.8, 1.05, 0, tau, 1, 0.8, 0.25, 0.5)
       if has_sunblade and dist(px, pz, -6.2, 5.3) < 3 { lt.print("A BLOOM ANSWERS THE EMBER DASH", 92, 188, 1, 0.9, 0.6, 1) }
     }
-    // North Stepped Temple Archway with twin flickering braziers, C++-WASM skinned Sun-Crest banners & 14-bone .glb Sentinel
     lt.draw_fx(p_arch, 0, ground_y(0, -9.2), -9.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, -1, 0.42, 0, 0)
     draw_skinned_banner(-2.25, ground_y(-2.25, -8.85) + 3.45, -8.85, t, 0.0, 1.15)
     draw_skinned_banner( 2.25, ground_y( 2.25, -8.85) + 3.45, -8.85, t, 1.4, 1.15)
@@ -2178,7 +2726,6 @@ fn draw_world() {
       lt.arc3d(0, ground_y(0, -8.5) + 0.11, -8.5, 0.88, 1.38, 0, tau, 0.32, 0.92, 1.0, 0.76)
     }
   } elif zone == 1 {
-    // Zone 1: Sunken Shrine (Torch-lit carved temple dungeon with real flagstone textures!)
     lt.sky(0.06, 0.10, 0.20, 0.16, 0.22, 0.34)
     lens_fog(18, 38, 0.09, 0.13, 0.22)
     lt.hemi_light(-0.65, -1.0, 0.5, 0.38, 0.59, 0.91, 0.12, 0.18, 0.35)
@@ -2194,7 +2741,6 @@ fn draw_world() {
     lt.draw_fx(m_cube, -6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.86, 0.88, 0.92, t_brick, 0.45, 0, 0)
     lt.draw_fx(m_cube,  6.2, 2.0, -10.3, 0, 0, 0, 8.2, 4.0, 1.0, 0.86, 0.88, 0.92, t_brick, 0.45, 0, 0)
 
-    // Recessed slate inlay and gilded corner keys articulate the nave floor.
     for i in 0..8 {
       let z = 7.6 - i * 1.9
       for j in 0..2 {
@@ -2213,13 +2759,11 @@ fn draw_world() {
       lt.draw_fx(m_cube, 6.3 * side, 2.8, -9.71, 0, 0, 0, 1.54, 2.8, 0.12, 0.09, 0.43, 0.55, -1, 0.17, 0.014, 0)
       lt.draw_fx(m_cube, 6.3 * side, 2.7, -9.57, 0, 0, pi * 0.25, 0.66, 0.66, 0.13, 1, 0.65, 0.17, -1, 0.15, 0, 0.2)
     }
-    // Carved Ancient Rune Pillars & Flickering Braziers framing the Shrine nave!
     lt.draw_fx(p_pillar, -7.8, 0, 3.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_marble, 0.42, 0, 0.08)
     lt.draw_fx(p_pillar,  7.8, 0, 3.2, 0, 0, 0, 1.05, 1.05, 1.05, 1, 1, 1, t_marble, 0.42, 0, 0.08)
     lt.draw_fx(p_brazier, -3.4, 0, 5.2, 0, 0, 0, 0.95, 0.95, 0.95, 1, 1, 1, -1, 0.35, 0, 0.25)
     lt.draw_fx(p_brazier,  3.4, 0, 5.2, 0, 0, 0, 0.95, 0.95, 0.95, 1, 1, 1, -1, 0.35, 0, 0.25)
 
-    // Connected floor circuit: blue dormant rings become golden flames.
     for ri in 0..2 {
       let rx = -3.0 + ri * 6.0
       let lit = relay_west
@@ -2253,7 +2797,6 @@ fn draw_world() {
       lt.arc3d(0, 0.08, -1.8, 0.95, 1.6, 0, tau, 1.0, 0.86, 0.28, 0.82)
     }
 
-    // Safe checkpoint beacon at the shrine entrance.
     lt.draw_fx(m_cyl, 0, 0.05, 6.7, 0, 0, 0, 1.8, 0.11, 1.8, 0.36, 0.53, 0.57, t_marble, 0.07, 0, 0)
     lt.arc3d(0, 0.08, 6.7, 0.65, 0.9, 0, tau, 0.3, 0.9, 1, 0.65)
     for i in 0..4 {
@@ -2268,7 +2811,6 @@ fn draw_world() {
       lt.arc3d(0, 0.10, -9.2, 0.75, 1.75, 0, tau, 1.0, 0.46, 0.22, 0.78)
     }
   } elif zone == 2 {
-    // Zone 2: Sanctum of the Armored Obsidian Guardian (Hand-painted volcanic floor + braziers + Horned Golem!)
     lt.sky(0.10, 0.04, 0.13, 0.44, 0.14, 0.12)
     lens_fog(18, 38, 0.22, 0.09, 0.12)
     lt.hemi_light(0.62, -1.0, -0.45, 0.76, 0.51, 0.63, 0.22, 0.15, 0.32)
@@ -2278,17 +2820,13 @@ fn draw_world() {
     lt.point_light(2,  6.2, 2.4, -6.2, 8.5, 1.0, 0.72, 0.26)
     lt.point_light(3,  0.0, 2.2,  5.5, 7.5, 0.42, 0.78, 1.0)
 
-    // Suspended basalt platform over a furnace. The radial ribs and the
-    // hot channels mark the arena edge without obscuring the hazard ring.
     lt.draw_fx(m_plane, 0, -2.3, 0, 0, 0, 0, 80, 1, 80, 1, 0.18, 0.03, t_cliff, 0, 0, 0.48)
     lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, 0.62, 0.54, 0.68, t_rune, 0, 0, 0)
-    // Dark radial masonry stays quieter than the Guardian's moving danger ring.
     lt.arc3d(0, 0.025, 0, 5.98, 6.03, 0, tau, 0.29, 0.31, 0.40, 0.48)
     for i in 0..12 {
       let a = i * tau / 12
       lt.draw_fx(m_cube, cos(a) * 7.2, 0.025, sin(a) * 7.2, 0, -a, 0, 1.15, 0.04, 0.50, 0.31, 0.28, 0.39, t_marble, 0.04, 0, 0)
     }
-    // A broken basalt organ behind the arena gives the boss a crafted skyline.
     for i in 0..7 {
       let x = (i - 3) * 1.58
       let high = 3.2 + 1.25 * cos((i - 3) * 0.64)
@@ -2325,12 +2863,10 @@ fn draw_world() {
       elif boss_state == 1 { bflash = 0.55 }
       elif boss_state == 3 { bflash = 0.35 }
       let boss_yaw = atan2(px - boss_x, pz - boss_z)
-      // Articulated 14-Bone Studio .glb Horned Obsidian Guardian driven live by Lantern 1.3 Motion Core!
       if skel_boss > 0 {
         lt.actor_drive_skel(a_boss, skel_boss)
         let by_draw = max(0.0, boss_y - 0.55)
         lt.skel_draw(skel_boss, boss_x, by_draw, boss_z, 0, boss_yaw, 0, 1.54, 1.54, 1.54, 1.0, 0.94, 0.92, -1, bflash * 0.45 + 0.16)
-        // Glowing molten fist embers on both Motion Core hands!
         let hlx = lt.actor_bone_x(a_boss, lt.BONE_HAND_L)
         let hly = lt.actor_bone_y(a_boss, lt.BONE_HAND_L)
         let hlz = lt.actor_bone_z(a_boss, lt.BONE_HAND_L)
@@ -2351,7 +2887,6 @@ fn draw_world() {
         lt.draw_fx(m_cube, boss_x + cos(oa) * 2.15, boss_y + 0.55, boss_z + sin(oa) * 2.15, 0, -oa, 0, 0.42, 1.10, 0.22, 0.96, 0.42, 0.18, -1, 0.2, 0, 0.35)
       }
       if boss_state == 1 {
-        // Tier 6: Pulsing concentric crimson-gold ground danger reticle for Guardian slam!
         let dp = 0.55 + 0.45 * sin(t * 16.0)
         lt.arc3d(boss_x, 0.09, boss_z, 2.38, 2.66, 0, tau, 1.0, 0.22 + dp * 0.35, 0.12, 0.88)
         lt.arc3d(boss_x, 0.10, boss_z, 1.35 + dp * 0.35, 1.55 + dp * 0.35, t * 4.0, t * 4.0 + 4.4, 1.0, 0.72, 0.18, 0.82)
@@ -2393,7 +2928,6 @@ fn draw_world() {
     }
   }
 
-  // A locked pair of lane edges shows precisely where the committed lunge goes.
   for i in 0..len(enemies) {
     let e = enemies[i]
     if e.zone != zone or not e.alive { continue }
@@ -2423,7 +2957,6 @@ fn draw_world() {
     if e.kind == 1 { er = 1.0  eg = 1.0  eb = 1.0 }
     if e.hurt > 0 { er = 1.0  eg = 0.96  eb = 0.96  glw = 0.65 }
     if e.kind == 0 {
-      // Nintendo Chu volume-preserving squash-and-stretch + parabolic hop arc!
       let hop_w = max(0.0, sin(e.phase * 4.4))
       let hop_y = hop_w * 0.32
       let sy = 0.82 + hop_w * 0.34
@@ -2432,14 +2965,12 @@ fn draw_world() {
       let pitch = 0.0
       let jx = 0.0
       if e.state == 1 {
-        // Deep trembling pancake anticipation crouch before lunge!
         hop_y = 0.0
         sy = 0.54
         sx = 1.46
         sz = 1.46
         jx = sin(t * 48.0 + i) * 0.055
       } elif e.state == 2 {
-        // Aerodynamic stretched lunge skimming across the turf!
         hop_y = 0.16
         sy = 0.78
         sx = 0.88
@@ -2452,7 +2983,12 @@ fn draw_world() {
         sx = 1.08 / sqrt(sy)
         sz = sx
       }
-      lt.draw_fx(p_slime, e.x + jx, ey + hop_y, e.z, pitch, eyaw, 0, sx, sy, sz, er, eg, eb, -1, 0.30, 0, glw)
+      let launch_lift = 0.0
+      let espd = sqrt(e.vx * e.vx + e.vz * e.vz)
+      if e.hurt > 0 and espd > 4.2 {
+        launch_lift = sin(clamp(e.hurt / 0.55, 0, 1) * pi) * min(2.2, espd * 0.14)
+      }
+      lt.draw_fx(p_slime, e.x + jx, ey + hop_y + launch_lift, e.z, pitch + launch_lift * 0.45, eyaw, 0, sx, sy, sz, er, eg, eb, -1, 0.30, 0, glw)
     } else {
       let kflash = 0.0
       if e.hurt > 0 { kflash = 0.9 }
@@ -2481,7 +3017,6 @@ fn draw_world() {
 }
 
 fn draw_map() {
-  // Illustrated Hand-Painted Parchment Map Scroll with Live Hero Dot & Red Objective Pin!
   let mx = 54
   let my = 83
   lt.panel9(mx, my, 66, 66, 0)
@@ -2495,7 +3030,6 @@ fn draw_map() {
       lt.rect(mx + 25, my + 6, 6, 54, 0.82, 0.68, 0.42, 0.85)
     }
   }
-  // The next objective follows the light from west to east.
   let goal_x = 0.0
   let goal_z = -9.0
   if zone == 0 and not gate_open {
@@ -2549,30 +3083,31 @@ fn draw_iri(x: num, y: num, size: num) {
 }
 
 fn draw_hud() {
-  draw_iri(5, 181, 31)
-  // Compact corner health and energy leave the centre of the playfield clear.
+  draw_iri(6, 192, 24)
   for i in 0..max_hp / 2 {
     let h_val = hp - i * 2
     let st = 0
     if h_val >= 2 { st = 2 }
     elif h_val == 1 { st = 1 }
-    lt.heart(8 + i * 14, 216, st)
+    lt.heart(6 + i * 13, 219, st)
   }
-
-  // The three marks vanish with the chain window.
   if combo_window > 0 and slash_combo > 0 {
     for i in 0..3 {
       let lit = 0.25
       if i < slash_combo { lit = min(1, combo_window * 6) }
-      lt.rect(42 + i * 11, 209, 9, 3, 0.13, 0.09, 0.08, 0.68)
-      lt.rect(43 + i * 11, 210, 7, 1, 1, 0.81, 0.22, lit)
+      lt.rect(34 + i * 9, 212, 7, 2.5, 0.13, 0.09, 0.08, 0.68)
+      lt.rect(35 + i * 9, 213, 5, 1, 1, 0.81, 0.22, lit)
     }
   }
-  // Split stamina ribbon under the hearts.
-  lt.rect(10, 231, 66, 4, 0.04, 0.09, 0.14, 0.89)
-  lt.rect(11, 232, 64 * clamp(stamina, 0, 1), 2, 0.42, 0.88, 1, 1)
-  lt.rect(33, 231, 1, 4, 0.08, 0.24, 0.26, 1)
-  lt.rect(56, 231, 1, 4, 0.08, 0.24, 0.26, 1)
+  lt.rect(8, 233, 62, 3, 0.04, 0.09, 0.14, 0.86)
+  lt.rect(9, 234, 60 * clamp(stamina, 0, 1), 1.5, 0.42, 0.88, 1, 1)
+  if smash_pct > 0 or pvp_is_active() {
+    let pr = 1.0  let pg = 1.0  let pb = 1.0
+    if smash_pct >= 140 { pr = 1.0  pg = 0.22  pb = 0.16 }
+    elif smash_pct >= 90 { pr = 1.0  pg = 0.56  pb = 0.18 }
+    elif smash_pct >= 45 { pr = 1.0  pg = 0.88  pb = 0.26 }
+    lt.caption(str(floor(smash_pct)) + "%", 50, 198, 40, 11.0, pr, pg, pb, 1)
+  }
   let name = "Twin-Lamp Alaas"
   if zone == 1 { name = "Flood-Stone Relay" }
   elif zone == 2 {
@@ -2581,20 +3116,21 @@ fn draw_hud() {
   }
   elif trial_started and not trial_complete { name = "Ford Duel" }
   if zone == 2 and boss_alive {
-    lt.caption(name, 311, 6, 155, 10, 1, 0.8, 0.48, 1)
-    lt.rect(232, 19, 158, 5, 0.06, 0.03, 0.09, 0.86)
-    lt.rect(233, 20, 156 * boss_hp / boss_max, 3, 0.98, 0.26, 0.16, 1)
-    lt.rect(310, 19, 2, 5, 1, 0.84, 0.48, 1)
-
+    lt.caption(name, 316, 4, 148, 8.2, 1, 0.8, 0.48, 1)
+    lt.rect(240, 15, 152, 4, 0.06, 0.03, 0.09, 0.86)
+    lt.rect(241, 16, 150 * boss_hp / boss_max, 2, 0.98, 0.26, 0.16, 1)
   } else {
     if (run_time < 3.25 and zone <= 2) or (trial_started and not trial_complete) {
-      lt.caption(name, 200, 10, 145, 12, 1, 0.93, 0.67, 1)
+      lt.caption(name, 200, 6, 145, 10.5, 1, 0.93, 0.67, 1)
     }
-    lt.caption(str(gems) + " COPPERS", 356, 11, 64, 9, 0.96, 0.84, 0.56, 1)
+    if not pvp_is_active() {
+      lt.panel9(336, 4, 58, 14, 1)
+      lt.caption(str(gems) + " C", 365, 8, 52, 6.8, 0.98, 0.86, 0.56, 1)
+    }
   }
   if ember_t > 0 {
-    lt.caption("Carry the flame   " + str(ceil(ember_t)) + "s", 200, 8, 140, 10, 1, 0.84, 0.32, 1)
-    lt.rect(152, 21, 96 * ember_t / 18, 2, 1, 0.64, 0.13, 1)
+    lt.caption("FLAME " + str(ceil(ember_t)) + "s", 200, 5, 120, 8.2, 1, 0.84, 0.32, 1)
+    lt.rect(158, 16, 84 * ember_t / 18, 2, 1, 0.64, 0.13, 1)
   }
   let prompt = ""
   if notice_timer > 0 { prompt = notice_text }
@@ -2605,35 +3141,24 @@ fn draw_hud() {
     if echo_primed and boss_state == 1 { prompt = "Two pulses! Return both waves" }
   } elif zone == 0 and not gate_open and not trial_started {
     let near = min(dist(px, pz, -3.2, 2), dist(px, pz, 3.2, 2))
-    if first_lamp != 0 {
-      prompt = "Dash to blue"
-    } elif near < 2.4 {
-      prompt = "Strike lamp"
-    } elif run_time < 4.2 or run_time > 12 {
-      prompt = "Strike a lamp"
-    } else { prompt = "" }
+    if first_lamp != 0 { prompt = "Dash to blue" }
+    elif near < 2.4 { prompt = "Strike lamp" }
+    elif run_time < 4.2 or run_time > 12 { prompt = "Strike a lamp" }
   }
-  if dodge_flash > 0 { prompt = "Perfect dash" }
+  if dodge_flash > 0 { prompt = "PERFECT PARRY" }
   if prompt != "" {
-    if len(prompt) <= 14 {
-      lt.panel9(297, 207, 94, 24, 1)
-      lt.caption(prompt, 344, 214, 84, 9, 1, 0.92, 0.63, 1)
-    } else {
-      lt.panel9(93, 211, 232, 20, 1)
-      lt.caption(prompt, 209, 217, 220, 8, 1, 0.94, 0.73, 1)
-    }
+    lt.panel9(102, 220, 196, 15, 1)
+    lt.caption(prompt, 200, 224, 188, 6.8, 1, 0.94, 0.72, 1)
   }
 }
 
 fn draw() {
-  // Publish only transitions. The host can leave scrolling to the browser in menus.
   if lens_live != (mode == "play") {
     lens_live = mode == "play"
     if lens_live { lt.save("vale_lens_active", "1") }
     else { lt.save("vale_lens_active", "0") }
   }
   if mode == "title" {
-    // Meet Iri by the bridge, looking back before the climb.
     let drift = sin(t * 0.35) * 0.32
     lt.camera_oblique(-1.0 + drift, 1.68, 8.9, -0.98, 1.0 + ground_y(0.18, 5.32), 5.32, 44, 3)
     draw_world()
@@ -2643,7 +3168,6 @@ fn draw() {
     for i in 0..56 {
       lt.rect(i * 5, 0, 5, 240, 0.025, 0.065, 0.115, 0.91 * (1 - smoothstep(10, 56, i)))
     }
-    // The broken sun is the same mark set into the shrine gate.
     let pulse = 0.75 + 0.22 * sin(t * 2.8)
     for i in 0..16 {
       let extent = 0.5 + 0.6 * (8 - abs(i - 8))

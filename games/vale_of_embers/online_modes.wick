@@ -3,8 +3,8 @@
 // Zero overhead in offline play or headless WASM tests!
 
 record RemotePeer {
-  id: num, slot: num, zone: num, x: num, z: num, yaw: num,
-  walk: num, spd: num, swing: num, dash: num, hp: num, prev_hp: num, score: num, active: bool
+  id: num, slot: num, zone: num, x: num, z: num, py: num, yaw: num,
+  walk: num, spd: num, swing: num, dash: num, hp: num, prev_hp: num, score: num, act: num, pct: num, active: bool
 }
 
 let net_enabled = false
@@ -83,7 +83,7 @@ fn init_online_and_mode() {
   let np_empty: list<RemotePeer> = []
   net_peers = np_empty
   for i in 0..8 {
-    push(net_peers, RemotePeer { id: i, slot: i, zone: -1, x: 0, z: 0, yaw: 0, walk: 0, spd: 0, swing: 0, dash: 0, hp: 10, prev_hp: 10, score: 0, active: false })
+    push(net_peers, RemotePeer { id: i, slot: i, zone: -1, x: 0, z: 0, py: 0, yaw: 0, walk: 0, spd: 0, swing: 0, dash: 0, hp: 10, prev_hp: 10, score: 0, act: 0, pct: 0, active: false })
   }
   pvp_score = 0
   pvp_deaths = 0
@@ -174,30 +174,75 @@ fn pvp_corner_respawn() {
   else { px = 5.6  pz = 3.8 }
   pvx = 0.0
   pvz = 0.0
+  pvy = 0.0
+  jump_y = 0.0
+  smash_pct = 0.0
+  tumble_t = 0.0
+  shield_hp = 100.0
+  shield_break_t = 0.0
+  air_jumps = 1
   hp = max_hp
   invuln = 1.6
   hurt_t = 0.0
   spawn_sparks(px, ground_y(px, pz) + 0.8, pz, 0.42, 0.92, 1.0, 14)
-  show_notice("BACK IN THE RING! Shield up!", 1.8)
+  show_notice("BACK IN THE RING! 0% · Shield up!", 1.8)
 }
 
 fn pvp_take_hit(dmg: num, kbx: num, kbz: num, msg: str) {
-  if invuln > 0 or pvp_respawn_t > 0 { return }
+  if invuln > 0 or pvp_respawn_t > 0 or spot_dodge_t > 0.06 or air_dodge_t > 0.08 { return }
+  let klen = max(0.01, sqrt(kbx * kbx + kbz * kbz))
+  let knx = kbx / klen
+  let knz = kbz / klen
+  if parry_win_t > 0 {
+    trigger_perfect_parry(knx, knz)
+    return
+  }
+  if shield_on and shield_hp > 0 {
+    shield_hp = max(0, shield_hp - dmg * 16.0)
+    shield_stun_t = 0.16
+    hitstop_t = 0.045
+    pvx = knx * 6.2
+    pvz = knz * 6.2
+    lt.play(s_hit_plate, 0.54, 0)
+    spawn_sparks(px, py + 0.9, pz, 0.36, 0.92, 1.0, 12)
+    if shield_hp <= 0 {
+      shield_on = false
+      shield_break_t = 2.2
+      pvy = 8.6
+      jump_y = max(jump_y, 0.12)
+      show_notice("SHIELD BREAK!", 2.0)
+    }
+    return
+  }
   hp = max(0, hp - dmg)
-  pvx = kbx
-  pvz = kbz
-  hurt_t = 0.28
-  invuln = 0.65
-  shake = max(shake, 0.28)
-  hitstop_t = 0.04
-  lt.sfx(2, 0.56)
-  spawn_sparks(px, ground_y(px, pz) + 0.7, pz, 1.0, 0.36, 0.16, 14)
+  let dmg_p = dmg * 11.0
+  smash_pct = min(300.0, smash_pct + dmg_p)
+  let kb = smash_kb(smash_pct, dmg_p, 38.0, 92.0, 100.0)
+  let l_h = clamp(kb * 0.095, 7.5, 21.5)
+  let l_v = clamp(kb * 0.056, 4.2, 13.8)
+  pvx = knx * l_h
+  pvz = knz * l_h
+  pvy = l_v
+  jump_y = max(jump_y, 0.10)
+  hurt_t = clamp(kb * 0.0042, 0.26, 0.72)
+  if kb >= 70.0 { tumble_t = clamp(kb * 0.0072, 0.48, 1.30) }
+  invuln = 0.55
+  shake = max(shake, clamp(kb * 0.0028, 0.24, 0.48))
+  hitstop_t = smash_hitlag(dmg_p, 1.15)
+  if kb >= 145.0 {
+    kill_spark_t = 0.28
+    kill_spark_x = px
+    kill_spark_y = py + 0.9
+    kill_spark_z = pz
+  }
+  lt.sfx(2, 0.58)
+  spawn_sparks(px, py + 0.7, pz, 1.0, 0.36, 0.16, 16)
   if hp <= 0 {
     pvp_deaths += 1
     pvp_respawn_t = 1.6
-    spawn_sparks(px, ground_y(px, pz) + 0.9, pz, 1.0, 0.72, 0.18, 22)
+    spawn_sparks(px, py + 0.9, pz, 1.0, 0.72, 0.18, 22)
     lt.sfx(3, 0.64)
-    show_notice("KO! Respawning at ring corner...", 1.6)
+    show_notice("RING KO! Respawning at ring corner...", 1.6)
   } elif msg != "" {
     show_notice(msg, 1.4)
   }
@@ -220,8 +265,8 @@ fn update_pvp_combat(dt: num) {
     return
   }
 
-  // 1. Center Coal-Pit Lava Hazard (grid tile code == 5) -> Ring-Out Scorch!
-  if len(mode_grid) >= 192 and not wall_weave and not hook_pulling and dash_t <= 0 and pvp_lava_cd <= 0 {
+  // 1. Center Coal-Pit Lava Hazard (grid tile code == 5) -> Ring-Out Scorch (can jump over it!)
+  if len(mode_grid) >= 192 and not wall_weave and not hook_pulling and dash_t <= 0 and jump_y < 0.22 and pvp_lava_cd <= 0 {
     let gx = floor(px / 1.18 + 7.5 + 0.5)
     let gy = floor(pz / 1.35 + 5.5 + 0.5)
     if gx >= 0 and gx < 16 and gy >= 0 and gy < 12 {
@@ -299,12 +344,15 @@ fn update_pvp_combat(dt: num) {
         }
       }
 
-      // Rival sword lands on me -> knockback + 1 Heart damage!
-      if p_swing and not wall_weave and dash_t <= 0 and invuln <= 0 and dist <= 2.05 {
+      // Rival sword lands on me -> Smash Knockback & Tipper launch!
+      if p_swing and not wall_weave and dash_t <= 0 and invuln <= 0 and dist <= 2.25 {
         let pfx = sin(p.yaw)
         let pfz = cos(p.yaw)
         if pfx * nx + pfz * nz > 0.15 {
-          pvp_take_hit(2, nx * 13.5, nz * 13.5, "SLASHED! Push back into the Ring!")
+          let r_dmg = 2
+          let r_msg = "SLASHED! DI & Tech!"
+          if p.act == 2 or dist >= 1.55 { r_dmg = 3  r_msg = "TIPPER SMASH HIT! Press V/Shift to Tech!" }
+          pvp_take_hit(r_dmg, nx * 15.0, nz * 15.0, r_msg)
           if pvp_respawn_t > 0 { return }
         }
       }
@@ -354,11 +402,23 @@ fn draw_mode_arena_world() {
   elif mode_biome == 2 { br = 0.62  bg = 0.34  bb = 0.28  btex = t_cliff }
   elif mode_biome == 3 { br = 0.38  bg = 0.28  bb = 0.52  btex = t_rune }
   elif mode_biome == 4 { br = 0.78  bg = 0.90  bb = 1.00  btex = t_marble }
-  lt.sky(br * 0.25, bg * 0.28, bb * 0.36, br * 0.55, bg * 0.58, bb * 0.68)
-  lt.hemi_light(0.38, -0.92, 0.34, 1.08, 1.02, 0.92, br * 0.42, bg * 0.42, bb * 0.52)
-  lt.toon(3, 0.38, 0.30)
-  lens_fog(22, 52, br * 0.28, bg * 0.30, bb * 0.38)
-  lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, br, bg, bb, btex, 0.14, 0, 0)
+  lt.sky(br * 0.20, bg * 0.24, bb * 0.34, br * 0.48, bg * 0.52, bb * 0.64)
+  // Soft cool moonlit key light lets real molten coal-pit & brazier firelights lead the scene!
+  lt.hemi_light(0.24, -0.94, 0.22, 0.64, 0.70, 0.86, 0.22, 0.24, 0.34)
+  lt.toon(3, 0.34, 0.28)
+  lens_fog(24, 54, br * 0.24, bg * 0.26, bb * 0.36)
+  lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, br * 0.92, bg * 0.92, bb * 0.96, btex, 0.14, 0, 0)
+
+  // Real-time flickering point lights: Center Molten Coal-Pit + Braziers + Active Blade/Charge!
+  let flk = 0.92 + sin(t * 11.4) * 0.06 + cos(t * 17.8) * 0.04
+  lt.point_light(0, 0.0, 1.35, 0.0, 11.5, 1.0 * flk, 0.48 * flk, 0.15 * flk)
+  lt.point_light(1, -5.2, 1.8, -3.4, 8.2, 1.0 * flk, 0.62 * flk, 0.22 * flk)
+  lt.point_light(2,  5.2, 1.8,  3.4, 8.2, 1.0 * flk, 0.62 * flk, 0.22 * flk)
+  if smash_charging or slash_t > 0 {
+    lt.point_light(3, px, py + 1.2, pz, 5.5, 1.0, 0.82, 0.34)
+  } else {
+    lt.point_light(3, -5.2, 1.8, 3.4, 7.6, 0.98 * flk, 0.58 * flk, 0.20 * flk)
+  }
 
   if len(mode_grid) >= 192 {
     for gy in 0..12 {
@@ -375,7 +435,11 @@ fn draw_mode_arena_world() {
         } elif code == 4 {
           lt.water(wx, 0.04, wz, 1.18, 1.35, t)
         } elif code == 5 {
-          lt.draw_fx(m_plane, wx, 0.05, wz, 0, 0, 0, 1.18, 1, 1.35, 1.0, 0.34, 0.08, -1, 0, 0, 0.85)
+          // Sculpted basalt-rimmed molten ember hearth (replaces blown-out flat yellow square!)
+          let glow_p = 0.36 + 0.10 * sin(t * 5.2 + gx * 1.1 + gy * 0.9)
+          lt.draw_fx(m_cube, wx, 0.02, wz, 0, 0, 0, 1.16, 0.06, 1.32, 0.24, 0.14, 0.12, t_cliff, 0.22, 0, 0.0)
+          lt.draw_fx(m_plane, wx, 0.06, wz, 0, 0, 0, 0.92, 1, 1.08, 0.98, 0.30, 0.06, t_cliff, 0, 0, glow_p)
+          lt.arc3d(wx, 0.09, wz, 0.20, 0.42, t * 1.2 + gx, t * 1.2 + gx + 4.2, 1.0, 0.52, 0.12, 0.56)
         } elif code == 6 {
           draw_vale_lantern(wx, 0, wz, mode_switches_lit > 0, gx + gy)
         } elif code == 7 {
@@ -385,7 +449,7 @@ fn draw_mode_arena_world() {
         } elif code == 13 {
           lt.arc3d(wx, 0.2, wz, 0.45, 0.68, 0, tau, 0.84, 0.42, 1.0, 0.85)
         } elif code == 15 {
-          lt.draw_fx(p_brazier, wx, 0, wz, 0, 0, 0, 0.95, 0.95, 0.95, 1.0, 0.76, 0.32, -1, 0.28, 0, 0.42)
+          lt.draw_fx(p_brazier, wx, 0, wz, 0, 0, 0, 0.95, 0.95, 0.95, 1.0, 0.76, 0.32, -1, 0.28, 0, 0.46)
         }
       }
     }
@@ -394,7 +458,7 @@ fn draw_mode_arena_world() {
       let px2 = -6.8 + xi * 13.6
       for zi in 0..2 {
         let pz2 = -5.5 + zi * 11.0
-        lt.draw_fx(p_brazier, px2, 0, pz2, 0, 0, 0, 1.1, 1.1, 1.1, 1.0, 0.78, 0.36, -1, 0.3, 0, 0.35)
+        lt.draw_fx(p_brazier, px2, 0, pz2, 0, 0, 0, 1.1, 1.1, 1.1, 1.0, 0.78, 0.36, -1, 0.3, 0, 0.46)
       }
     }
   }
@@ -429,7 +493,7 @@ fn poll_host_commands_and_net() {
     net_tx_tick += 1
     if net_tx_tick >= 3 {
       net_tx_tick = 0
-      let tx = str(zone) + "," + str(round(px * 100) / 100) + "," + str(round(pz * 100) / 100) + "," + str(round(yaw * 100) / 100) + "," + str(round(move_spd * 100) / 100) + "," + str(round(slash_t * 100) / 100) + "," + str(round(dash_t * 100) / 100) + "," + str(hp) + "," + str(gems + pvp_score * 10)
+      let tx = str(zone) + "," + str(round(px * 100) / 100) + "," + str(round(pz * 100) / 100) + "," + str(round(yaw * 100) / 100) + "," + str(round(move_spd * 100) / 100) + "," + str(round(slash_t * 100) / 100) + "," + str(round(dash_t * 100) / 100) + "," + str(hp) + "," + str(gems + pvp_score * 10) + "," + str(round(jump_y * 100) / 100) + "," + str(smash_action_code()) + "," + str(floor(smash_pct))
       lt.save("vale_net_tx", tx)
     }
     for pi in 0..4 {
@@ -441,12 +505,15 @@ fn poll_host_commands_and_net() {
         net_peers[pi].zone = num(lt.load_save(pk + "_z") ?? "-1") ?? -1
         net_peers[pi].x = num(lt.load_save(pk + "_x") ?? "0") ?? 0
         net_peers[pi].z = num(lt.load_save(pk + "_pz") ?? "0") ?? 0
+        net_peers[pi].py = num(lt.load_save(pk + "_py") ?? "0") ?? 0
         net_peers[pi].yaw = num(lt.load_save(pk + "_y") ?? "0") ?? 0
         net_peers[pi].spd = num(lt.load_save(pk + "_s") ?? "0") ?? 0
         net_peers[pi].swing = num(lt.load_save(pk + "_sw") ?? "0") ?? 0
         net_peers[pi].dash = num(lt.load_save(pk + "_d") ?? "0") ?? 0
         net_peers[pi].hp = num(lt.load_save(pk + "_hp") ?? "10") ?? 10
         net_peers[pi].score = num(lt.load_save(pk + "_sc") ?? "0") ?? 0
+        net_peers[pi].act = num(lt.load_save(pk + "_act") ?? "0") ?? 0
+        net_peers[pi].pct = num(lt.load_save(pk + "_pct") ?? "0") ?? 0
         net_peers[pi].walk += net_peers[pi].spd * 0.14
       } else {
         net_peers[pi].active = false
@@ -461,67 +528,69 @@ fn draw_online_peers() {
     let p = net_peers[pi]
     if not p.active or p.zone != zone { continue }
     let py0 = ground_y(p.x, p.z)
-    lt.shadow(p.x, py0 + 0.04, p.z, 0.72, 0.42)
-    lt.draw_char(10 + (pi % 4), p.x, py0, p.z, p.yaw, p.walk, p.spd, p.swing, 0, 1, 0)
+    lt.shadow(p.x, py0 + 0.04, p.z, max(0.32, 0.72 - p.py * 0.12), max(0.18, 0.42 - p.py * 0.06))
+    let p_sw = 0.0
+    if p.swing > 0 { p_sw = clamp(1.0 - p.swing / 0.24, 0.01, 0.99) }
+    let p_ds = 0.0
+    if p.dash > 0 { p_ds = clamp(1.0 - p.dash / 0.24, 0.01, 0.99) }
+    let p_eq = 1 + p.act * 32
+    lt.draw_char(10 + (pi % 4), p.x, py0 + p.py, p.z, p.yaw, p.walk, p.spd, p_sw, p_ds, p_eq, 0)
+    if p.act == 7 {
+      lt.arc3d(p.x, py0 + p.py + 0.88, p.z, 0.82, 0.96, 0, tau, 0.42, 0.92, 1.0, 0.72)
+    }
   }
 }
 
 fn draw_extended_hud() {
-  // 3DS Quick-Equip Tool Badge (bottom-right above notice bar)
-  lt.panel9(302, 178, 92, 24, 1)
-  lt.caption("C: " + tool_name(cur_tool), 348, 186, 84, 8.5, 0.56, 0.96, 1.0, 1)
+  // Compact edge-pinned Quick-Equip micro-badge (bottom-right, leaves 95% of playfield clear!)
+  lt.panel9(326, 220, 68, 15, 1)
+  lt.caption("C · " + tool_name(cur_tool), 360, 224, 62, 6.4, 0.56, 0.96, 1.0, 1)
 
-  // Tier 5: Animated Story Dialogue Card with Portrait Talk-Bounce & Progress Accent!
+  // Animated Story Dialogue Card
   if dialogue_t > 0 and lens_wide < 0.72 {
     let elapsed = max(0, 4.2 - dialogue_t)
     let slide = (1.0 - smoothstep(0.0, 0.22, elapsed)) * 18.0
     let talk_bob = 0.0
     if elapsed < 1.35 { talk_bob = abs(sin(elapsed * 18.0)) * 2.0 }
-    let dy = 24.0 - slide
-    lt.panel9(22, dy, 356, 42, 2)
-    lt.draw_frame(npc_portraits, dialogue_speaker_id, 4, 1, 26, dy + 2 - talk_bob, 38, 38)
-    lt.caption(dialogue_speaker, 222, dy + 5, 290, 9.0, 1.0, 0.86, 0.38, 1)
-    lt.caption(dialogue_line, 222, dy + 19, 304, 8.0, 0.98, 0.96, 0.90, 1)
-    lt.rect(68, dy + 38, 302 * clamp(dialogue_t / 4.2, 0, 1), 1.5, 0.98, 0.78, 0.30, 0.78)
+    let dy = 20.0 - slide
+    lt.panel9(28, dy, 344, 38, 2)
+    lt.draw_frame(npc_portraits, dialogue_speaker_id, 4, 1, 32, dy + 2 - talk_bob, 34, 34)
+    lt.caption(dialogue_speaker, 222, dy + 4, 280, 8.2, 1.0, 0.86, 0.38, 1)
+    lt.caption(dialogue_line, 222, dy + 17, 294, 7.2, 0.98, 0.96, 0.90, 1)
+    lt.rect(70, dy + 35, 296 * clamp(dialogue_t / 4.2, 0, 1), 1.5, 0.98, 0.78, 0.30, 0.78)
   }
 
-  // Dungeon Boss Health Bar (Zones 9..15, with Hollow Sovereign Phase II / Final Phase indicator!)
+  // Dungeon Boss Health Bar
   if zone >= 9 and zone <= 15 and d_boss_alive[zone - 9] and d_sw_a[zone - 9] and d_sw_b[zone - 9] {
     let bname = dungeon_boss_name(zone - 9)
-    if zone == 15 and d_boss_phase == 2 { bname = bname + " · Phase II" }
-    elif zone == 15 and d_boss_phase >= 3 { bname = bname + " · Final Phase" }
-    lt.caption(bname, 311, 6, 155, 10, 1.0, 0.80, 0.48, 1)
-    lt.rect(232, 19, 158, 5, 0.06, 0.03, 0.09, 0.86)
-    lt.rect(233, 20, 156 * clamp(d_boss_hp / max(1, d_boss_max), 0, 1), 3, 0.98, 0.26, 0.16, 1)
+    if zone == 15 and d_boss_phase == 2 { bname = bname + " · II" }
+    elif zone == 15 and d_boss_phase >= 3 { bname = bname + " · FINAL" }
+    lt.caption(bname, 316, 4, 148, 8.0, 1.0, 0.80, 0.48, 1)
+    lt.rect(240, 15, 152, 4, 0.06, 0.03, 0.09, 0.86)
+    lt.rect(241, 16, 150 * clamp(d_boss_hp / max(1, d_boss_max), 0, 1), 2, 0.98, 0.26, 0.16, 1)
   }
 
-  // Zone / Mode / Online badge (top-left)
+  // Compact top-left Zone / Mode tag (non-intrusive, crisp game font)
   if zone >= 3 or net_enabled or mode_active {
     let badge = zone_display_name(zone)
-    if net_role == 1 { badge = badge + " [CO-OP]" }
-    elif net_role == 2 { badge = badge + " [PVP]" }
-    elif net_role == 3 { badge = badge + " [HUB]" }
-    lt.caption(badge, 110, 8, 204, 8.5, 1.0, 0.92, 0.68, 1)
+    if net_role == 1 { badge = badge + " · CO-OP" }
+    elif net_role == 2 { badge = badge + " · PVP" }
+    elif net_role == 3 { badge = badge + " · HUB" }
+    lt.panel9(6, 4, 134, 14, 1)
+    lt.caption(badge, 73, 8, 126, 6.4, 1.0, 0.92, 0.68, 1)
   }
 
-  // Live Kettle-Well Ring PvP Match Scoreboard (KOs / Goal + Timer)
+  // Sleek single-line top-right PvP Scoreboard (replaces bulky stacked boxes!)
   if pvp_is_active() {
     let goal = mode_goal_kills
     if goal <= 0 { goal = 10 }
-    let best_pvp = pvp_score
-    for pi in 0..4 {
-      if net_peers[pi].active {
-        let p_kos = floor(net_peers[pi].score / 10)
-        if p_kos > best_pvp { best_pvp = p_kos }
-      }
-    }
     let mins = floor(mode_timer / 60)
     let secs = floor(mode_timer) % 60
     let sec_s = str(secs)
     if secs < 10 { sec_s = "0" + sec_s }
-    let hud_s = "KOs " + str(pvp_score) + "/" + str(goal) + " · TOP " + str(best_pvp)
+    let hud_s = "KO " + str(pvp_score) + "/" + str(goal)
     if mode_time_limit > 0 { hud_s = hud_s + " · " + str(mins) + ":" + sec_s }
-    lt.panel9(226, 24, 168, 20, 1)
-    lt.caption(hud_s, 310, 30, 160, 8.0, 1.0, 0.86, 0.42, 1)
+    lt.panel9(300, 4, 94, 14, 1)
+    lt.caption(hud_s, 347, 8, 88, 6.8, 1.0, 0.88, 0.42, 1)
   }
 }
