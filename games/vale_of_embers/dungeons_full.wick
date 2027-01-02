@@ -1,7 +1,3 @@
-// dungeons_full.wick — 7 Full Multi-Room Puzzle Dungeons + 7 Unique Articulated Bosses
-// Dungeons 1..7 (Zones 9..15): Hollow Root, Brimstone Kiln, Tideglass Cistern,
-// Glasswind Spire, Cinder Archive, Frostvault Depths, and Obsidian Citadel Finale!
-
 let d_sw_a = [false, false, false, false, false, false, false]
 let d_sw_b = [false, false, false, false, false, false, false]
 let d_chest = [false, false, false, false, false, false, false]
@@ -16,7 +12,6 @@ let d_boss_hurt = 0.0
 let d_wave_r = 0.0
 let d_wave_on = false
 let d_boss_phase = 1   // 1..3 for Hollow Sovereign finale!
-
 fn dungeon_boss_name(idx: num): str {
   if idx == 0 { return "Khoro, Briar-Antlered Stag" }
   if idx == 1 { return "Chugun, Half-Poured Kiln" }
@@ -26,7 +21,6 @@ fn dungeon_boss_name(idx: num): str {
   if idx == 5 { return "Oymya, Hoarfrost Mother-Owl" }
   return "Kul-Toyon, Unlit Smoke-Twin"
 }
-
 fn dungeon_boss_rig(idx: num): num {
   if idx == 0 { return 30 }
   if idx == 1 { return 2 }
@@ -36,7 +30,6 @@ fn dungeon_boss_rig(idx: num): num {
   if idx == 5 { return 34 }
   return 35
 }
-
 fn init_dungeons_state() {
   for i in 0..7 {
     d_sw_a[i] = false
@@ -55,7 +48,6 @@ fn init_dungeons_state() {
   d_wave_on = false
   d_boss_phase = 1
 }
-
 fn dungeon_intro_line(idx: num): str {
   if idx == 0 { return "No horsehair on my larch, courier? Then pay the toll in boot-leather." }
   if idx == 1 { return "Forty winters holding one red pig of ore, and nobody brings the tongs!" }
@@ -65,7 +57,6 @@ fn dungeon_intro_line(idx: num): str {
   if idx == 5 { return "Warm things spoil, little bird. Tuck under my wing and freeze clean." }
   return "Why haul live coals up icy steps, courier? A cold stove asks nothing."
 }
-
 fn dungeon_victory_line(idx: num): str {
   if idx == 0 { return "Stag-pitch on your coat and burrs in your braid. Sit. Tea is still hot." }
   if idx == 1 { return "Orin's granddad left that kiln burning. Men never shut an oven door." }
@@ -75,7 +66,6 @@ fn dungeon_victory_line(idx: num): str {
   if idx == 5 { return "Cellars are for whitefish and berries, not post-girls. Get by the stove." }
   return "A stove eats wood and makes soot, yes. Still beats freezing in the dark."
 }
-
 fn enter_dungeon_zone(z: num) {
   let idx = z - 9
   if idx < 0 or idx > 6 { return }
@@ -92,7 +82,6 @@ fn enter_dungeon_zone(z: num) {
   if d_boss_alive[idx] {
     npc_say(dungeon_boss_name(idx), dungeon_intro_line(idx))
   }
-  // Spawn 2 room guardians if dungeon switches aren't both lit yet
   if not (d_sw_a[idx] and d_sw_b[idx]) {
     let has_e = false
     for i in 0..len(enemies) {
@@ -105,9 +94,7 @@ fn enter_dungeon_zone(z: num) {
     }
   }
 }
-
 fn setup_dungeon_physics(z: num) {
-  // Four corner pillars + switch pedestals
   lt.phys_circle(-7.2, -6.5, 0.75)
   lt.phys_circle( 7.2, -6.5, 0.75)
   lt.phys_circle(-7.2,  6.5, 0.75)
@@ -119,7 +106,6 @@ fn setup_dungeon_physics(z: num) {
     if cw.zone == z and not cw.broken { lt.phys_box(cw.x, cw.z, 1.2, 0.7) }
   }
 }
-
 fn dungeon_switch_hit(z: num, sw: num) {
   let idx = z - 9
   if idx < 0 or idx > 6 { return }
@@ -137,7 +123,6 @@ fn dungeon_switch_hit(z: num, sw: num) {
     show_notice("SANCTUM UNSEALED! Open chest or challenge " + dungeon_boss_name(idx) + "!", 3.2)
   }
 }
-
 fn check_proj_dungeon_switches(rx: num, rz: num, pkind: num): bool {
   let idx = zone - 9
   if idx < 0 or idx > 6 { return false }
@@ -151,7 +136,6 @@ fn check_proj_dungeon_switches(rx: num, rz: num, pkind: num): bool {
   }
   return false
 }
-
 fn damage_dungeon_boss(dmg: num) {
   let idx = zone - 9
   if idx < 0 or idx > 6 or not d_boss_alive[idx] { return }
@@ -162,7 +146,6 @@ fn damage_dungeon_boss(dmg: num) {
   lt.play(s_hit_plate, 0.68, 0)
   lt.actor_impulse(a_dboss, sin(yaw) * 3.0, -0.45, cos(yaw) * 3.0, 0.045)
   spawn_sparks(d_boss_x, 1.3, d_boss_z, 1.0, 0.65, 0.22, 12)
-  // Kul-Toyon 3-phase transition
   if idx == 6 {
     if d_boss_hp <= d_boss_max * 0.66 and d_boss_phase == 1 {
       d_boss_phase = 2
@@ -196,13 +179,11 @@ fn damage_dungeon_boss(dmg: num) {
     }
   }
 }
-
 fn on_dungeon_sword_hit(sx: num, sz: num, reach: num, dmg: num) {
   let idx = zone - 9
   if idx < 0 or idx > 6 { return }
   if dist(sx, sz, -5.5, 3.2) < reach + 1.0 { dungeon_switch_hit(zone, 0) }
   if dist(sx, sz,  5.5, 3.2) < reach + 1.0 { dungeon_switch_hit(zone, 1) }
-  // Dungeon Treasure Chest (grants corresponding dungeon tool if unowned, else +20 gems!)
   if d_sw_a[idx] and d_sw_b[idx] and not d_chest[idx] and dist(sx, sz, 0.0, 0.5) < reach + 1.2 {
     d_chest[idx] = true
     let grant_tool = idx + 1
@@ -218,14 +199,12 @@ fn on_dungeon_sword_hit(sx: num, sz: num, reach: num, dmg: num) {
     }
     save_campaign_progress()
   }
-  // Strike Dungeon Boss when puzzle barrier is unlocked
   if d_sw_a[idx] and d_sw_b[idx] and d_boss_alive[idx] and dist(sx, sz, d_boss_x, d_boss_z) < reach + 1.6 {
     let mult = 1
     if d_boss_state == 3 { mult = 2 }
     damage_dungeon_boss(dmg * mult)
   }
 }
-
 fn update_dungeon(dt: num, z: num) {
   let idx = z - 9
   if idx < 0 or idx > 6 { return }
@@ -238,7 +217,6 @@ fn update_dungeon(dt: num, z: num) {
   }
   if d_boss_hurt > 0 { d_boss_hurt = max(0, d_boss_hurt - dt) }
   d_boss_timer -= dt
-
   if d_wave_on {
     d_wave_r += dt * (6.2 + idx * 0.45)
     let dp = dist(px, pz, d_boss_x, d_boss_z)
@@ -257,7 +235,6 @@ fn update_dungeon(dt: num, z: num) {
     }
     if d_wave_r > 12.5 { d_wave_on = false }
   }
-
   let dx = px - d_boss_x
   let dz = pz - d_boss_z
   let d = max(0.01, sqrt(dx * dx + dz * dz))
@@ -301,11 +278,9 @@ fn update_dungeon(dt: num, z: num) {
   lt.actor_look(a_dboss, px, py + 1.3, pz, 1.0)
   lt.actor_step(a_dboss, dt, d_boss_x, by, d_boss_z, atan2(px - d_boss_x, pz - d_boss_z), 0.6, swp, 0, 0)
 }
-
 fn draw_dungeon_world(z: num) {
   let idx = z - 9
   if idx < 0 or idx > 6 { return }
-  // Distinct atmospheric palette per dungeon!
   let fr = 0.45  let fg = 0.54  let fb = 0.62  let ftex = t_marble
   if idx == 0 { fr = 0.34  fg = 0.62  fb = 0.36  ftex = t_grass }       // Hollow Root
   elif idx == 1 { fr = 0.68  fg = 0.32  fb = 0.24  ftex = t_cliff }     // Brimstone Kiln
@@ -314,7 +289,6 @@ fn draw_dungeon_world(z: num) {
   elif idx == 4 { fr = 0.48  fg = 0.34  fb = 0.64  ftex = t_rune }      // Cinder Archive
   elif idx == 5 { fr = 0.76  fg = 0.90  fb = 1.00  ftex = t_marble }    // Frostvault Depths
   else { fr = 0.32  fg = 0.20  fb = 0.44  ftex = t_rune }               // Obsidian Citadel
-
   lt.sky(fr * 0.22, fg * 0.22, fb * 0.28, fr * 0.45, fg * 0.42, fb * 0.55)
   lt.hemi_light(0.32, -0.92, 0.32, 1.04, 0.98, 0.90, fr * 0.42, fg * 0.42, fb * 0.52)
   lt.toon(3, 0.40, 0.30)
@@ -324,8 +298,6 @@ fn draw_dungeon_world(z: num) {
   lt.point_light(2,  5.5, 2.0, 3.2, 6.5, 0.38, 0.86, 1.0)
   lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, fr, fg, fb, ftex, 0.14, 0, 0)
   if idx == 2 { lt.water(0, 0.03, 0, 20, 20, t) }
-
-  // 4 Carved Pillars & Entrance Arch
   for xi in 0..2 {
     let px2 = -7.2 + xi * 14.4
     for zi in 0..2 {
@@ -334,19 +306,13 @@ fn draw_dungeon_world(z: num) {
     }
   }
   lt.draw_fx(p_arch, 0, 0, 9.2, 0, 0, 0, 1.15, 1.15, 1.15, 0.88, 0.82, 0.70, -1, 0.32, 0, 0.12)
-
-  // Twin Dungeon Switches
   draw_vale_lantern(-5.5, 0, 3.2, d_sw_a[idx], 0.0)
   draw_vale_lantern( 5.5, 0, 3.2, d_sw_b[idx], 1.7)
-
-  // Center Treasure Chest once switches are solved
   if d_sw_a[idx] and d_sw_b[idx] {
     let cg = 0.55
     if d_chest[idx] { cg = 0.06 }
     lt.draw_fx(p_chest, 0, 0, 0.5, 0, 0, 0, 1.05, 1.05, 1.05, 1.0, 0.86, 0.48, -1, 0.28, 0, cg)
   }
-
-  // Distinct Elemental Atmospheric Particles for all 7 Dungeons (deterministic, zero rand()!)
   for ep_i in 0..10 {
     let ph = ep_i * 1.87 + t * (0.65 + idx * 0.08)
     let ex = sin(ep_i * 5.3 + ph * 0.32) * 7.4
@@ -361,8 +327,6 @@ fn draw_dungeon_world(z: num) {
     elif idx == 6 { er = 1.0  eg = 0.30  eb = 0.22 }     // Obsidian Citadel eclipse ash
     lt.draw_fx(m_sphere, ex, ey, ez, 0, ph, 0, 0.09, 0.09, 0.09, er, eg, eb, -1, 0, 0, 0.88)
   }
-
-  // Unique Articulated Dungeon Boss!
   if d_boss_alive[idx] {
     lt.shadow(d_boss_x, 0.05, d_boss_z, 1.8, 0.52)
     lt.actor_draw(a_dboss, dungeon_boss_rig(idx), 0, d_boss_hurt * 2.5)

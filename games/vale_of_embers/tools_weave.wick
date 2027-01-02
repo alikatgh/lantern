@@ -1,5 +1,3 @@
-// tools_weave.wick — ALBW-Caliber 7-Tool Kit & Ember-Slip Wall-Weave 3DS Mechanic
-
 record ToolProj {
   kind: num,      // 1=boomerang, 2=fireball, 3=bomb, 4=hookshot, 5=gust
   x: num, y: num, z: num,
@@ -8,20 +6,14 @@ record ToolProj {
   returning: bool, alive: bool,
   power: num
 }
-
 record WallSeg {
   zone: num, x0: num, z0: num, x1: num, z1: num,
   nx: num, nz: num, is_rift: bool, dest_zone: num, dest_x: num, dest_z: num
 }
-
 record GrapplePost {
   zone: num, x: num, z: num
 }
-
-// Tool active state (inventory declared in mode_data.wick)
 let tool_cd = 0.0
-
-// Ember-Slip Wall-Weave state (wall_weave declared in mode_data.wick)
 let weave_nx = 0.0
 let weave_nz = 1.0
 let weave_yaw = 0.0
@@ -30,17 +22,13 @@ let weave_x1 = 8.0
 let weave_z0 = -8.0
 let weave_z1 = 8.0
 let weave_cd = 0.0
-
-// Hookshot pull state
 let hook_pulling = false
 let hook_tx = 0.0
 let hook_tz = 0.0
 let hook_t = 0.0
-
 let projs: list<ToolProj> = []
 let wall_segs: list<WallSeg> = []
 let grapple_posts: list<GrapplePost> = []
-
 fn cycle_tool(dir: num) {
   for step in 1..8 {
     let nxt = (cur_tool + dir * step + 70) % 7
@@ -52,7 +40,6 @@ fn cycle_tool(dir: num) {
     }
   }
 }
-
 fn select_tool(idx: num) {
   if idx >= 0 and idx < 7 and owned_tools[idx] {
     cur_tool = idx
@@ -60,7 +47,6 @@ fn select_tool(idx: num) {
     show_notice("Equipped: " + tool_name(cur_tool), 1.4)
   }
 }
-
 fn init_world_walls_and_props() {
   let ws_empty: list<WallSeg> = []
   wall_segs = ws_empty
@@ -68,33 +54,20 @@ fn init_world_walls_and_props() {
   cracked_walls = cw_empty
   let gp_empty: list<GrapplePost> = []
   grapple_posts = gp_empty
-
-  // Zone 0 (Emerald Vale): West cottage wall-weave ledge + Ember Rift into Ashen Undervale!
   push(wall_segs, WallSeg { zone: 0, x0: -7.9, z0: -4.1, x1: -3.2, z1: -4.1, nx: 0, nz: -1, is_rift: true, dest_zone: 8, dest_x: 0.0, dest_z: 6.2 })
-  // Zone 3 (Hearthhaven Village): North Shrine wall + Rift mural
   push(wall_segs, WallSeg { zone: 3, x0: -6.5, z0: -8.6, x1: 6.5, z1: -8.6, nx: 0, nz: 1, is_rift: true, dest_zone: 8, dest_x: -4.0, dest_z: 4.5 })
-  // Zone 4 (Whispering Weald): East mossy cliff wall-weave crossing
   push(wall_segs, WallSeg { zone: 4, x0: 8.6, z0: -6.5, x1: 8.6, z1: 6.5, nx: -1, nz: 0, is_rift: true, dest_zone: 8, dest_x: 5.5, dest_z: -2.0 })
-  // Zone 5 (Sunsteppe Crags): Canyon wall-weave + Rift
   push(wall_segs, WallSeg { zone: 5, x0: -8.6, z0: -6.0, x1: -8.6, z1: 6.0, nx: 1, nz: 0, is_rift: true, dest_zone: 8, dest_x: -5.5, dest_z: -2.0 })
-  // Zone 7 (Frostspire Ridge): North glacier wall Rift to Ashen Undervale
   push(wall_segs, WallSeg { zone: 7, x0: -6.0, z0: -8.6, x1: 6.0, z1: -8.6, nx: 0, nz: 1, is_rift: true, dest_zone: 8, dest_x: 0.0, dest_z: -5.5 })
-  // Zone 8 (Ashen Undervale): Return Ember Rift back to Emerald Vale / Hearthhaven!
   push(wall_segs, WallSeg { zone: 8, x0: -5.0, z0: 8.6, x1: 5.0, z1: 8.6, nx: 0, nz: -1, is_rift: true, dest_zone: 3, dest_x: 0.0, dest_z: -5.2 })
-  // Dungeon 5 (Cinder Archive, Zone 13): Dual wall-weave puzzle walls!
   push(wall_segs, WallSeg { zone: 13, x0: -8.6, z0: -7.5, x1: -8.6, z1: 7.5, nx: 1, nz: 0, is_rift: false, dest_zone: 13, dest_x: 0, dest_z: 0 })
   push(wall_segs, WallSeg { zone: 13, x0: 8.6, z0: -7.5, x1: 8.6, z1: 7.5, nx: -1, nz: 0, is_rift: false, dest_zone: 13, dest_x: 0, dest_z: 0 })
-  // Dungeon 7 (Obsidian Citadel, Zone 15): Side mural walls for boss evasion
   push(wall_segs, WallSeg { zone: 15, x0: -8.8, z0: -6.0, x1: -8.8, z1: 6.0, nx: 1, nz: 0, is_rift: false, dest_zone: 15, dest_x: 0, dest_z: 0 })
   push(wall_segs, WallSeg { zone: 15, x0: 8.8, z0: -6.0, x1: 8.8, z1: 6.0, nx: -1, nz: 0, is_rift: false, dest_zone: 15, dest_x: 0, dest_z: 0 })
-
-  // Cracked Bombable Walls across Highvale, Undervale & Dungeons
   push(cracked_walls, CrackedWall { zone: 5, x: 4.5, z: -6.4, broken: false, reward: 2 })
   push(cracked_walls, CrackedWall { zone: 8, x: -6.2, z: 2.2, broken: false, reward: 3 })
   push(cracked_walls, CrackedWall { zone: 10, x: 0.0, z: -3.2, broken: false, reward: 0 })
   push(cracked_walls, CrackedWall { zone: 14, x: 4.8, z: -2.4, broken: false, reward: 2 })
-
-  // Grapple Hookshot Posts across Sapphire Marsh & Tideglass Cistern & Citadel
   push(grapple_posts, GrapplePost { zone: 6, x: -5.4, z: -4.2 })
   push(grapple_posts, GrapplePost { zone: 6, x:  5.4, z: -4.2 })
   push(grapple_posts, GrapplePost { zone: 6, x:  0.0, z:  4.5 })
@@ -104,7 +77,6 @@ fn init_world_walls_and_props() {
   push(grapple_posts, GrapplePost { zone: 15, x: -6.2, z:  0.0 })
   push(grapple_posts, GrapplePost { zone: 15, x:  6.2, z:  0.0 })
 }
-
 fn try_enter_wall_weave(): bool {
   if wall_weave {
     wall_weave = false
@@ -122,7 +94,6 @@ fn try_enter_wall_weave(): bool {
     let cx = clamp(px, min(w.x0, w.x1), max(w.x0, w.x1))
     let cz = clamp(pz, min(w.z0, w.z1), max(w.z0, w.z1))
     if dist(px, pz, cx, cz) < 1.65 {
-      // If standing directly on a glowing Ember Rift, cross dimensions immediately!
       let midx = (w.x0 + w.x1) * 0.5
       let midz = (w.z0 + w.z1) * 0.5
       if w.is_rift and dist(px, pz, midx, midz) < 2.2 {
@@ -151,10 +122,8 @@ fn try_enter_wall_weave(): bool {
   }
   return false
 }
-
 fn use_active_tool() {
   if tool_cd > 0 { return }
-  // Tool 0: Ember-Slip Cloak (Wall-Weave / Dimension Rift)
   if cur_tool == 0 {
     if not try_enter_wall_weave() {
       show_notice("Stand by carved stone or a stove-crack to Smoke-Slip", 1.8)
@@ -166,14 +135,12 @@ fn use_active_tool() {
   let fz = cos(yaw)
   let lv = tool_level[cur_tool]
   if cur_tool == 1 {
-    // Gale Boomerang
     if stamina < 0.15 { return }
     stamina -= 0.15
     tool_cd = 0.45
     push(projs, ToolProj { kind: 1, x: px + fx * 0.7, y: py + 0.75, z: pz + fz * 0.7, vx: fx * 11.5, vz: fz * 11.5, age: 0, max_age: 1.45, returning: false, alive: true, power: lv })
     lt.tone(680, 0.14, 1, 0.22, 240)
   } elif cur_tool == 2 {
-    // Lantern Fire-Rod
     if stamina < 0.24 { return }
     stamina -= 0.24
     tool_cd = 0.38
@@ -181,28 +148,24 @@ fn use_active_tool() {
     lt.play(s_lamp_take, 0.55, 0)
     spawn_sparks(px + fx * 0.9, py + 0.9, pz + fz * 0.9, 1.0, 0.52, 0.12, 8)
   } elif cur_tool == 3 {
-    // Spark Bomb
     if stamina < 0.30 { return }
     stamina -= 0.30
     tool_cd = 0.60
     push(projs, ToolProj { kind: 3, x: px + fx * 1.1, y: py + 0.45, z: pz + fz * 1.1, vx: fx * 3.2, vz: fz * 3.2, age: 0, max_age: 1.15, returning: false, alive: true, power: 3 + lv * 2 })
     lt.tone(240, 0.12, 6, 0.22, -40)
   } elif cur_tool == 4 {
-    // Grapple Hookshot
     if stamina < 0.20 { return }
     stamina -= 0.20
     tool_cd = 0.42
     push(projs, ToolProj { kind: 4, x: px + fx * 0.7, y: py + 0.80, z: pz + fz * 0.7, vx: fx * 16.5, vz: fz * 16.5, age: 0, max_age: 0.65, returning: false, alive: true, power: 1 + lv })
     lt.tone(920, 0.10, 2, 0.24, 380)
   } elif cur_tool == 5 {
-    // Gust Rod (whirlwind knockback + wave reflection + leap boost)
     if stamina < 0.22 { return }
     stamina -= 0.22
     tool_cd = 0.45
     push(projs, ToolProj { kind: 5, x: px, y: py + 0.65, z: pz, vx: fx * 8.0, vz: fz * 8.0, age: 0, max_age: 0.45, returning: false, alive: true, power: 1 + lv })
     lt.play(s_dash, 0.65, 0)
     spawn_sparks(px, py + 0.7, pz, 0.52, 0.96, 1.0, 14)
-    // Reflect active boss wave or push nearby foes!
     if wave_active and abs(dist(px, pz, boss_x, boss_z) - wave_r) < 3.2 {
       wave_active = false
       boss_state = 3
@@ -222,7 +185,6 @@ fn use_active_tool() {
       }
     }
   } elif cur_tool == 6 {
-    // Hearth Bell: Fast-Travel between Hearthhaven & Overworld Weathervanes!
     tool_cd = 0.75
     lt.play(s_gate_bell, 0.65, 0)
     spawn_sparks(px, py + 1.1, pz, 1.0, 0.88, 0.35, 16)
@@ -237,12 +199,10 @@ fn use_active_tool() {
     show_notice("Hearth Bell Warp -> " + zone_display_name(dest_z), 2.4)
   }
 }
-
 fn trigger_bomb_blast(bx: num, bz: num, pwr: num) {
   shake = max(shake, 0.34)
   lt.sfx(7, 0.48)
   spawn_sparks(bx, ground_y(bx, bz) + 0.6, bz, 1.0, 0.56, 0.14, 18)
-  // Shatter cracked walls!
   for ci in 0..len(cracked_walls) {
     let cw = cracked_walls[ci]
     if cw.zone == zone and not cw.broken and dist(bx, bz, cw.x, cw.z) < 3.2 {
@@ -263,7 +223,6 @@ fn trigger_bomb_blast(bx: num, bz: num, pwr: num) {
       req_phys_rebuild = true
     }
   }
-  // Blast nearby enemies & bosses
   for ei in 0..len(enemies) {
     let e = enemies[ei]
     if e.alive and e.zone == zone and dist(bx, bz, e.x, e.z) < 3.4 {
@@ -286,12 +245,9 @@ fn trigger_bomb_blast(bx: num, bz: num, pwr: num) {
     boss_timer = 2.0
   }
 }
-
 fn update_tools_and_weave(dt: num, ix: num, iz: num) {
   tool_cd = max(0, tool_cd - dt)
   weave_cd = max(0, weave_cd - dt)
-
-  // Hookshot zip override
   if hook_pulling {
     hook_t -= dt
     px = lerp(px, hook_tx, min(1, dt * 14))
@@ -302,8 +258,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
       pz = hook_tz
     }
   }
-
-  // Wall-Weave gliding along carved stone walls
   if wall_weave {
     stamina = max(0, stamina - dt * 0.16)
     let tang_x = -weave_nz
@@ -322,15 +276,12 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
       show_notice("Stamina spent — popped out of wall!", 1.8)
     }
   }
-
-  // Update active tool projectiles
   let next_p: list<ToolProj> = []
   for i in 0..len(projs) {
     let p = projs[i]
     if not p.alive { continue }
     p.age += dt
     if p.kind == 1 {
-      // Gale Boomerang returns smoothly to Iri
       if p.age > 0.55 { p.returning = true }
       if p.returning {
         let rdx = px - p.x
@@ -342,7 +293,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
       }
       p.x += p.vx * dt
       p.z += p.vz * dt
-      // Vacuum pickups toward Iri!
       for pi2 in 0..len(pickups) {
         let pk = pickups[pi2]
         if pk.alive and pk.zone == zone and dist(p.x, p.z, pk.x, pk.z) < 1.8 {
@@ -350,7 +300,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
           pk.z = p.z
         }
       }
-      // Hit enemies & dungeon switches
       for ei in 0..len(enemies) {
         let e = enemies[ei]
         if e.alive and e.zone == zone and dist(p.x, p.z, e.x, e.z) < 1.35 {
@@ -368,7 +317,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
       }
       if zone >= 9 and zone <= 15 { check_proj_dungeon_switches(p.x, p.z, 1) }
     } elif p.kind == 2 {
-      // Lantern Fire-Rod bolt
       p.x += p.vx * dt
       p.z += p.vz * dt
       for ei in 0..len(enemies) {
@@ -394,7 +342,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
         }
       }
     } elif p.kind == 3 {
-      // Spark Bomb friction + fuse detonation
       p.vx *= max(0, 1 - dt * 5.0)
       p.vz *= max(0, 1 - dt * 5.0)
       p.x += p.vx * dt
@@ -405,7 +352,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
         continue
       }
     } elif p.kind == 4 {
-      // Grapple Hookshot latches onto GrapplePost or stuns enemy
       p.x += p.vx * dt
       p.z += p.vz * dt
       for gi in 0..len(grapple_posts) {
@@ -425,7 +371,6 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
         if check_proj_dungeon_switches(p.x, p.z, 4) { p.alive = false }
       }
     } elif p.kind == 5 {
-      // Gust expanding ring
       p.x += p.vx * dt
       p.z += p.vz * dt
     }
@@ -433,9 +378,7 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
   }
   projs = next_p
 }
-
 fn draw_tools_and_world_props() {
-  // Glowing Ember Rifts & Wall-Weave murals
   for i in 0..len(wall_segs) {
     let w = wall_segs[i]
     if w.zone != zone { continue }
@@ -452,21 +395,18 @@ fn draw_tools_and_world_props() {
       lt.draw_fx(m_cube, mx, 1.3, mz, 0, ang, 0, len_w, 2.5, 0.35, 0.76, 0.70, 0.56, t_brick, 0.28, 0, 0.08)
     }
   }
-  // Cracked Bomb Walls
   for i in 0..len(cracked_walls) {
     let cw = cracked_walls[i]
     if cw.zone != zone or cw.broken { continue }
     lt.draw_fx(m_cube, cw.x, 1.15, cw.z, 0, 0.2, 0, 2.2, 2.3, 1.1, 0.66, 0.46, 0.36, t_cliff, 0.34, 0, 0.12)
     lt.draw_fx(m_cube, cw.x, 1.15, cw.z + 0.58, 0, 0.45, 0.35, 0.18, 1.4, 0.08, 1.0, 0.52, 0.12, -1, 0, 0, 0.75)
   }
-  // Grapple Hookshot Posts
   for i in 0..len(grapple_posts) {
     let gp = grapple_posts[i]
     if gp.zone != zone { continue }
     lt.draw_fx(m_cyl, gp.x, 0.85, gp.z, 0, 0, 0, 0.32, 1.7, 0.32, 0.76, 0.58, 0.24, t_wood, 0.24, 0, 0.1)
     lt.draw_fx(m_sphere, gp.x, 1.72, gp.z, 0, 0, 0, 0.36, 0.36, 0.36, 1.0, 0.82, 0.28, -1, 0, 0, 0.55)
   }
-  // Active Tool Projectiles
   for i in 0..len(projs) {
     let p = projs[i]
     if not p.alive { continue }
@@ -480,7 +420,6 @@ fn draw_tools_and_world_props() {
       if p.age > 0.65 { flash_b = 0.5 + 0.5 * sin(t * 28) }
       lt.draw_fx(m_sphere, p.x, p.y, p.z, 0, 0, 0, 0.46, 0.46, 0.46, 0.22 + flash_b * 0.78, 0.26 + flash_b * 0.25, 0.48 - flash_b * 0.3, -1, 0.2, 0, flash_b * 0.85)
     } elif p.kind == 4 {
-      // Brass chain from Iri to hook tip
       for k in 1..6 {
         let f = k / 6.0
         lt.draw_fx(m_sphere, lerp(px, p.x, f), p.y, lerp(pz, p.z, f), 0, 0, 0, 0.14, 0.14, 0.14, 0.96, 0.78, 0.28, -1, 0, 0, 0.5)

@@ -1,0 +1,368 @@
+let f_cur_cx = 99999
+let f_cur_cz = 99999
+let f_cur_biome = 0
+let f_chunks_seen = 0
+let f_day_t = 0.22
+let f_wood = 12
+let f_stone = 12
+let f_build_kind = 0
+let f_cleared: list<num> = []
+fn f_hash(ix: num, iz: num, salt: num): num {
+  let v = sin(ix * 127.1 + iz * 311.7 + frontier_seed * 19.3 + salt * 74.7) * 43758.5453
+  return v - floor(v)
+}
+fn frontier_biome(cx: num, cz: num): num {
+  let temp = sin(cx * 0.28 + frontier_seed * 0.13) + cos(cz * 0.24 - frontier_seed * 0.07)
+  let moist = cos(cx * 0.22 - cz * 0.26 + frontier_seed * 0.19)
+  if temp < -0.95 { return 4 }      // Frostspire Tundra
+  if temp > 1.05 {
+    if moist < -0.2 { return 5 }    // Obsidian Wastes
+    return 2                        // Amber Badlands
+  }
+  if moist > 0.45 { return 3 }      // Azure Riverlands
+  if moist > -0.15 { return 0 }     // Emerald Plains
+  return 1                          // Autumn Weald
+}
+fn frontier_biome_name(b: num): str {
+  if b == 0 { return "EMERALD PLAINS" }
+  if b == 1 { return "AUTUMN WEALD" }
+  if b == 2 { return "AMBER BADLANDS" }
+  if b == 3 { return "AZURE RIVERLANDS" }
+  if b == 4 { return "FROSTSPIRE TUNDRA" }
+  return "OBSIDIAN WASTES"
+}
+fn frontier_block_name(k: num): str {
+  if k == 0 { return "STONE" }
+  if k == 1 { return "TIMBER" }
+  return "LANTERN"
+}
+fn f_node_key(cx: num, cz: num, slot: num): num {
+  return (cx + 5000) * 100000 + (cz + 5000) * 10 + slot
+}
+fn f_is_cleared(key: num): bool {
+  for i in 0..len(f_cleared) {
+    if f_cleared[i] == key { return true }
+  }
+  return false
+}
+fn f_mark_cleared(key: num) {
+  if f_is_cleared(key) { return }
+  if len(f_cleared) >= 64 {
+    let nxt: list<num> = []
+    for i in 1..len(f_cleared) { push(nxt, f_cleared[i]) }
+    f_cleared = nxt
+  }
+  push(f_cleared, key)
+}
+fn setup_frontier_physics() {
+  lt.phys_clear()
+  let ccx = floor(px / 16.0)
+  let ccz = floor(pz / 16.0)
+  for dz in -1..2 {
+    for dx in -1..2 {
+      let cx = ccx + dx
+      let cz = ccz + dz
+      let bx0 = cx * 16.0
+      let bz0 = cz * 16.0
+      for k in 0..4 {
+        let key = f_node_key(cx, cz, k)
+        if f_is_cleared(key) { continue }
+        let ox = (f_hash(cx, cz, k * 3 + 1) - 0.5) * 12.6
+        let oz = (f_hash(cx, cz, k * 3 + 2) - 0.5) * 12.6
+        if cx == 0 and cz == 0 and dist(ox, oz, 0, 0) < 3.4 { continue }
+        lt.phys_circle(bx0 + ox, bz0 + oz, 0.74)
+      }
+    }
+  }
+  for i in 0..len(f_blocks) {
+    let b = f_blocks[i]
+    if dist(px, pz, b.x, b.z) < 26.0 and py < b.y + 0.80 {
+      lt.phys_box(b.x, b.z, 0.88, 0.88)
+    }
+  }
+}
+fn init_frontier(seed_val: num) {
+  frontier_seed = max(1, floor(seed_val))
+  f_cur_cx = 99999
+  f_cur_cz = 99999
+  f_chunks_seen = 0
+  f_day_t = 0.22
+  f_wood = 12
+  f_stone = 12
+  f_build_kind = 0
+  let eb: list<VoxelBlock> = []
+  f_blocks = eb
+  let ec: list<num> = []
+  f_cleared = ec
+  let ee: list<Enemy> = []
+  enemies = ee
+  zone = 17
+  px = 0.0
+  pz = 0.0
+  jump_y = 0.0
+  pvy = 0.0
+  py = frontier_base_y(0.0, 0.0)
+  cam_x = 0.0
+  cam_z = 0.0
+  setup_frontier_physics()
+  show_notice("ENDLESS FRONTIER · SEED #" + str(frontier_seed) + " · C: BUILD BLOCK", 3.4)
+}
+fn frontier_stream_chunk(cx: num, cz: num) {
+  f_chunks_seen += 1
+  let bm = frontier_biome(cx, cz)
+  if bm != f_cur_biome {
+    f_cur_biome = bm
+    show_notice(frontier_biome_name(bm) + " · CHUNK (" + str(cx) + "," + str(cz) + ")", 2.4)
+  }
+  let kept: list<Enemy> = []
+  for i in 0..len(enemies) {
+    let e = enemies[i]
+    if e.zone == 17 and e.alive and dist(px, pz, e.x, e.z) < 28.0 {
+      push(kept, e)
+    }
+  }
+  enemies = kept
+  if len(enemies) < 5 and not (cx == 0 and cz == 0) {
+    let roll = f_hash(cx, cz, 51)
+    if roll > 0.36 {
+      let ex = cx * 16.0 + (f_hash(cx, cz, 52) - 0.5) * 9.0
+      let ez = cz * 16.0 + (f_hash(cx, cz, 53) - 0.5) * 9.0
+      let ek = 0
+      if bm == 2 or bm == 5 or roll > 0.78 { ek = 1 }
+      let ehp = 3 + ek * 3
+      push(enemies, Enemy { zone: 17, kind: ek, x: ex, z: ez, hx: ex, hz: ez, hp: ehp, maxhp: ehp, hurt: 0, vx: 0, vz: 0, phase: roll * 6.0, alive: true, state: 0, timer: 0.4, ax: 0, az: 1 })
+    }
+  }
+  setup_frontier_physics()
+}
+fn update_frontier(dt: num) {
+  f_day_t = (f_day_t + dt / 120.0) % 1.0
+  let ccx = floor(px / 16.0)
+  let ccz = floor(pz / 16.0)
+  if ccx != f_cur_cx or ccz != f_cur_cz {
+    f_cur_cx = ccx
+    f_cur_cz = ccz
+    frontier_stream_chunk(ccx, ccz)
+  }
+}
+fn frontier_cycle_block(dir: num) {
+  f_build_kind = (f_build_kind + dir + 3) % 3
+  lt.tone(520 + f_build_kind * 110, 0.08, 2, 0.14, 0)
+  show_notice("BUILD BLOCK: " + frontier_block_name(f_build_kind), 1.4)
+}
+fn frontier_place_block() {
+  let tx = round((px + sin(yaw) * 2.1) / 2.0) * 2.0
+  let tz = round((pz + cos(yaw) * 2.1) / 2.0) * 2.0
+  let base_h = frontier_base_y(tx, tz)
+  let stack_y = base_h
+  for i in 0..len(f_blocks) {
+    let b = f_blocks[i]
+    if abs(b.x - tx) < 0.2 and abs(b.z - tz) < 0.2 {
+      stack_y = max(stack_y, b.y + 1.32)
+    }
+  }
+  if f_build_kind == 0 {
+    if f_stone < 1 { show_notice("Need Stone! Slash boulders to harvest", 1.8)  return }
+    f_stone -= 1
+  } elif f_build_kind == 1 {
+    if f_wood < 1 { show_notice("Need Wood! Slash trees to harvest", 1.8)  return }
+    f_wood -= 1
+  } else {
+    if f_wood < 1 or f_stone < 1 { show_notice("Lantern needs 1 Wood + 1 Stone!", 1.8)  return }
+    f_wood -= 1
+    f_stone -= 1
+  }
+  if len(f_blocks) >= 64 {
+    let nxt: list<VoxelBlock> = []
+    for i in 1..len(f_blocks) { push(nxt, f_blocks[i]) }
+    f_blocks = nxt
+  }
+  push(f_blocks, VoxelBlock { x: tx, y: stack_y, z: tz, kind: f_build_kind })
+  setup_frontier_physics()
+  lt.play(s_hit_plate, 0.44, 0)
+  spawn_sparks(tx, stack_y + 0.7, tz, 0.96, 0.86, 0.42, 8)
+}
+fn frontier_sword_hit(hx: num, hz: num, reach: num) {
+  for i in 0..len(f_blocks) {
+    let b = f_blocks[i]
+    if dist(hx, hz, b.x, b.z) < reach * 0.78 {
+      if b.kind == 0 { f_stone += 1 }
+      elif b.kind == 1 { f_wood += 1 }
+      else { f_wood += 1  f_stone += 1 }
+      let nxt: list<VoxelBlock> = []
+      for j in 0..len(f_blocks) { if j != i { push(nxt, f_blocks[j]) } }
+      f_blocks = nxt
+      setup_frontier_physics()
+      lt.play(s_hit_plate, 0.48, 0)
+      spawn_sparks(b.x, b.y + 0.7, b.z, 0.94, 0.82, 0.48, 10)
+      show_notice("Broke block (+material)", 1.1)
+      return
+    }
+  }
+  let ccx = floor(px / 16.0)
+  let ccz = floor(pz / 16.0)
+  for dz in -1..2 {
+    for dx in -1..2 {
+      let cx = ccx + dx
+      let cz = ccz + dz
+      let bx0 = cx * 16.0
+      let bz0 = cz * 16.0
+      let bm = frontier_biome(cx, cz)
+      for k in 0..4 {
+        let key = f_node_key(cx, cz, k)
+        if f_is_cleared(key) { continue }
+        let ox = (f_hash(cx, cz, k * 3 + 1) - 0.5) * 12.6
+        let oz = (f_hash(cx, cz, k * 3 + 2) - 0.5) * 12.6
+        if cx == 0 and cz == 0 and dist(ox, oz, 0, 0) < 3.4 { continue }
+        let nx = bx0 + ox
+        let nz = bz0 + oz
+        if dist(hx, hz, nx, nz) < reach * 0.92 {
+          f_mark_cleared(key)
+          setup_frontier_physics()
+          let is_tree = (bm == 0 or bm == 1 or bm == 3) and (k < 2)
+          if is_tree {
+            f_wood += 2
+            lt.play(s_hit_flesh, 0.52, 0)
+            spawn_sparks(nx, frontier_base_y(nx, nz) + 1.1, nz, 0.56, 0.86, 0.32, 12)
+            show_notice("+2 WOOD (" + str(f_wood) + ")", 1.3)
+          } else {
+            f_stone += 2
+            lt.play(s_hit_plate, 0.56, 0)
+            spawn_sparks(nx, frontier_base_y(nx, nz) + 0.9, nz, 0.88, 0.78, 0.56, 12)
+            show_notice("+2 STONE (" + str(f_stone) + ")", 1.3)
+          }
+          return
+        }
+      }
+      let ck = f_node_key(cx, cz, 9)
+      if not f_is_cleared(ck) and f_hash(cx, cz, 31) > 0.76 {
+        let lx = bx0 + (f_hash(cx, cz, 32) - 0.5) * 6.0
+        let lz = bz0 + (f_hash(cx, cz, 33) - 0.5) * 6.0
+        if dist(hx, hz, lx, lz) < reach {
+          f_mark_cleared(ck)
+          gems += 10
+          f_wood += 2
+          f_stone += 2
+          lt.play(s_gate_bell, 0.58, 0)
+          spawn_sparks(lx, frontier_base_y(lx, lz) + 0.9, lz, 1.0, 0.86, 0.28, 18)
+          show_notice("FRONTIER CHEST! +10C +2 Wood +2 Stone", 2.2)
+          return
+        }
+      }
+    }
+  }
+}
+fn draw_frontier_world() {
+  let sun_ang = f_day_t * tau
+  let sun_h = max(-0.25, sin(sun_ang))
+  let day_k = smoothstep(-0.15, 0.35, sun_h)
+  let dusk_k = smoothstep(0.0, 0.25, 0.28 - abs(sun_h)) * 0.65
+  let sky_tr = lerp(0.06, 0.28, day_k) + dusk_k * 0.42
+  let sky_tg = lerp(0.09, 0.58, day_k) + dusk_k * 0.16
+  let sky_tb = lerp(0.20, 0.92, day_k)
+  let sky_br = lerp(0.12, 0.74, day_k) + dusk_k * 0.38
+  let sky_bg = lerp(0.16, 0.88, day_k) + dusk_k * 0.22
+  let sky_bb = lerp(0.30, 0.98, day_k)
+  lt.sky(sky_tr, sky_tg, sky_tb, sky_br, sky_bg, sky_bb)
+  let slx = cos(sun_ang) * 0.58
+  let sly = -max(0.45, abs(sun_h) * 0.95 + 0.35)
+  let sun_r = lerp(0.55, 1.15, day_k) + dusk_k * 0.25
+  let sun_g = lerp(0.64, 1.06, day_k) - dusk_k * 0.12
+  let sun_b = lerp(0.88, 0.90, day_k) - dusk_k * 0.32
+  lt.hemi_light(slx, sly, 0.34, sun_r, sun_g, sun_b, lerp(0.16, 0.32, day_k), lerp(0.20, 0.46, day_k), lerp(0.30, 0.52, day_k))
+  lt.toon(4, 0.28, 0.22)
+  lens_fog(22, 50, sky_br * 0.82, sky_bg * 0.86, sky_bb * 0.92)
+  let flk = 0.92 + sin(t * 11.2) * 0.06
+  let pl_idx = 0
+  if day_k < 0.55 or smash_charging or slash_t > 0 {
+    lt.point_light(0, px, py + 1.25, pz, lerp(9.5, 5.5, day_k), 1.0 * flk, 0.72 * flk, 0.32 * flk)
+    pl_idx = 1
+  }
+  for i in 0..len(f_blocks) {
+    if pl_idx >= 4 { break }
+    let b = f_blocks[i]
+    if b.kind == 2 and dist(px, pz, b.x, b.z) < 22.0 {
+      lt.point_light(pl_idx, b.x, b.y + 1.4, b.z, 10.5, 1.0 * flk, 0.64 * flk, 0.22 * flk)
+      pl_idx += 1
+    }
+  }
+  let ccx = floor(px / 16.0)
+  let ccz = floor(pz / 16.0)
+  for dz in -1..2 {
+    for dx in -1..2 {
+      let cx = ccx + dx
+      let cz = ccz + dz
+      let bx0 = cx * 16.0
+      let bz0 = cz * 16.0
+      let bm = frontier_biome(cx, cz)
+      let gr = 0.42  let gg = 0.76  let gb = 0.38  let gtex = t_grass
+      if bm == 1 { gr = 0.74  gg = 0.58  gb = 0.28  gtex = t_grass }
+      elif bm == 2 { gr = 0.84  gg = 0.54  gb = 0.34  gtex = t_dirt }
+      elif bm == 3 { gr = 0.36  gg = 0.66  gb = 0.58  gtex = t_grass }
+      elif bm == 4 { gr = 0.84  gg = 0.92  gb = 0.98  gtex = t_marble }
+      elif bm == 5 { gr = 0.34  gg = 0.28  gb = 0.38  gtex = t_cliff }
+      let cy0 = frontier_base_y(bx0, bz0)
+      lt.draw_fx(m_plane, bx0, cy0 - 0.14, bz0, 0, 0, 0, 16.1, 1, 16.1, gr, gg, gb, gtex, 0.10, 0, 0)
+      if bm == 3 {
+        lt.water(bx0, cy0 - 0.06, bz0, 7.5, 16.0, t)
+      } elif bm == 5 and f_hash(cx, cz, 19) > 0.45 {
+        lt.draw_fx(m_plane, bx0, cy0 - 0.08, bz0, 0, 0, 0, 3.2, 1, 3.2, 0.96, 0.30, 0.06, t_cliff, 0, 0, 0.38)
+        if pl_idx < 4 {
+          lt.point_light(pl_idx, bx0, cy0 + 1.2, bz0, 9.0, 1.0 * flk, 0.46 * flk, 0.14 * flk)
+          pl_idx += 1
+        }
+      }
+      for k in 0..4 {
+        let key = f_node_key(cx, cz, k)
+        if f_is_cleared(key) { continue }
+        let ox = (f_hash(cx, cz, k * 3 + 1) - 0.5) * 12.6
+        let oz = (f_hash(cx, cz, k * 3 + 2) - 0.5) * 12.6
+        if cx == 0 and cz == 0 and dist(ox, oz, 0, 0) < 3.4 { continue }
+        let nx = bx0 + ox
+        let nz = bz0 + oz
+        let ny = frontier_base_y(nx, nz)
+        let sc = 0.85 + f_hash(cx, cz, k * 3 + 3) * 0.42
+        let is_tree = (bm == 0 or bm == 1 or bm == 3) and (k < 2)
+        if is_tree {
+          let tr = 0.28  let tg = 0.78  let tb = 0.32
+          if bm == 1 { tr = 0.94  tg = 0.56  tb = 0.20 }
+          lt.draw_fx(p_oak, nx, ny - 0.05, nz, 0, ox + oz, 0, sc, sc * 1.08, sc, tr, tg, tb, -1, 0.32, 0.03, 0)
+        } elif bm == 4 {
+          lt.draw_fx(p_pillar, nx, ny - 0.05, nz, 0, ox, 0, sc * 0.85, sc * 1.15, sc * 0.85, 0.76, 0.92, 1.0, t_marble, 0.28, 0, 0.14)
+        } else {
+          lt.draw_fx(m_cube, nx, ny + 0.58 * sc, nz, 0, ox, 0, 1.15 * sc, 1.25 * sc, 1.15 * sc, gr * 0.85, gg * 0.80, gb * 0.80, t_cliff, 0.32, 0, 0)
+        }
+      }
+      let lroll = f_hash(cx, cz, 31)
+      let lx = bx0 + (f_hash(cx, cz, 32) - 0.5) * 6.0
+      let lz = bz0 + (f_hash(cx, cz, 33) - 0.5) * 6.0
+      let ly = frontier_base_y(lx, lz)
+      if lroll > 0.76 and not f_is_cleared(f_node_key(cx, cz, 9)) {
+        lt.draw_fx(p_chest, lx, ly, lz, 0, lroll * 6.0, 0, 0.96, 0.96, 0.96, 1.0, 0.86, 0.44, -1, 0.26, 0, 0.34)
+      } elif lroll > 0.48 {
+        lt.draw_fx(p_brazier, lx, ly, lz, 0, 0, 0, 0.95, 0.95, 0.95, 1.0, 0.78, 0.34, -1, 0.26, 0, 0.48)
+        if pl_idx < 4 {
+          lt.point_light(pl_idx, lx, ly + 1.5, lz, 8.5, 1.0 * flk, 0.62 * flk, 0.22 * flk)
+          pl_idx += 1
+        }
+      } elif lroll < 0.16 {
+        lt.draw_fx(p_arch, lx, ly - 0.05, lz, 0, lroll * 12.0, 0, 1.15, 1.15, 1.15, 0.90, 0.86, 0.78, t_brick, 0.32, 0, 0.10)
+      }
+    }
+  }
+  for i in 0..len(f_blocks) {
+    let b = f_blocks[i]
+    if dist(px, pz, b.x, b.z) > 28.0 { continue }
+    if b.kind == 0 {
+      lt.draw_fx(m_cube, b.x, b.y + 0.66, b.z, 0, 0, 0, 1.85, 1.32, 1.85, 0.76, 0.74, 0.70, t_brick, 0.28, 0, 0)
+    } elif b.kind == 1 {
+      lt.draw_fx(m_cube, b.x, b.y + 0.66, b.z, 0, 0, 0, 1.85, 1.32, 1.85, 0.84, 0.60, 0.34, t_wood, 0.26, 0, 0)
+    } else {
+      lt.draw_fx(m_cube, b.x, b.y + 0.66, b.z, 0, 0, 0, 1.45, 1.32, 1.45, 1.0, 0.82, 0.38, t_brick, 0.18, 0, 0.42)
+      lt.draw_fx(m_sphere, b.x, b.y + 1.55, b.z, 0, 0, 0, 0.32, 0.38, 0.32, 1.0, 0.90, 0.48, -1, 0, 0, 0.88)
+    }
+  }
+  let gx = round((px + sin(yaw) * 2.1) / 2.0) * 2.0
+  let gz = round((pz + cos(yaw) * 2.1) / 2.0) * 2.0
+  lt.arc3d(gx, frontier_base_y(gx, gz) + 0.12, gz, 0.62, 0.74, 0, tau, 0.56, 0.94, 1.0, 0.55)
+}

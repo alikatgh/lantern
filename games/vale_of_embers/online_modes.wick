@@ -1,12 +1,7 @@
-// online_modes.wick — Lantern Online 2-4P Co-op / PvP / Shared Hub Bridge & Custom Mode Runner
-// Syncs transparently with famemu-play via lt.load_save("vale_net_rx") / lt.save("vale_net_tx")
-// Zero overhead in offline play or headless WASM tests!
-
 record RemotePeer {
   id: num, slot: num, zone: num, x: num, z: num, py: num, yaw: num,
   walk: num, spd: num, swing: num, dash: num, hp: num, prev_hp: num, score: num, act: num, pct: num, active: bool
 }
-
 let net_enabled = false
 let net_tx_tick = 0
 let net_role = 0       // 0=offline, 1=coop, 2=pvp, 3=hub
@@ -24,7 +19,6 @@ let mode_timer = 0.0
 let mode_boss_idx = 0
 let mode_switches_lit = 0
 let mode_switches_total = 0
-
 fn spawn_mode_arena_entities() {
   let e_empty: list<Enemy> = []
   enemies = e_empty
@@ -32,7 +26,6 @@ fn spawn_mode_arena_entities() {
   mode_switches_lit = 0
   px = 0.0
   pz = 6.0
-
   if len(mode_grid) >= 192 {
     for gy in 0..12 {
       for gx in 0..16 {
@@ -78,7 +71,6 @@ fn spawn_mode_arena_entities() {
     }
   }
 }
-
 fn init_online_and_mode() {
   let np_empty: list<RemotePeer> = []
   net_peers = np_empty
@@ -100,7 +92,6 @@ fn init_online_and_mode() {
   mode_boss_idx = 0
   mode_switches_lit = 0
   mode_switches_total = 0
-
   if mode_active {
     max_hp = clamp(mode_start_hp, 2, 32)
     hp = max_hp
@@ -119,6 +110,9 @@ fn init_online_and_mode() {
       owned_tools[r2] = true
       cur_tool = r1
       show_notice("RANDOMIZER SEED #" + str(mode_seed) + " — Tools & Wisps shuffled!", 3.5)
+    } elif mode_kind == "infinite" {
+      init_frontier(mode_seed)
+      mode_on_init()
     } else {
       zone = 16
       req_phys_rebuild = true
@@ -128,7 +122,6 @@ fn init_online_and_mode() {
     }
   }
 }
-
 fn on_enemy_defeated(idx: num) {
   let e = enemies[idx]
   e.alive = false
@@ -139,7 +132,6 @@ fn on_enemy_defeated(idx: num) {
   push(pickups, Pickup { zone: e.zone, kind: 0, x: e.x, z: e.z, age: 0, alive: true })
   if mode_active { mode_on_enemy_kill(e.kind) }
 }
-
 fn setup_mode_arena_physics() {
   if len(mode_grid) >= 192 {
     for gy in 0..12 {
@@ -161,11 +153,9 @@ fn setup_mode_arena_physics() {
     lt.phys_circle( 6.8,  5.5, 0.72)
   }
 }
-
 fn pvp_is_active(): bool {
   return zone == 16 and (net_role == 2 or mode_kind == "pvp" or mode_friendly_fire)
 }
-
 fn pvp_corner_respawn() {
   let corner = (pvp_deaths + floor(t)) % 4
   if corner == 0 { px = -5.6  pz = -3.8 }
@@ -187,7 +177,6 @@ fn pvp_corner_respawn() {
   spawn_sparks(px, ground_y(px, pz) + 0.8, pz, 0.42, 0.92, 1.0, 14)
   show_notice("BACK IN THE RING! 0% · Shield up!", 1.8)
 }
-
 fn pvp_take_hit(dmg: num, kbx: num, kbz: num, msg: str) {
   if invuln > 0 or pvp_respawn_t > 0 or spot_dodge_t > 0.06 or air_dodge_t > 0.08 { return }
   let klen = max(0.01, sqrt(kbx * kbx + kbz * kbz))
@@ -247,7 +236,6 @@ fn pvp_take_hit(dmg: num, kbx: num, kbz: num, msg: str) {
     show_notice(msg, 1.4)
   }
 }
-
 fn update_pvp_combat(dt: num) {
   if pvp_clash_cd > 0 { pvp_clash_cd = max(0, pvp_clash_cd - dt) }
   if pvp_lava_cd > 0 { pvp_lava_cd = max(0, pvp_lava_cd - dt) }
@@ -255,8 +243,6 @@ fn update_pvp_combat(dt: num) {
     if pvp_hit_cd[i] > 0 { pvp_hit_cd[i] = max(0, pvp_hit_cd[i] - dt) }
     if pvp_tagged_peer[i] > 0 { pvp_tagged_peer[i] = max(0, pvp_tagged_peer[i] - dt) }
   }
-
-  // Handle KO respawn countdown in PvP Ring
   if pvp_respawn_t > 0 {
     pvp_respawn_t = max(0, pvp_respawn_t - dt)
     pvx = 0.0
@@ -264,8 +250,6 @@ fn update_pvp_combat(dt: num) {
     if pvp_respawn_t <= 0 { pvp_corner_respawn() }
     return
   }
-
-  // 1. Center Coal-Pit Lava Hazard (grid tile code == 5) -> Ring-Out Scorch (can jump over it!)
   if len(mode_grid) >= 192 and not wall_weave and not hook_pulling and dash_t <= 0 and jump_y < 0.22 and pvp_lava_cd <= 0 {
     let gx = floor(px / 1.18 + 7.5 + 0.5)
     let gy = floor(pz / 1.35 + 5.5 + 0.5)
@@ -280,16 +264,12 @@ fn update_pvp_combat(dt: num) {
       }
     }
   }
-
-  // 2. Peer-vs-Peer Sword Clashes, Knockback & KO Scoring
   if net_enabled {
     let goal = mode_goal_kills
     if goal <= 0 { goal = 10 }
     for pi in 0..4 {
       let p = net_peers[pi]
       if not p.active or p.zone != zone { continue }
-
-      // Credit KO if a peer we tagged within 3.5s dropped to 0 HP (sword KO or lava ring-out!)
       if p.prev_hp > 0 and p.hp <= 0 and pvp_tagged_peer[pi] > 0 {
         pvp_tagged_peer[pi] = 0.0
         pvp_score += 1
@@ -303,7 +283,6 @@ fn update_pvp_combat(dt: num) {
           return
         }
       }
-
       let dx = px - p.x
       let dz = pz - p.z
       let dist = sqrt(dx * dx + dz * dz)
@@ -311,11 +290,8 @@ fn update_pvp_combat(dt: num) {
       let ndist = max(0.15, dist)
       let nx = dx / ndist
       let nz = dz / ndist
-
       let i_swing = slash_t > 0.06
       let p_swing = p.swing > 0.06
-
-      // Simultaneous Sword Clash -> CLANG parry rebound, zero damage!
       if i_swing and p_swing and pvp_clash_cd <= 0 {
         pvp_clash_cd = 0.42
         pvx = nx * 9.5
@@ -327,8 +303,6 @@ fn update_pvp_combat(dt: num) {
         show_notice("BLADE CLASH!", 1.1)
         continue
       }
-
-      // My sword lands on rival -> spark + tag for KO credit!
       if i_swing and pvp_hit_cd[pi] <= 0 and dist <= 2.15 {
         let fx = sin(yaw)
         let fz = cos(yaw)
@@ -343,8 +317,6 @@ fn update_pvp_combat(dt: num) {
           spawn_sparks(p.x, ground_y(p.x, p.z) + 0.75, p.z, 1.0, 0.78, 0.26, 12)
         }
       }
-
-      // Rival sword lands on me -> Smash Knockback & Tipper launch!
       if p_swing and not wall_weave and dash_t <= 0 and invuln <= 0 and dist <= 2.25 {
         let pfx = sin(p.yaw)
         let pfz = cos(p.yaw)
@@ -359,7 +331,6 @@ fn update_pvp_combat(dt: num) {
     }
   }
 }
-
 fn update_mode_arena(dt: num) {
   if mode_active { mode_on_tick(dt) }
   if pvp_is_active() {
@@ -382,7 +353,6 @@ fn update_mode_arena(dt: num) {
     show_notice("MODE CLEARED! " + str(mode_kills) + " foes defeated!", 4.0)
     return
   }
-  // Endless Cinder Tower / Arena auto-wave progression
   let alive_cnt = 0
   for i in 0..len(enemies) {
     if enemies[i].zone == 16 and enemies[i].alive { alive_cnt += 1 }
@@ -395,7 +365,6 @@ fn update_mode_arena(dt: num) {
     spawn_mode_arena_entities()
   }
 }
-
 fn draw_mode_arena_world() {
   let br = 0.52  let bg = 0.56  let bb = 0.66  let btex = t_marble
   if mode_biome == 0 { br = 0.44  bg = 0.78  bb = 0.42  btex = t_grass }
@@ -403,13 +372,10 @@ fn draw_mode_arena_world() {
   elif mode_biome == 3 { br = 0.38  bg = 0.28  bb = 0.52  btex = t_rune }
   elif mode_biome == 4 { br = 0.78  bg = 0.90  bb = 1.00  btex = t_marble }
   lt.sky(br * 0.20, bg * 0.24, bb * 0.34, br * 0.48, bg * 0.52, bb * 0.64)
-  // Soft cool moonlit key light lets real molten coal-pit & brazier firelights lead the scene!
   lt.hemi_light(0.24, -0.94, 0.22, 0.64, 0.70, 0.86, 0.22, 0.24, 0.34)
   lt.toon(3, 0.34, 0.28)
   lens_fog(24, 54, br * 0.24, bg * 0.26, bb * 0.36)
   lt.draw_fx(m_plane, 0, 0, 0, 0, 0, 0, 22, 1, 22, br * 0.92, bg * 0.92, bb * 0.96, btex, 0.14, 0, 0)
-
-  // Real-time flickering point lights: Center Molten Coal-Pit + Braziers + Active Blade/Charge!
   let flk = 0.92 + sin(t * 11.4) * 0.06 + cos(t * 17.8) * 0.04
   lt.point_light(0, 0.0, 1.35, 0.0, 11.5, 1.0 * flk, 0.48 * flk, 0.15 * flk)
   lt.point_light(1, -5.2, 1.8, -3.4, 8.2, 1.0 * flk, 0.62 * flk, 0.22 * flk)
@@ -419,7 +385,6 @@ fn draw_mode_arena_world() {
   } else {
     lt.point_light(3, -5.2, 1.8, 3.4, 7.6, 0.98 * flk, 0.58 * flk, 0.20 * flk)
   }
-
   if len(mode_grid) >= 192 {
     for gy in 0..12 {
       for gx in 0..16 {
@@ -435,7 +400,6 @@ fn draw_mode_arena_world() {
         } elif code == 4 {
           lt.water(wx, 0.04, wz, 1.18, 1.35, t)
         } elif code == 5 {
-          // Sculpted basalt-rimmed molten ember hearth (replaces blown-out flat yellow square!)
           let glow_p = 0.36 + 0.10 * sin(t * 5.2 + gx * 1.1 + gy * 0.9)
           lt.draw_fx(m_cube, wx, 0.02, wz, 0, 0, 0, 1.16, 0.06, 1.32, 0.24, 0.14, 0.12, t_cliff, 0.22, 0, 0.0)
           lt.draw_fx(m_plane, wx, 0.06, wz, 0, 0, 0, 0.92, 1, 1.08, 0.98, 0.30, 0.06, t_cliff, 0, 0, glow_p)
@@ -463,18 +427,21 @@ fn draw_mode_arena_world() {
     }
   }
 }
-
 fn poll_host_commands_and_net() {
-  // Read lightweight host command slot (tool select 1..7, quick warp, online peers)
   let cmd = lt.load_save("vale_cmd") ?? ""
   if cmd != "" {
     lt.save("vale_cmd", "")
-    if cmd == "tool_next" { cycle_tool(1) }
-    elif cmd == "tool_prev" { cycle_tool(-1) }
-    elif cmd == "tool_0" { select_tool(0) }
-    elif cmd == "tool_1" { select_tool(1) }
-    elif cmd == "tool_2" { select_tool(2) }
-    elif cmd == "tool_3" { select_tool(3) }
+    if cmd == "tool_next" {
+      if zone == 17 { frontier_cycle_block(1) } else { cycle_tool(1) }
+    } elif cmd == "tool_prev" {
+      if zone == 17 { frontier_cycle_block(-1) } else { cycle_tool(-1) }
+    } elif cmd == "tool_0" {
+      if zone == 17 { f_build_kind = 0 } else { select_tool(0) }
+    } elif cmd == "tool_1" {
+      if zone == 17 { f_build_kind = 1 } else { select_tool(1) }
+    } elif cmd == "tool_2" {
+      if zone == 17 { f_build_kind = 2 } else { select_tool(2) }
+    } elif cmd == "tool_3" { select_tool(3) }
     elif cmd == "tool_4" { select_tool(4) }
     elif cmd == "tool_5" { select_tool(5) }
     elif cmd == "tool_6" { select_tool(6) }
@@ -482,13 +449,13 @@ fn poll_host_commands_and_net() {
     elif cmd == "warp_boss" { has_sunblade = true  req_zone(2, 0.0, 5.2)  show_notice("Soot-Beam Smoke-Hall!", 2.2) }
     elif cmd == "warp_undervale" { req_zone(8, 0.0, 6.0)  show_notice("Cold-Flue Smoke-Side!", 2.2) }
     elif cmd == "warp_arena" { req_zone(16, 0.0, 5.5)  show_notice("Kettle-Well Ring!", 2.2) }
+    elif cmd == "warp_frontier" { init_frontier(mode_seed + 4200) }
+    elif cmd == "net_on_frontier" { net_enabled = true  net_role = 1  init_frontier(mode_seed + 4200) }
     elif cmd == "net_on_coop" { net_enabled = true  net_role = 1  show_notice("Online 2-4P Co-op Active!", 2.2) }
     elif cmd == "net_on_pvp" { net_enabled = true  net_role = 2  req_zone(16, 0.0, 5.5)  show_notice("Online PvP Kettle-Well Ring!", 2.4) }
     elif cmd == "net_on_hub" { net_enabled = true  net_role = 3  req_zone(3, 0.0, 4.2)  show_notice("Connected to Kettle-Well Hub!", 2.4) }
     elif cmd == "net_off" { net_enabled = false  net_role = 0 }
   }
-
-  // Parse remote peer states (up to 4 slots: vale_peer_0 .. vale_peer_3) when online!
   if net_enabled {
     net_tx_tick += 1
     if net_tx_tick >= 3 {
@@ -521,7 +488,6 @@ fn poll_host_commands_and_net() {
     }
   }
 }
-
 fn draw_online_peers() {
   if not net_enabled { return }
   for pi in 0..4 {
@@ -540,13 +506,20 @@ fn draw_online_peers() {
     }
   }
 }
-
 fn draw_extended_hud() {
-  // Compact edge-pinned Quick-Equip micro-badge (bottom-right, leaves 95% of playfield clear!)
+  if zone == 17 {
+    let f_lbl = "C · " + frontier_block_name(f_build_kind) + " W:" + str(f_wood) + " S:" + str(f_stone)
+    lt.panel9(284, 220, 110, 15, 1)
+    lt.caption(f_lbl, 339, 224, 104, 6.1, 0.56, 0.96, 1.0, 1)
+    let tod_s = "DAY"
+    if f_day_t > 0.62 or f_day_t < 0.14 { tod_s = "NIGHT" }
+    let f_loc = frontier_biome_name(f_cur_biome) + " · " + str(floor(px)) + "," + str(floor(pz)) + " · " + tod_s
+    lt.panel9(6, 4, 168, 14, 1)
+    lt.caption(f_loc, 90, 8, 160, 6.2, 1.0, 0.94, 0.70, 1)
+    return
+  }
   lt.panel9(326, 220, 68, 15, 1)
   lt.caption("C · " + tool_name(cur_tool), 360, 224, 62, 6.4, 0.56, 0.96, 1.0, 1)
-
-  // Animated Story Dialogue Card
   if dialogue_t > 0 and lens_wide < 0.72 {
     let elapsed = max(0, 4.2 - dialogue_t)
     let slide = (1.0 - smoothstep(0.0, 0.22, elapsed)) * 18.0
@@ -559,8 +532,6 @@ fn draw_extended_hud() {
     lt.caption(dialogue_line, 222, dy + 17, 294, 7.2, 0.98, 0.96, 0.90, 1)
     lt.rect(70, dy + 35, 296 * clamp(dialogue_t / 4.2, 0, 1), 1.5, 0.98, 0.78, 0.30, 0.78)
   }
-
-  // Dungeon Boss Health Bar
   if zone >= 9 and zone <= 15 and d_boss_alive[zone - 9] and d_sw_a[zone - 9] and d_sw_b[zone - 9] {
     let bname = dungeon_boss_name(zone - 9)
     if zone == 15 and d_boss_phase == 2 { bname = bname + " · II" }
@@ -569,8 +540,6 @@ fn draw_extended_hud() {
     lt.rect(240, 15, 152, 4, 0.06, 0.03, 0.09, 0.86)
     lt.rect(241, 16, 150 * clamp(d_boss_hp / max(1, d_boss_max), 0, 1), 2, 0.98, 0.26, 0.16, 1)
   }
-
-  // Compact top-left Zone / Mode tag (non-intrusive, crisp game font)
   if zone >= 3 or net_enabled or mode_active {
     let badge = zone_display_name(zone)
     if net_role == 1 { badge = badge + " · CO-OP" }
@@ -579,8 +548,6 @@ fn draw_extended_hud() {
     lt.panel9(6, 4, 134, 14, 1)
     lt.caption(badge, 73, 8, 126, 6.4, 1.0, 0.92, 0.68, 1)
   }
-
-  // Sleek single-line top-right PvP Scoreboard (replaces bulky stacked boxes!)
   if pvp_is_active() {
     let goal = mode_goal_kills
     if goal <= 0 { goal = 10 }

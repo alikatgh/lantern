@@ -1,5 +1,3 @@
-// Player lens. Negative values inspect Iri, positive values rise into a north-up plan.
-// Keep cam_zoom (the automatic encounter director) independent of this input.
 let lens = 0.0
 let lens_live = false
 let lens_wide = 0.0
@@ -11,13 +9,11 @@ let story_tx = 0.0
 let story_ty = 0.0
 let story_tz = 0.0
 let last_lore_note = "Light both bridge-lamps before river-fog rolls in."
-
 fn npc_say(speaker: str, msg: str) {
   dialogue_speaker = speaker
   dialogue_line = msg
   dialogue_t = 4.6
   last_lore_note = msg
-  // Speaker portrait mapping, cinematic 3/4 focus & distinct voice-blip chimes
   if speaker == "Bram" {
     dialogue_speaker_id = 0
     story_tx = -4.6  story_tz = -1.45  story_ty = ground_y(-4.6, -1.45)
@@ -40,7 +36,6 @@ fn npc_say(speaker: str, msg: str) {
     lt.tone(262, 0.09, 2, 0.14, -40)
   }
 }
-
 fn step_lens(dt: num) {
   if mode != "play" { return }
   let target = clamp(num(lt.load_save("vale_lens") ?? "0") ?? 0, -1, 1)
@@ -51,12 +46,10 @@ fn step_lens(dt: num) {
   if dialogue_t > 0 and (zone == 3 or (zone == 0 and dialogue_speaker == "Bridge Warden")) and dist(px, pz, story_tx, story_tz) < 4.5 and lens_wide < 0.05 { s_tgt = 1.0 }
   story_cam = damp(story_cam, s_tgt, 0.12, dt)
 }
-
 fn lens_fog(near_d: num, far_d: num, r: num, g: num, b: num) {
   let extra = 29 * lens_wide * lens_wide
   lt.fog(near_d + extra, far_d + extra, r, g, b)
 }
-
 fn draw_lens() {
   let lift = 10.8 + cam_zoom * 1.4
   let back = 4.7 + cam_zoom * 0.65
@@ -92,7 +85,6 @@ fn draw_lens() {
   let ty = lerp(lerp(look, py + 0.84, close), 0, plan)
   let ey = lerp(lerp(cam_y + lift, py + 5.65, close), 40.5, rise)
   let dz = lerp(lerp(back, 3.55, close), 6.2, plan)
-  // Tier 5: Smooth intimate 3/4 Nintendo story dolly framing Iri + active villager speaker
   if sc > 0.005 {
     let mid_x = (px + story_tx) * 0.5
     let mid_z = (pz + story_tz) * 0.5
@@ -108,9 +100,6 @@ fn draw_lens() {
   ey += kick * (cam_kick_y - 0.12 * attack_kick)
   fov = lerp(fov, 40, plan)
   lt.camera_oblique(ex, ey, tz + dz, tx, ty, tz, fov, skew * (1 - plan))
-
-  // Project Iri's feet into the 400x240 input plane. At room scale the
-  // screen centre is the floor origin, so aim and drag must start at Iri.
   let dy = ey - ty
   let d = sqrt(dy * dy + dz * dz)
   let depth = d - ((py - ty) * dy + (pz - tz) * dz) / d
@@ -119,9 +108,7 @@ fn draw_lens() {
   lens_hero_x = 200 + (px - tx) * scale
   lens_hero_y = 120 + ((pz - tz) * dy - (py - ty) * dz) * scale / d
 }
-
 fn draw_locator() {
-  // Gold kite with a dark keyline above the hero, visible even under trees.
   let x = round(lens_hero_x)
   let y = round(lens_hero_y - 14 - sin(t * 4))
   for i in 0..9 {

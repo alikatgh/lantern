@@ -1,16 +1,9 @@
-// world_ext.wick — Highvale 6-Region Overworld + Ashen Undervale Dual-Realm + Hearthhaven Hub
-// Includes: Bram's Tool Shop, Orin's Blacksmith, Elder Maren, 40 Ember Wisps, 16 Heart Shards,
-// Weathervane Fast-Travel, Hero Mode & Official Randomizer support.
-
 record Wisp {
   id: num, zone: num, x: num, z: num, rescued: bool
 }
-
 record HeartShard {
   id: num, zone: num, x: num, z: num, taken: bool
 }
-
-// Campaign completion state (core counters declared in mode_data.wick)
 let wisps: list<Wisp> = []
 let shards: list<HeartShard> = []
 let weathervanes = [true, false, false, false, false, false]       // Highvale & Undervale fast-travel points
@@ -25,7 +18,6 @@ let maren_lore_i = 0
 let sentinel_lore_i = 0
 let orin_prev_sw = 0.0
 let region_intro_seen = [false, false, false, false, false, false]
-
 fn init_campaign_collectibles() {
   let w_empty: list<Wisp> = []
   wisps = w_empty
@@ -43,8 +35,6 @@ fn init_campaign_collectibles() {
   for i in 0..7 { seals_done[i] = false }
   for i in 0..6 { region_intro_seen[i] = false }
   last_lore_note = "Light both bridge-lamps before river-fog rolls in."
-
-  // 40 Ember Wisps distributed across all 6 Highvale regions, Undervale & 7 Dungeons
   let wz = [0,0,0, 3,3,3, 4,4,4,4, 5,5,5,5, 6,6,6,6, 7,7,7,7, 8,8,8,8, 9,9, 10,10, 11,11, 12,12, 13,13, 14,14, 15,15]
   let wid = 0
   for i in 0..len(wz) {
@@ -56,8 +46,6 @@ fn init_campaign_collectibles() {
     push(wisps, Wisp { id: wid, zone: wz[i], x: wx, z: zz, rescued: false })
     wid += 1
   }
-
-  // 16 Heart Shards across overworld & dungeons
   let sz = [0, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 11, 13, 14]
   for i in 0..len(sz) {
     let ang = i * 1.91 + 0.65
@@ -67,7 +55,6 @@ fn init_campaign_collectibles() {
     push(shards, HeartShard { id: i, zone: sz[i], x: hx, z: hz, taken: false })
   }
 }
-
 fn interact_vale_sentinel() {
   let li = sentinel_lore_i % 3
   sentinel_lore_i += 1
@@ -87,7 +74,6 @@ fn interact_vale_sentinel() {
     else { npc_say("Bridge Warden", "North in Smoke-Hall, dash straight through the kettle's ring to crack soot.") }
   }
 }
-
 fn on_enter_extended_zone(z: num) {
   if z < 3 or z > 8 { return }
   let ri = z - 3
@@ -107,9 +93,7 @@ fn on_enter_extended_zone(z: num) {
     npc_say("Granny Maren", "Cold-Flue Smoke-Side. Everything we forgot to shut ends up behind the mortar.")
   }
 }
-
 fn interact_vale_landmarks() {
-  // Hand-carved timber posts and hearth markers in Twin-Lamp Alaas
   if sw0_lit and dist(px, pz, -3.5, 2.2) < 2.1 {
     npc_say("Bridge Warden", "WEST WICK FOR RIVER FOG - EAST WICK FOR NIGHT SLEDS. Shut brass latch.")
   } elif sw1_lit and dist(px, pz, 3.5, 2.2) < 2.1 {
@@ -118,9 +102,7 @@ fn interact_vale_landmarks() {
     npc_say("Granny Maren", "IRI - HEARTH-COURIER. Leave dry kindling on the porch if I am out.")
   }
 }
-
 fn interact_hearthhaven_npcs() {
-  // Bram's dry-goods stall (-4.6, -2.0): buy/unlock all 7 tools
   if dist(px, pz, -4.6, -2.0) < 2.2 {
     let bought = false
     for ti in 1..7 {
@@ -151,7 +133,6 @@ fn interact_hearthhaven_npcs() {
     }
     return
   }
-  // Orin's bog-iron forge (4.8, -2.0): upgrade blade or empower tools with wisps
   if dist(px, pz, 4.8, -2.0) < 2.2 {
     if sword_tier < 3 and gems >= 25 * sword_tier {
       gems -= 25 * sword_tier
@@ -185,7 +166,6 @@ fn interact_hearthhaven_npcs() {
     }
     return
   }
-  // Granny Maren (0.0, -5.6): Village hearth-keeper & completion tracker
   if dist(px, pz, 0.0, -5.6) < 2.3 {
     let mi = maren_lore_i % 3
     maren_lore_i += 1
@@ -202,7 +182,6 @@ fn interact_hearthhaven_npcs() {
     }
     return
   }
-  // Kettle-Well Curbing & Hand-Carved Timber Road Posts
   if dist(px, pz, 0.0, 0.0) < 2.2 {
     npc_say("Granny Maren", "DIP WITH THE BRASS LADLE, NOT YOUR MUDDY PAIL. - By order of Maren.")
     return
@@ -219,16 +198,13 @@ fn interact_hearthhaven_npcs() {
     npc_say("Orin", "SOUTH PASS: Snow-Ridge & Ice-Cellar. Shut both trapdoors or answer to Maren.")
     return
   }
-  // Online Hub Ring Gate (0.0, 6.2)
   if dist(px, pz, 0.0, 6.2) < 2.2 {
     req_zone(16, 0.0, 5.5)
     show_notice("Stepped into Kettle-Well Ring!", 2.5)
     return
   }
 }
-
 fn interact_biome_waystone() {
-  // Interactive carved timber road markers standing near each region entrance (-3.2, 4.8)
   if dist(px, pz, -3.2, 4.8) > 2.3 { return }
   if zone == 4 {
     npc_say("Granny Maren", "LARCHWOOD LINE: Antler-Den sits straight north under the windfall roots.")
@@ -242,17 +218,14 @@ fn interact_biome_waystone() {
     npc_say("Granny Maren", "SMOKE-SIDE: Bell-Tower west, Ledger-Hall east, Unlit-Stove Keep north.")
   }
 }
-
 fn setup_extended_zone_physics() {
   if zone == 3 {
-    // Hearthhaven Village cottages & plaza monuments
     lt.phys_box(-5.2, -3.6, 2.0, 1.4)
     lt.phys_box( 5.2, -3.6, 2.0, 1.4)
     lt.phys_circle(0.0, 0.0, 1.05) // Central Hearth Fountain
     lt.phys_circle(-7.2, 4.8, 0.8)
     lt.phys_circle( 7.2, 4.8, 0.8)
   } elif zone >= 4 and zone <= 8 {
-    // Overworld biome trees, cliffs, pillars & unbroken cracked walls
     lt.phys_circle(-6.8, -5.5, 0.85)
     lt.phys_circle( 6.8, -5.5, 0.85)
     lt.phys_circle(-6.8,  5.5, 0.85)
@@ -265,11 +238,11 @@ fn setup_extended_zone_physics() {
     setup_dungeon_physics(zone)
   } elif zone == 16 {
     setup_mode_arena_physics()
+  } elif zone == 17 {
+    setup_frontier_physics()
   }
 }
-
 fn check_extended_portals() {
-  // Zone 0 (Twin-Lamp Alaas): West -> Kettle-Well Village (3), South -> Red-Ochre Sand-Bluffs (5)
   if zone == 0 {
     if px < -8.2 and pz > 1.0 and pz < 4.8 {
       req_zone(3, 7.6, 2.0)
@@ -282,7 +255,6 @@ fn check_extended_portals() {
       return
     }
   } elif zone == 3 {
-    // Kettle-Well Village: East -> Twin-Lamp Alaas (0), North -> Larchwood (4), West -> River-Fen (6), South -> Snow-Ridge (7)
     if px > 8.6 and abs(pz - 2.0) < 3.0 { req_zone(0, -7.4, 2.8)  return }
     if pz < -8.6 and abs(px) < 2.6 { req_zone(4, 0.0, 7.4)  return }
     if px < -8.6 and abs(pz) < 3.0 { req_zone(6, 7.4, 0.0)  return }
@@ -297,7 +269,6 @@ fn check_extended_portals() {
     if px > 8.6 and abs(pz) < 3.0 { req_zone(3, -7.4, 0.0)  return }
     if pz < -8.6 and abs(px) < 2.6 { req_zone(11, 0.0, 7.6)  return }
   } elif zone == 7 {
-    // True compass N/S: North returns to Kettle-Well Village (3), South descends to Permafrost Ice-Cellar (14)
     if pz < -8.6 and abs(px) < 3.0 { req_zone(3, 4.5, 7.2)  return }
     if pz > 8.6 and abs(px) < 2.6 { req_zone(14, 0.0, 7.6)  return }
   } elif zone == 8 {
@@ -327,11 +298,8 @@ fn check_extended_portals() {
     if pz > 8.8 and abs(px) < 2.6 { req_zone(3, 0.0, 4.6)  return }
   }
 }
-
 fn update_extended_world(dt: num) {
   if dialogue_t > 0 { dialogue_t = max(0, dialogue_t - dt) }
-
-  // Collect Ember Wisps
   for i in 0..len(wisps) {
     let w = wisps[i]
     if not w.rescued and w.zone == zone and dist(px, pz, w.x, w.z) < 1.35 {
@@ -344,8 +312,6 @@ fn update_extended_world(dt: num) {
       save_campaign_progress()
     }
   }
-
-  // Collect Heart Shards (every 4 shards = +1 full Heart Container!)
   for i in 0..len(shards) {
     let s = shards[i]
     if not s.taken and s.zone == zone and dist(px, pz, s.x, s.z) < 1.35 {
@@ -363,9 +329,7 @@ fn update_extended_world(dt: num) {
       save_campaign_progress()
     }
   }
-
   if zone == 3 {
-    // Smoothly turn Hearthhaven NPCs toward Iri as she approaches & step Motion Core at true ground_y!
     let b_gy = ground_y(-4.6, -1.45)
     let b_tgt = 0.25
     if dist(px, pz, -4.6, -1.45) < 5.6 { b_tgt = atan2(px + 4.6, pz + 1.45) }
@@ -373,14 +337,12 @@ fn update_extended_world(dt: num) {
     lt.actor_ground(a_npc_bram, b_gy, 0, 0)
     lt.actor_look(a_npc_bram, px, py + 1.35, pz, 0.94)
     lt.actor_step(a_npc_bram, dt, -4.6, b_gy, -1.45, bram_yaw, 0, 0, 0, 0)
-
     let o_gy = ground_y(4.8, -1.45)
     let o_tgt = -0.25
     if dist(px, pz, 4.8, -1.45) < 5.6 { o_tgt = atan2(px - 4.8, pz + 1.45) }
     orin_yaw = damp_angle(orin_yaw, o_tgt, 0.14, dt)
     let hammer_sw = (t * 0.85) % 1.0
     if hammer_sw < orin_prev_sw {
-      // Deterministic forged steel anvil sparks on every hammer strike (zero rand()!)
       let ay = ground_y(5.9, -1.2) + 0.78
       for si in 0..5 {
         let sa = si * 1.256 + t * 0.7
@@ -397,7 +359,6 @@ fn update_extended_world(dt: num) {
     lt.actor_ground(a_npc_orin, o_gy, 0, 0)
     lt.actor_look(a_npc_orin, px, py + 1.35, pz, 0.88)
     lt.actor_step(a_npc_orin, dt, 4.8, o_gy, -1.45, orin_yaw, 0, hammer_sw, 0, 0)
-
     let m_gy = ground_y(0.0, -5.6)
     let m_tgt = 0.0
     if dist(px, pz, 0.0, -5.6) < 6.4 { m_tgt = atan2(px, pz + 5.6) }
@@ -405,20 +366,16 @@ fn update_extended_world(dt: num) {
     lt.actor_ground(a_npc_maren, m_gy, 0, 0)
     lt.actor_look(a_npc_maren, px, py + 1.35, pz, 0.96)
     lt.actor_step(a_npc_maren, dt, 0.0, m_gy, -5.6, maren_yaw, 0, 0, 0, 0)
-    // Tier 5: During active villager story dialogue, Iri naturally gaze-tracks the speaker!
     if dialogue_t > 0 {
       lt.actor_look(a_hero, story_tx, story_ty + 1.3, story_tz, 0.95)
     }
   }
-
   if zone >= 9 and zone <= 15 { update_dungeon(dt, zone) }
   elif zone == 16 { update_mode_arena(dt) }
+  elif zone == 17 { update_frontier(dt) }
 }
-
 fn draw_extended_world() {
-  // Biome lighting, sky & terrain for Zones 3..16
   if zone == 3 {
-    // Hearthhaven Village (sunlit cobblestone town basin framed by sculpted amphitheater hills!)
     lt.sky(0.32, 0.66, 0.96, 0.78, 0.92, 0.98)
     lt.hemi_light(0.46, -1.0, 0.36, 1.18, 1.08, 0.90, 0.30, 0.46, 0.58)
     lt.toon(4, 0.28, 0.20)
@@ -427,10 +384,8 @@ fn draw_extended_world() {
     lt.point_light(1, 5.6, ground_y(5.6, -1.8) + 1.2, -1.8, 7.2, 1.0, 0.44, 0.14)
     lt.point_light(2, -4.6, ground_y(-4.6, -1.8) + 1.5, -1.8, 6.2, 0.48, 0.94, 0.58)
     lt.terrain_splat(m_terr_hub, t_grass, t_dirt, t_brick, t_cliff, 13)
-    // Bram's Shop & Orin's Smithy cottages grounded on the village terrace
     lt.draw_fx(p_cottage, -5.2, ground_y(-5.2, -3.6) - 0.04, -3.6, 0, 0.12, 0, 1.05, 1.05, 1.05, 0.92, 1.0, 0.88, -1, 0.34, 0, 0)
     lt.draw_fx(p_cottage,  5.2, ground_y( 5.2, -3.6) - 0.04, -3.6, 0, -0.12, 0, 1.05, 1.05, 1.05, 1.0, 0.88, 0.82, -1, 0.34, 0, 0)
-    // Lazy curling chimney smoke plumes above Bram's Shop & Orin's Forge + rising forge embers!
     let bcy = ground_y(-5.2, -3.6)
     let ocy = ground_y( 5.2, -3.6)
     for si in 0..4 {
@@ -440,23 +395,18 @@ fn draw_extended_world() {
       let sz2 = 0.18 + sp2 * 0.44
       lt.draw_fx(m_sphere, -4.45 + sp1 * 0.52, bcy + 3.45 + sp1 * 1.45, -4.10, 0, 0, 0, sz1, sz1 * 0.72, sz1, 0.88, 0.91, 0.94, -1, 0, 0.04, 0)
       lt.draw_fx(m_sphere,  5.92 + sp2 * 0.58, ocy + 3.45 + sp2 * 1.65, -4.10, 0, 0, 0, sz2, sz2 * 0.72, sz2, 0.72 + sp2 * 0.14, 0.66 + sp2 * 0.14, 0.66 + sp2 * 0.16, -1, 0, 0.05, 0)
-      // Glowing warm forge ember motes drifting up from Orin's coal hearth (6.4, -2.1)
       let ep = (t * 0.55 + si * 0.25) % 1.0
       lt.draw_fx(m_sphere, 6.4 + sin(t * 2.8 + si * 1.7) * 0.24, ground_y(6.4, -2.1) + 1.05 + ep * 1.65, -2.1 + cos(t * 2.3 + si) * 0.22, 0, 0, 0, 0.07, 0.07, 0.07, 1.0, 0.64 + (1.0 - ep) * 0.28, 0.18, -1, 0, 0, 0.92 * (1.0 - ep))
     }
-    // Bram's striped emerald market stall awning & crates (-6.1, -1.1)
     let by_s = ground_y(-6.1, -1.1)
     lt.draw_fx(m_cube, -6.1, by_s + 0.42, -1.1, 0, 0.18, 0, 1.35, 0.72, 0.68, 0.62, 0.38, 0.20, t_wood, 0.28, 0, 0)
     lt.draw_fx(m_cube, -6.1, by_s + 1.62, -1.1, 0.18, 0.18, 0, 1.58, 0.14, 0.98, 0.18, 0.66, 0.36, -1, 0.15, 0, 0.08)
-    // Orin's Glowing Blacksmith Forge Anvil & Flickering Coal Hearth (5.9, -1.2)
     let oy_s = ground_y(5.9, -1.2)
     lt.draw_fx(m_cube, 5.9, oy_s + 0.46, -1.2, 0, -0.22, 0, 0.84, 0.56, 0.52, 0.28, 0.30, 0.36, t_marble, 0.32, 0, 0)
     lt.draw_fx(p_brazier, 6.4, ground_y(6.4, -2.1), -2.1, 0, 0, 0, 0.95, 0.92, 0.95, 1.0, 0.54, 0.18, -1, 0.25, 0, 0.48)
-    // Elder Maren's North Sanctuary Arch & Twin 5-Bone GPU-Skinned Welcome Banners!
     lt.draw_fx(p_arch, 0, ground_y(0, -8.2) - 0.04, -8.2, 0, 0, 0, 1.05, 1.05, 1.05, 0.92, 0.92, 0.96, -1, 0.32, 0, 0.08)
     draw_skinned_banner(-2.25, ground_y(-2.25, -7.8) + 3.2, -7.8, t, 0.4, 0.92)
     draw_skinned_banner( 2.25, ground_y( 2.25, -7.8) + 3.2, -7.8, t, 1.9, 0.92)
-    // Warm floating village lantern fireflies drifting gently around the plaza
     for fi in 0..10 {
       let ph = fi * 1.93 + t * 0.65
       let fx = sin(fi * 5.2 + ph * 0.4) * 5.6
@@ -464,17 +414,14 @@ fn draw_extended_world() {
       let fy = ground_y(fx, fz) + 1.05 + sin(ph * 2.1) * 0.38
       lt.draw_fx(m_sphere, fx, fy, fz, 0, 0, 0, 0.08, 0.08, 0.08, 1.0, 0.86, 0.34, -1, 0, 0, 0.92)
     }
-    // Central Hearth Fountain & South Online Rift Gate
     lt.draw_fx(p_brazier, 0, ground_y(0, 0), 0, 0, 0, 0, 1.4, 1.2, 1.4, 1.0, 0.84, 0.42, -1, 0.25, 0, 0.35)
     lt.draw_fx(p_arch, 0, ground_y(0, 8.2), 8.2, 0, 0, 0, 1.05, 1.05, 1.05, 0.72, 0.56, 1.0, -1, 0.28, 0, 0.35)
     lt.arc3d(0, ground_y(0, 6.2) + 0.18, 6.2, 0.9, 1.2, t * 2, t * 2 + 5.2, 0.45, 0.88, 1.0, 0.8)
-    // Village NPCs: Live 14-Bone Studio .glb Cast (Bram, Orin & Elder Maren) driven by Lantern 1.3 Motion Core!
     let b_y = ground_y(-4.6, -1.45)
     lt.shadow(-4.6, b_y + 0.03, -1.45, 0.72, 0.40)
     if skel_bram > 0 {
       lt.actor_drive_skel(a_npc_bram, skel_bram)
       lt.skel_draw(skel_bram, -4.6, b_y, -1.45, 0, bram_yaw, 0, 1.06, 1.06, 1.06, 1.0, 0.98, 0.96, -1, 0.08)
-      // Bram's glowing warm brass merchant lantern held in his left hand
       let blx = lt.actor_bone_x(a_npc_bram, lt.BONE_HAND_L)
       let bly = lt.actor_bone_y(a_npc_bram, lt.BONE_HAND_L) - 0.10
       let blz = lt.actor_bone_z(a_npc_bram, lt.BONE_HAND_L)
@@ -487,7 +434,6 @@ fn draw_extended_world() {
     if skel_orin > 0 {
       lt.actor_drive_skel(a_npc_orin, skel_orin)
       lt.skel_draw(skel_orin, 4.8, o_y, -1.45, 0, orin_yaw, 0, 1.14, 1.14, 1.14, 1.0, 0.98, 0.96, -1, 0.08)
-      // Orin's swinging heavy forged iron blacksmith hammer gripped cleanly in his Motion Core right fist!
       let ohx = lt.actor_bone_x(a_npc_orin, lt.BONE_HAND_R)
       let ohy = lt.actor_bone_y(a_npc_orin, lt.BONE_HAND_R)
       let ohz = lt.actor_bone_z(a_npc_orin, lt.BONE_HAND_R)
@@ -504,7 +450,6 @@ fn draw_extended_world() {
       let m_y = ground_y(0.0, -5.6)
       lt.actor_drive_skel(a_npc_maren, skel_maren)
       lt.skel_draw(skel_maren, 0.0, m_y, -5.6, 0, maren_yaw, 0, 1.02, 1.02, 1.02, 1.0, 0.98, 0.96, -1, 0.12)
-      // Elder Maren's glowing carved Ember Staff held in her Motion Core right hand + orbiting sapphire motes!
       let shx = lt.actor_bone_x(a_npc_maren, lt.BONE_HAND_R) + sin(maren_yaw) * 0.14
       let shy = lt.actor_bone_y(a_npc_maren, lt.BONE_HAND_R)
       let shz = lt.actor_bone_z(a_npc_maren, lt.BONE_HAND_R) + cos(maren_yaw) * 0.14
@@ -514,20 +459,17 @@ fn draw_extended_world() {
     } else {
       lt.actor_draw(a_npc_maren, 22, 0, 0)
     }
-    // Carved Hearthhaven Trail Waystones marking North (Weald), West (Marsh) & South-East (Frostspire)
     lt.draw_fx(p_pillar, -2.9, ground_y(-2.9, -7.2) - 0.04, -7.2, 0, 0, 0, 0.56, 0.62, 0.56, 0.78, 0.90, 0.76, -1, 0.30, 0, 0.22)
     lt.draw_fx(p_pillar, -7.0, ground_y(-7.0, 0.0) - 0.04, 0.0, 0, 0.8, 0, 0.56, 0.62, 0.56, 0.56, 0.86, 1.0, -1, 0.30, 0, 0.24)
     lt.draw_fx(p_pillar,  4.6, ground_y( 4.6, 6.8) - 0.04, 6.8, 0, 1.6, 0, 0.56, 0.62, 0.56, 0.84, 0.92, 1.0, -1, 0.30, 0, 0.24)
     lt.draw_fx(m_sphere, -2.9, ground_y(-2.9, -7.2) + 1.15 + sin(t * 2.8 + 0.7) * 0.05, -7.2, 0, 0, 0, 0.20, 0.20, 0.20, 0.36, 0.96, 0.48, -1, 0, 0, 0.90)
     lt.draw_fx(m_sphere, -7.0, ground_y(-7.0, 0.0) + 1.15 + sin(t * 2.8) * 0.05, 0.0, 0, 0, 0, 0.20, 0.20, 0.20, 0.36, 0.88, 1.0, -1, 0, 0, 0.90)
     lt.draw_fx(m_sphere,  4.6, ground_y( 4.6, 6.8) + 1.15 + sin(t * 2.8 + 1.4) * 0.05, 6.8, 0, 0, 0, 0.20, 0.20, 0.20, 0.78, 0.94, 1.0, -1, 0, 0, 0.90)
-    // Trees framing plaza & outer amphitheater ridge
     lt.draw_fx(p_oak, -7.2, ground_y(-7.2, 4.8) - 0.06, 4.8, 0, 0.5, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)
     lt.draw_fx(p_oak,  7.2, ground_y( 7.2, 4.8) - 0.06, 4.8, 0, 1.9, 0, 1.15, 1.15, 1.15, 0.34, 0.86, 0.38, -1, 0.34, 0.04, 0)
     lt.draw_fx(p_oak, -9.8, ground_y(-9.8, -5.5) - 0.1, -5.5, 0, 1.1, 0, 1.25, 1.30, 1.25, 0.30, 0.82, 0.36, -1, 0.32, 0.04, 0)
     lt.draw_fx(p_oak,  9.8, ground_y( 9.8, -5.5) - 0.1, -5.5, 0, 2.4, 0, 1.25, 1.30, 1.25, 0.30, 0.82, 0.36, -1, 0.32, 0.04, 0)
   } elif zone >= 4 and zone <= 8 {
-    // Highvale Sculpted Geological Biomes (4=Weald, 5=Crags, 6=Marsh, 7=Frostspire) & 8=Ashen Undervale!
     if zone == 4 {
       lt.sky(0.24, 0.58, 0.48, 0.62, 0.86, 0.68)
       lt.hemi_light(0.45, -1.0, 0.38, 1.08, 1.12, 0.88, 0.22, 0.46, 0.34)
@@ -546,7 +488,6 @@ fn draw_extended_world() {
       lt.hemi_light(0.45, -1.0, 0.34, 1.08, 1.12, 1.18, 0.40, 0.54, 0.70)
       lt.terrain_splat(m_terr_frost, t_marble, t_dirt, t_brick, t_cliff, 17)
     } else {
-      // Zone 8: Ashen Undervale (mirrored twilight volcanic caldera!)
       lt.sky(0.08, 0.06, 0.16, 0.26, 0.14, 0.34)
       lt.hemi_light(-0.45, -1.0, -0.32, 0.88, 0.64, 1.12, 0.26, 0.14, 0.38)
       lt.point_light(0, 0, ground_y(0, 0) + 2.2, 0, 11.0, 0.86, 0.36, 1.0)
@@ -554,7 +495,6 @@ fn draw_extended_world() {
     }
     lt.toon(4, 0.32, 0.24)
     lens_fog(22, 52, 0.28, 0.34, 0.48)
-    // Dungeon Entrance Archway aligned to the TRUE compass door (South in Zones 5 & 7, North in Zones 4, 6, 8)
     let arch_z = -9.2
     if zone == 5 or zone == 7 { arch_z = 9.2 }
     lt.draw_fx(p_arch, 0, ground_y(0, arch_z) - 0.05, arch_z, 0, 0, 0, 1.25, 1.25, 1.25, 0.92, 0.84, 0.66, -1, 0.32, 0, 0.18)
@@ -584,9 +524,9 @@ fn draw_extended_world() {
     draw_dungeon_world(zone)
   } elif zone == 16 {
     draw_mode_arena_world()
+  } elif zone == 17 {
+    draw_frontier_world()
   }
-
-  // Draw Ember Wisps & Heart Shards in current zone
   for i in 0..len(wisps) {
     let w = wisps[i]
     if not w.rescued and w.zone == zone {
