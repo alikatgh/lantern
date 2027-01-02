@@ -1,14 +1,6 @@
-// mode_hooks.wick — Scriptable Wick 0.7 Mode Hook API (overridden by Mode Maker when custom hooks are authored)
-// Imported after core helpers so custom hooks can call show_notice, spawn_sparks, req_zone, lt.sfx, etc.!
-
 fn mode_on_init() {
-  // Called once when a custom valemode.v1 arena initializes
 }
-
 fn mode_on_tick(dt: num) {
-  // Called every frame (60 Hz) while playing a custom mode
 }
-
 fn mode_on_enemy_kill(kind: num) {
-  // Called whenever any enemy is defeated in a custom mode
 }

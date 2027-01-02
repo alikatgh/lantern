@@ -58,6 +58,7 @@ struct Gfx {
 
     // ---- 3D (immediate, depth-tested, alpha-tested) ----
     int  makeMesh(const float* verts, int vertCount); // VERT_FLOATS per vert
+    void updateMesh(int meshId, const float* verts, int vertCount);
     int  makeCube();
     int  makePlane(int segs);
     int  makeSphere(int seg);

@@ -1,26 +1,17 @@
-// mode_data.wick — Default Campaign Mode Pack (overridden dynamically by Famemu Visual Mode Maker)
-// Schema: valemode.v1 (compiled to native Wick 0.7 for 60 FPS zero-overhead execution)
-
 let mode_active = false
 let mode_id = "campaign"
 let mode_title = "Vale of Embers: The Two Hearths"
-let mode_kind = "campaign"    // campaign | dungeon | boss_rush | survival | pvp | coop | randomizer
-let mode_biome = 0            // 0=Highvale, 1=Shrine, 2=Sanctum, 3=Undervale, 4=Frostvault
+let mode_kind = "campaign"
+let mode_biome = 0
 let mode_start_hp = 10
 let mode_enemy_scale = 1.0
-let mode_tools_mask = 1       // bitmask of unlocked tools (bit 0 = Ember-Slip Cloak)
+let mode_tools_mask = 1
 let mode_goal_kills = 0
 let mode_time_limit = 0.0
 let mode_friendly_fire = false
 let mode_seed = 42
 let mode_hero_mode = false
-
-// 16x12 custom room tile codes (used when mode_active == true in Zone 16):
-// 0=floor, 1=wall, 2=weave_wall, 3=cracked_wall, 4=water, 5=lava, 6=switch, 7=chest,
-// 8=slime, 9=knight, 10=boss, 11=wisp, 12=grapple_post, 13=rift_portal, 14=player_spawn, 15=brazier
 let mode_grid: list<num> = []
-
-// Shared Campaign & Tool Inventory Globals (declared first for strict acyclic Wick imports)
 let cur_tool = 0
 let owned_tools = [true, false, false, false, false, false, false]
 let tool_level = [1, 1, 1, 1, 1, 1, 1]
@@ -34,7 +25,6 @@ let campaign_complete = false
 record CrackedWall {
   zone: num, x: num, z: num, broken: bool, reward: num
 }
-
 let cracked_walls: list<CrackedWall> = []
 let wall_weave = false
 let dialogue_speaker = ""
@@ -44,13 +34,13 @@ let next_zone_req = -1
 let next_zone_x = 0.0
 let next_zone_z = 0.0
 let req_phys_rebuild = false
-
+let door_cd = 0.0
+let bed_heal_cd = 0.0
 fn req_zone(z: num, x: num, zz: num) {
   next_zone_req = z
   next_zone_x = x
   next_zone_z = zz
 }
-
 fn zone_display_name(z: num): str {
   if z == 0 { return "Twin-Lamp Alaas" }
   if z == 1 { return "Flood-Stone Relay" }
@@ -68,10 +58,13 @@ fn zone_display_name(z: num): str {
   if z == 13 { return "Frost-Pane Ledger-Hall" }
   if z == 14 { return "Permafrost Ice-Cellar" }
   if z == 15 { return "Unlit-Stove Hearth-Keep" }
+  if z == 17 { return "Endless Frontier" }
+  if z == 18 { return "Iri's Hearth Cottage" }
+  if z == 19 { return "Bram's Trading Post" }
+  if z == 20 { return "Orin's Hearth Forge" }
   if mode_active { return mode_title }
   return "Kettle-Well Ring"
 }
-
 fn tool_name(idx: num): str {
   if idx == 0 { return "Smoke-Slip" }
   if idx == 1 { return "Birch-Wing" }
@@ -81,7 +74,6 @@ fn tool_name(idx: num): str {
   if idx == 5 { return "Bellows-Fan" }
   return "Hearth-Bell"
 }
-
 fn completion_percent(): num {
   let t_cnt = 0
   for i in 0..7 {

@@ -14,14 +14,14 @@ fn f_hash(ix: num, iz: num, salt: num): num {
 fn frontier_biome(cx: num, cz: num): num {
   let temp = sin(cx * 0.28 + frontier_seed * 0.13) + cos(cz * 0.24 - frontier_seed * 0.07)
   let moist = cos(cx * 0.22 - cz * 0.26 + frontier_seed * 0.19)
-  if temp < -0.95 { return 4 }      // Frostspire Tundra
+  if temp < -0.95 { return 4 }
   if temp > 1.05 {
-    if moist < -0.2 { return 5 }    // Obsidian Wastes
-    return 2                        // Amber Badlands
+    if moist < -0.2 { return 5 }
+    return 2
   }
-  if moist > 0.45 { return 3 }      // Azure Riverlands
-  if moist > -0.15 { return 0 }     // Emerald Plains
-  return 1                          // Autumn Weald
+  if moist > 0.45 { return 3 }
+  if moist > -0.15 { return 0 }
+  return 1
 }
 fn frontier_biome_name(b: num): str {
   if b == 0 { return "EMERALD PLAINS" }
@@ -70,7 +70,7 @@ fn setup_frontier_physics() {
         let ox = (f_hash(cx, cz, k * 3 + 1) - 0.5) * 12.6
         let oz = (f_hash(cx, cz, k * 3 + 2) - 0.5) * 12.6
         if cx == 0 and cz == 0 and dist(ox, oz, 0, 0) < 3.4 { continue }
-        lt.phys_circle(bx0 + ox, bz0 + oz, 0.74)
+        lt.phys_circle(bx0 + ox, bz0 + oz, 0.46)
       }
     }
   }
@@ -188,7 +188,7 @@ fn frontier_sword_hit(hx: num, hz: num, reach: num) {
     if dist(hx, hz, b.x, b.z) < reach * 0.78 {
       if b.kind == 0 { f_stone += 1 }
       elif b.kind == 1 { f_wood += 1 }
-      else { f_wood += 1  f_stone += 1 }
+      else { f_wood += 1 f_stone += 1 }
       let nxt: list<VoxelBlock> = []
       for j in 0..len(f_blocks) { if j != i { push(nxt, f_blocks[j]) } }
       f_blocks = nxt
@@ -295,12 +295,12 @@ fn draw_frontier_world() {
       let bx0 = cx * 16.0
       let bz0 = cz * 16.0
       let bm = frontier_biome(cx, cz)
-      let gr = 0.42  let gg = 0.76  let gb = 0.38  let gtex = t_grass
-      if bm == 1 { gr = 0.74  gg = 0.58  gb = 0.28  gtex = t_grass }
-      elif bm == 2 { gr = 0.84  gg = 0.54  gb = 0.34  gtex = t_dirt }
-      elif bm == 3 { gr = 0.36  gg = 0.66  gb = 0.58  gtex = t_grass }
-      elif bm == 4 { gr = 0.84  gg = 0.92  gb = 0.98  gtex = t_marble }
-      elif bm == 5 { gr = 0.34  gg = 0.28  gb = 0.38  gtex = t_cliff }
+      let gr = 0.42 let gg = 0.76 let gb = 0.38 let gtex = t_grass
+      if bm == 1 { gr = 0.74 gg = 0.58 gb = 0.28 gtex = t_grass }
+      elif bm == 2 { gr = 0.84 gg = 0.54 gb = 0.34 gtex = t_dirt }
+      elif bm == 3 { gr = 0.36 gg = 0.66 gb = 0.58 gtex = t_grass }
+      elif bm == 4 { gr = 0.84 gg = 0.92 gb = 0.98 gtex = t_marble }
+      elif bm == 5 { gr = 0.34 gg = 0.28 gb = 0.38 gtex = t_cliff }
       let cy0 = frontier_base_y(bx0, bz0)
       lt.draw_fx(m_plane, bx0, cy0 - 0.14, bz0, 0, 0, 0, 16.1, 1, 16.1, gr, gg, gb, gtex, 0.10, 0, 0)
       if bm == 3 {
@@ -324,8 +324,8 @@ fn draw_frontier_world() {
         let sc = 0.85 + f_hash(cx, cz, k * 3 + 3) * 0.42
         let is_tree = (bm == 0 or bm == 1 or bm == 3) and (k < 2)
         if is_tree {
-          let tr = 0.28  let tg = 0.78  let tb = 0.32
-          if bm == 1 { tr = 0.94  tg = 0.56  tb = 0.20 }
+          let tr = 0.28 let tg = 0.78 let tb = 0.32
+          if bm == 1 { tr = 0.94 tg = 0.56 tb = 0.20 }
           lt.draw_fx(p_oak, nx, ny - 0.05, nz, 0, ox + oz, 0, sc, sc * 1.08, sc, tr, tg, tb, -1, 0.32, 0.03, 0)
         } elif bm == 4 {
           lt.draw_fx(p_pillar, nx, ny - 0.05, nz, 0, ox, 0, sc * 0.85, sc * 1.15, sc * 0.85, 0.76, 0.92, 1.0, t_marble, 0.28, 0, 0.14)

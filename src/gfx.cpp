@@ -413,6 +413,11 @@ int Gfx::makeMesh(const float* verts, int vertCount) {
     return (int)meshes_.size() - 1;
 }
 
+void Gfx::updateMesh(int meshId, const float* verts, int vertCount) {
+    if (meshId < 0 || (size_t)meshId >= meshes_.size()) return;
+    meshes_[(size_t)meshId].v.assign(verts, verts + (size_t)vertCount * VERT_FLOATS);
+}
+
 static void vtx(std::vector<float>& v, Vec3 p, Vec3 n, float u, float uvv) {
     v.insert(v.end(), {p.x, p.y, p.z, n.x, n.y, n.z, u, uvv, 1, 1, 1, 1});
 }

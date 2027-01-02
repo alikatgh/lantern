@@ -4,7 +4,7 @@ record RemotePeer {
 }
 let net_enabled = false
 let net_tx_tick = 0
-let net_role = 0       // 0=offline, 1=coop, 2=pvp, 3=hub
+let net_role = 0
 let net_peers: list<RemotePeer> = []
 let pvp_score = 0
 let pvp_deaths = 0
@@ -32,7 +32,7 @@ fn spawn_mode_arena_entities() {
         let code = mode_grid[gy * 16 + gx]
         let wx = (gx - 7.5) * 1.18
         let wz = (gy - 5.5) * 1.35
-        if code == 14 { px = wx  pz = wz }
+        if code == 14 { px = wx pz = wz }
         elif code == 6 { mode_switches_total += 1 }
         elif code == 8 {
           let hp0 = max(1, floor(3 * mode_enemy_scale))
@@ -149,8 +149,8 @@ fn setup_mode_arena_physics() {
   } else {
     lt.phys_circle(-6.8, -5.5, 0.72)
     lt.phys_circle( 6.8, -5.5, 0.72)
-    lt.phys_circle(-6.8,  5.5, 0.72)
-    lt.phys_circle( 6.8,  5.5, 0.72)
+    lt.phys_circle(-6.8, 5.5, 0.72)
+    lt.phys_circle( 6.8, 5.5, 0.72)
   }
 }
 fn pvp_is_active(): bool {
@@ -158,10 +158,10 @@ fn pvp_is_active(): bool {
 }
 fn pvp_corner_respawn() {
   let corner = (pvp_deaths + floor(t)) % 4
-  if corner == 0 { px = -5.6  pz = -3.8 }
-  elif corner == 1 { px = 5.6  pz = -3.8 }
-  elif corner == 2 { px = -5.6  pz = 3.8 }
-  else { px = 5.6  pz = 3.8 }
+  if corner == 0 { px = -5.6 pz = -3.8 }
+  elif corner == 1 { px = 5.6 pz = -3.8 }
+  elif corner == 2 { px = -5.6 pz = 3.8 }
+  else { px = 5.6 pz = 3.8 }
   pvx = 0.0
   pvz = 0.0
   pvy = 0.0
@@ -366,11 +366,11 @@ fn update_mode_arena(dt: num) {
   }
 }
 fn draw_mode_arena_world() {
-  let br = 0.52  let bg = 0.56  let bb = 0.66  let btex = t_marble
-  if mode_biome == 0 { br = 0.44  bg = 0.78  bb = 0.42  btex = t_grass }
-  elif mode_biome == 2 { br = 0.62  bg = 0.34  bb = 0.28  btex = t_cliff }
-  elif mode_biome == 3 { br = 0.38  bg = 0.28  bb = 0.52  btex = t_rune }
-  elif mode_biome == 4 { br = 0.78  bg = 0.90  bb = 1.00  btex = t_marble }
+  let br = 0.52 let bg = 0.56 let bb = 0.66 let btex = t_marble
+  if mode_biome == 0 { br = 0.44 bg = 0.78 bb = 0.42 btex = t_grass }
+  elif mode_biome == 2 { br = 0.62 bg = 0.34 bb = 0.28 btex = t_cliff }
+  elif mode_biome == 3 { br = 0.38 bg = 0.28 bb = 0.52 btex = t_rune }
+  elif mode_biome == 4 { br = 0.78 bg = 0.90 bb = 1.00 btex = t_marble }
   lt.sky(br * 0.20, bg * 0.24, bb * 0.34, br * 0.48, bg * 0.52, bb * 0.64)
   lt.hemi_light(0.24, -0.94, 0.22, 0.64, 0.70, 0.86, 0.22, 0.24, 0.34)
   lt.toon(3, 0.34, 0.28)
@@ -379,7 +379,7 @@ fn draw_mode_arena_world() {
   let flk = 0.92 + sin(t * 11.4) * 0.06 + cos(t * 17.8) * 0.04
   lt.point_light(0, 0.0, 1.35, 0.0, 11.5, 1.0 * flk, 0.48 * flk, 0.15 * flk)
   lt.point_light(1, -5.2, 1.8, -3.4, 8.2, 1.0 * flk, 0.62 * flk, 0.22 * flk)
-  lt.point_light(2,  5.2, 1.8,  3.4, 8.2, 1.0 * flk, 0.62 * flk, 0.22 * flk)
+  lt.point_light(2, 5.2, 1.8, 3.4, 8.2, 1.0 * flk, 0.62 * flk, 0.22 * flk)
   if smash_charging or slash_t > 0 {
     lt.point_light(3, px, py + 1.2, pz, 5.5, 1.0, 0.82, 0.34)
   } else {

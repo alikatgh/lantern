@@ -1,5 +1,5 @@
 record ToolProj {
-  kind: num,      // 1=boomerang, 2=fireball, 3=bomb, 4=hookshot, 5=gust
+  kind: num,
   x: num, y: num, z: num,
   vx: num, vz: num,
   age: num, max_age: num,
@@ -69,13 +69,13 @@ fn init_world_walls_and_props() {
   push(cracked_walls, CrackedWall { zone: 10, x: 0.0, z: -3.2, broken: false, reward: 0 })
   push(cracked_walls, CrackedWall { zone: 14, x: 4.8, z: -2.4, broken: false, reward: 2 })
   push(grapple_posts, GrapplePost { zone: 6, x: -5.4, z: -4.2 })
-  push(grapple_posts, GrapplePost { zone: 6, x:  5.4, z: -4.2 })
-  push(grapple_posts, GrapplePost { zone: 6, x:  0.0, z:  4.5 })
+  push(grapple_posts, GrapplePost { zone: 6, x: 5.4, z: -4.2 })
+  push(grapple_posts, GrapplePost { zone: 6, x: 0.0, z: 4.5 })
   push(grapple_posts, GrapplePost { zone: 11, x: -5.8, z: -5.2 })
-  push(grapple_posts, GrapplePost { zone: 11, x:  5.8, z: -5.2 })
-  push(grapple_posts, GrapplePost { zone: 11, x:  0.0, z:  4.8 })
-  push(grapple_posts, GrapplePost { zone: 15, x: -6.2, z:  0.0 })
-  push(grapple_posts, GrapplePost { zone: 15, x:  6.2, z:  0.0 })
+  push(grapple_posts, GrapplePost { zone: 11, x: 5.8, z: -5.2 })
+  push(grapple_posts, GrapplePost { zone: 11, x: 0.0, z: 4.8 })
+  push(grapple_posts, GrapplePost { zone: 15, x: -6.2, z: 0.0 })
+  push(grapple_posts, GrapplePost { zone: 15, x: 6.2, z: 0.0 })
 }
 fn try_enter_wall_weave(): bool {
   if wall_weave {
@@ -188,13 +188,13 @@ fn use_active_tool() {
     tool_cd = 0.75
     lt.play(s_gate_bell, 0.65, 0)
     spawn_sparks(px, py + 1.1, pz, 1.0, 0.88, 0.35, 16)
-    let dest_z = 3  let dest_x = 0.0  let dest_zz = 4.2
-    if zone == 3 { dest_z = 0  dest_zz = 4.8 }
-    elif zone == 0 { dest_z = 4  dest_zz = 6.5 }
-    elif zone == 4 { dest_z = 5  dest_zz = 6.5 }
-    elif zone == 5 { dest_z = 6  dest_zz = 6.5 }
-    elif zone == 6 { dest_z = 7  dest_zz = 6.5 }
-    elif zone == 7 { dest_z = 8  dest_zz = 6.2 }
+    let dest_z = 3 let dest_x = 0.0 let dest_zz = 4.2
+    if zone == 3 { dest_z = 0 dest_zz = 4.8 }
+    elif zone == 0 { dest_z = 4 dest_zz = 6.5 }
+    elif zone == 4 { dest_z = 5 dest_zz = 6.5 }
+    elif zone == 5 { dest_z = 6 dest_zz = 6.5 }
+    elif zone == 6 { dest_z = 7 dest_zz = 6.5 }
+    elif zone == 7 { dest_z = 8 dest_zz = 6.2 }
     req_zone(dest_z, dest_x, dest_zz)
     show_notice("Hearth Bell Warp -> " + zone_display_name(dest_z), 2.4)
   }
@@ -211,7 +211,7 @@ fn trigger_bomb_blast(bx: num, bz: num, pwr: num) {
       spawn_sparks(cw.x, 0.9, cw.z, 0.95, 0.84, 0.44, 18)
       if cw.reward == 2 {
         heart_shards += 1
-        if heart_shards % 4 == 0 { max_hp += 2  hp = max_hp }
+        if heart_shards % 4 == 0 { max_hp += 2 hp = max_hp }
         show_notice("SECRET WALL SHATTERED! Heart Shard found (" + str(heart_shards) + "/16)", 3.0)
       } elif cw.reward == 3 {
         wisps_found += 1
@@ -289,7 +289,7 @@ fn update_tools_and_weave(dt: num, ix: num, iz: num) {
         let rd = max(0.01, sqrt(rdx * rdx + rdz * rdz))
         p.vx = (rdx / rd) * 12.5
         p.vz = (rdz / rd) * 12.5
-        if rd < 0.9 { p.alive = false  continue }
+        if rd < 0.9 { p.alive = false continue }
       }
       p.x += p.vx * dt
       p.z += p.vz * dt

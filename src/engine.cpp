@@ -42,7 +42,7 @@ struct Engine {
     int scoreCue = 0, scorePlaying = 0;
     bool nativeRendering = false;
     lt::Gfx gfx;
-    int swSphere = -1, swCube = -1, swCyl = -1, swCone = -1, swPlane = -1;
+    int swSphere = -1, swCube = -1, swCyl = -1, swCone = -1, swPlane = -1, swSkelScratch = -1;
     std::unordered_map<int, int> swPropMesh;
     std::unordered_map<int, int> swImgTex;
     double prevTime = 0;
@@ -223,7 +223,7 @@ void lt_resources_reset(void) {
     lt::skeletonWorld().clear();
     lt::extRegistry().clearWasm();
     E.gfx.reset();
-    E.swSphere = E.swCube = E.swCyl = E.swCone = E.swPlane = -1;
+    E.swSphere = E.swCube = E.swCyl = E.swCone = E.swPlane = E.swSkelScratch = -1;
     E.swPropMesh.clear();
     E.swImgTex.clear();
     lt::audioReset();
@@ -765,9 +765,10 @@ void lt_skel_draw(int skel, int tex,
     if (!lt::gpuTap().skipSw) {
         static std::vector<float> tmpVerts;
         lt::skeletonWorld().skinToBuffer(*s, tmpVerts);
-        const int meshId = E.gfx.makeMesh(tmpVerts.data(), (int)s->mesh.size());
-        if (meshId >= 0) {
-            E.gfx.drawMesh(meshId, tex, trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
+        if (E.swSkelScratch < 0) E.swSkelScratch = E.gfx.makeMesh(tmpVerts.data(), (int)s->mesh.size());
+        else E.gfx.updateMesh(E.swSkelScratch, tmpVerts.data(), (int)s->mesh.size());
+        if (E.swSkelScratch >= 0) {
+            E.gfx.drawMesh(E.swSkelScratch, tex, trs(x, y, z, rx, ry, rz, sx, sy, sz), r, g, b);
         }
     }
 }
